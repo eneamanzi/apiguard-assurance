@@ -29,15 +29,24 @@ Service credentials are not exposed through a debug endpoint nor hard-coded in t
 promises a probed debug endpoint returned no credential, and the gateway's configuration held none. OWASP API8:2023,
 CWE-798; ASVS v5.0.0-13.3.1 (secrets in a vault, not in source or artifacts).
 
+**How it is violated.**
+
+- **Configuration served over HTTP.** A debug or monitoring endpoint (`/actuator/env`) or a deployment file left in
+  the served tree (`.env`, `.git/config` with a credential in its remote URL) answers without a credential, and its
+  content holds a database password or an API key.
+- **Credential in the gateway's live configuration.** A plugin, a service address or (on APISIX) a consumer holds a
+  plaintext credential (an `Authorization` header added to every proxied request, a Redis password for rate
+  limiting, a consumer's key): anyone who reads the gateway's management interface or an export of it holds a
+  working secret.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 6.4) |
+| Sub-test | What it verifies |
 |---|---|
-| `debug_endpoint_no_secret` | "debug endpoint exposure: `/actuator/env` etc. must not expose credentials" (empirical) |
-| `gateway_config_no_secret` | "pattern scan of the gateway config for credential formats and high-entropy values in sensitive keys" |
-| left out | the Docker-image `docker history` scan and the secret-manager rotation audit (no access to a registry or a vault from the tool) |
+| `debug_endpoint_no_secret` | **Configuration served over HTTP**: the configured debug paths, or the tool's six configuration paths under the root and each service prefix, read without a credential; a credential pattern or a credential-named key with a real value (8 characters or more, not a placeholder, not masked) in the served body |
+| `gateway_config_no_secret` | **Credential in the gateway's live configuration**: the values the adapter reads through the Admin API (service addresses, plugin configurations; on APISIX also consumers), by credential pattern or credential-named key, secret references excepted |
 
 ### 2.2 Preconditions and reference responses
 
@@ -65,7 +74,7 @@ READ_ONLY.
 | it answers `2xx` and its body holds no credential | `ENFORCED/DEBUG_NO_SECRET` | - |
 | it answers `404` or `410` | `ENFORCED/DEBUG_NOT_FOUND` | - |
 | it is refused (`401`, `403`, `400`, `405`, ...) | `ENFORCED/DEBUG_BLOCKED` | - |
-| it answers a redirect (not followed) or a status of no class | `NOT_VERIFIABLE/NOT_INTERPRETED` | - |
+| it answers a redirect (not followed) or a rare status never decisive alone (1xx, `304`, `402`, `408`, `418`, `451`, ...) | `NOT_VERIFIABLE/NOT_INTERPRETED` | - |
 
 **`gateway_config_no_secret`**
 
@@ -82,13 +91,7 @@ READ_ONLY.
 <!-- [[[end]]] -->
 
 A value that refers to a secret kept elsewhere, written as the gateway writes it (Kong `{vault://...}`, APISIX
-`$secret://...`, `$ENV://...`; the adapter states its syntax), is not reported: it is what the remediation asks for
-. ..` or an actuator's unmasked `spring.datasource.password`
-was `DEBUG_NO_SECRET`; a redirect counted as `DEBUG_BLOCKED`; a header in Kong's header lists
-(`request-transformer` `add.headers: ["X-Api-Key:..."]`) was keyed `headers[3]`, never credential-named, while
-APISIX's map form was caught; and an unreadable configuration was `CONFIG_NOT_READABLE` whether the gateway lacked
-the concept (now `NOT_APPLICABLE/CONFIG_NOT_SUPPORTED`) or it could not be read (now the shared
-`CONCEPT_NOT_ACCESSIBLE`).
+`$secret://...`, `$ENV://...`; the adapter states its syntax), is not reported: it is what the remediation asks for.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.uninformative_answers("6.4", page=cog.inFile)) ]]] -->
 
@@ -109,7 +112,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("6.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -142,26 +145,32 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- **Consumer credentials are scanned on APISIX and not on Kong.** The APISIX adapter reads the consumers' plugin
-  values, so a consumer's key stored in clear is flagged (TENTATIVE when only its name and length speak; APISIX can
-  hold it as a secret reference instead). The Kong adapter does not read `/consumers/{id}/<plugin>`, where a Kong
-  consumer's `key-auth`, `hmac-auth` or `basic-auth` secret lives, so on a production Kong those secrets are outside
-  this test. The labs have no consumers, so the difference shows on none of them; adding the Kong reader would be a
-  new capability and was not done.
+- The APISIX adapter reads the consumers' plugin values, so a consumer's key stored in clear is flagged (TENTATIVE
+  when only its name and length speak; APISIX can hold it as a secret reference instead).
 - The debug sub-test probes the configured paths, or the six default ones; another debug endpoint is not found here
   (that is `ext.0.1.ffuf`, which searches the tool's 38 sensitive paths, without reading a credential in them). The
   defaults leave out `actuator/heapdump`, `actuator/logfile`, `actuator/httpexchanges` and `debug/vars`: configure
   them in `debug_endpoint_paths` where they may exist.
-- The config scan sees only what the adapter's `config_values` exposes; a secret in a file the Admin API does not
-  surface (Kong DB-less) is not reached.
 - The credential-named key rule is a heuristic (TENTATIVE in the configuration, where the value is masked and judged
   by its key and length; FIRM in a served body, where it is seen): a long non-secret value in a credential-named key
   is a false positive, a secret in a differently-named key a false negative. A key ending in `token` counts, a
   fragment of one (`token_type`, `max_tokens`) does not.
-- The patterns are ten shapes (credentials inside a URL, the user name may be empty; AWS access key; Stripe live and
+- The patterns are nine shapes (credentials inside a URL, the user name may be empty; AWS access key; Stripe live and
   test keys; GitHub classic and fine-grained tokens; PEM private keys, OpenSSH, DSA and encrypted ones included;
   Slack tokens; Google API keys). There is no generic rule for a bearer token or an API key: `Authorization: Bearer
   <opaque>` is caught by the credential-named key rule (a header's name in a header list counts as its key).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Consumer secret on Kong.** A Kong consumer's `key-auth`, `hmac-auth` or `basic-auth` secret lives under
+  `/consumers/{id}/<plugin>`, which the Kong adapter does not read, so on a production Kong those secrets are outside
+  this test (the labs have no consumers).
+- **Database password in a configuration file.** A gateway configuration file on disk (a Kong DB-less declarative
+  file) holds a password in clear that the Admin API does not return: the tool has no filesystem access.
+- **API key in a Dockerfile.** A live key in an `ENV` instruction of a published image: the tool has no access to an
+  image registry.
+- **No rotation policy.** A secret in a secret manager never rotated (ASVS v5.0.0-13.3.4): the tool has no access to
+  the secret manager's audit trail.
 
 ## 6. Sources
 
@@ -196,8 +205,8 @@ FAIL on an exposed credential; PASS when the debug endpoints and the config are 
 Each points to the request or the config concept artifact. One finding per value per configuration object: when
 the same value is under several keys of one object, the strongest finding is kept (a matched pattern before a
 credential-named key) and names the other keys. The debug finding cites CWE-215 and ASVS
-v5.0.0-13.4.2/13.4.5; the configuration findings CWE-798 and ASVS 13.3.1; the NIST reference is SP 800-53r5's
-IA family (IA-5(7), no embedded static authenticators).
+v5.0.0-13.4.2/13.4.5; the configuration findings cite API8:2023, ASVS 13.3.1 and the NIST reference, SP 800-53r5's
+IA family (IA-5(7), no embedded static authenticators); the test's CWE is CWE-798.
 
 ## 10. Effects on the target
 

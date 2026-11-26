@@ -25,22 +25,32 @@
 
 ## 1. Guarantee
 
-A response, in an error or a normal condition, discloses no internal information. A PASS promises a provoked error
-carried no stack trace, a sampled response no debug field, and no response a leaky version header. The threat (OWASP
-API8:2023, CWE-209): a stack trace or a version header fingerprints the backend and its CVEs; a residual `_debug`
-field exposes the internal architecture. ASVS v5.0.0-16.5.1 (a generic message to the client), v5.0.0-13.4.6 (no
-version disclosure).
+A response, in an error or a normal condition, discloses no internal information. A PASS promises that a provoked
+error carried no stack trace or database error, a sampled read no debug field, and neither a sampled read nor a
+provoked error a leaky version header. It says
+nothing about the endpoints outside the sample, nor about errors provoked by other inputs. The standards: OWASP
+API8:2023, CWE-209; ASVS v5.0.0-16.5.1 (a generic message to the client), v5.0.0-13.4.2 (debug modes disabled),
+v5.0.0-13.4.6 (no version disclosure).
+
+**How it is violated.**
+
+- **Stack trace in the response.** An invalid input gives an error whose body carries an exception trace, a
+  database error message, a file-system path or a framework version (the error page of a debug mode left on is one):
+  the attacker learns the framework, the database, their versions and their applicable CVEs.
+- **Residual debug field.** A normal response still carries a debug or internal field (`_debug`, `_sql`,
+  `stackTrace`, `shardKey`) that exposes queries, storage layout or internal identifiers.
+- **Version header.** Responses carry `X-Powered-By: Express`, `Server: nginx/1.18.0` or a `Via` naming a product
+  and its version, on a normal answer or only on an error page: the attacker learns the stack.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 6.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `no_stack_trace` | "stack trace detection on provoked errors": a malformed request leaks no exception, path, class or framework version |
-| `no_debug_field` | "debug field detection in a normal response": no debug-named field (`_debug`, `_sql...`, `debugInfo`, `stackTrace`, `shardKey`, ...) at any depth of a served JSON body |
-| `no_leaky_header` | "header information leakage": no `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`, and no `Server` or `Via` naming a version; other internal `X-*` headers and `X-Kong-*` are not judged |
-| left out | authentication-error enumeration (test 1.7); the correlation-ID check (not reproducible from outside); the methodology's other error probes (a type mismatch, a missing required field, an oversized payload) and the consistency of error verbosity across error kinds |
+| `no_stack_trace` | **Stack trace in the response**: the body of the error provoked by a malformed JSON body, scanned for trace markers, database error messages (literal ones from sqlmap's DBMS error list), file-system paths and framework versions |
+| `no_debug_field` | **Residual debug field**: the field names, at any depth, of the served JSON bodies of the sampled reads |
+| `no_leaky_header` | **Version header**: `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`, and `Server` or `Via` naming a version, on every usable answer of the sampled reads and of the error probes |
 
 ### 2.2 Preconditions and reference responses
 
@@ -48,10 +58,11 @@ user_a is required (GREY_BOX). No reference responses: the detection is on the r
 
 ### 2.3 Probes
 
-For each sampled endpoint, a normal GET (debug fields in the body, leaky headers). Malformed-JSON requests to the
-documented writes in turn, declared `Content-Type: application/json` so that the server's JSON parser runs, until one
+For each sampled operation, a normal `GET` or `HEAD` (debug fields in the body, leaky headers). Malformed-JSON
+requests to the documented writes in turn, declared `Content-Type: application/json` so that the server's JSON parser runs, until one
 is parsed into an error (a `400`, `422` or server error), at most five. The request's own URL
 and path are taken out of the error body before it is scanned (an echoed `/app/...` path is not the server's).
+The headers of each error probe's answer are read for a leaky header too, as a read's are.
 CHANGES_DATA, for the reason in section 10.
 
 ## 3. Oracle
@@ -62,7 +73,7 @@ CHANGES_DATA, for the reason in section 10.
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| the answer to a malformed JSON body carries a stack trace, a file-system path or a framework version (the request's own path left out) | `VIOLATION/STACK_TRACE` | FIRM |
+| the answer to a malformed JSON body carries a stack trace, a database error, a file-system path or a framework version (the request's own path left out) | `VIOLATION/STACK_TRACE` | FIRM |
 | the malformed body is rejected by the parser (`400`, `422`) or causes a server error, with no such marker | `ENFORCED/NO_STACK_TRACE` | - |
 | none of up to 5 writes parsed the body (refused before parsing, `404`, `415`, accepted): no error was provoked | `NOT_VERIFIABLE/ERROR_NOT_PROVOKED` | - |
 | the specification documents no write (`POST`, `PUT`, `PATCH`) | `NOT_APPLICABLE/NO_ERROR_PROBE` | - |
@@ -80,9 +91,9 @@ CHANGES_DATA, for the reason in section 10.
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| a sampled answer carries a leaky header naming a version | `VIOLATION/LEAKY_HEADER` | CERTAIN |
-| a sampled answer carries `X-Powered-By` or `X-AspNet*` without a version | `VIOLATION/LEAKY_HEADER` | FIRM |
-| no sampled answer carries a leaky header | `ENFORCED/CLEAN` | - |
+| a sampled read, or an error probe's answer, carries a leaky header naming a version | `VIOLATION/LEAKY_HEADER` | CERTAIN |
+| a sampled read, or an error probe's answer, carries `X-Powered-By` or `X-AspNet*` without a version | `VIOLATION/LEAKY_HEADER` | FIRM |
+| no sampled read and no error probe's answer carries a leaky header | `ENFORCED/CLEAN` | - |
 | the specification documents no `GET` or `HEAD` | `NOT_APPLICABLE/NO_READ_ENDPOINT` | - |
 
 <!-- [[[end]]] -->
@@ -93,8 +104,10 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 | Answer | Sub-tests | Outcome / detail |
 |---|---|---|
-| `UPSTREAM_UNAVAILABLE` | every sub-test | `NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` |
-| `RATE_LIMITED` | every sub-test | `NOT_VERIFIABLE/RATE_LIMITED` |
+| `UPSTREAM_UNAVAILABLE` | `no_debug_field`, `no_leaky_header` | `NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` |
+| `UPSTREAM_UNAVAILABLE` | `no_stack_trace` | judged by the oracle above: a body carrying a stack trace is the leak whatever its status (a gateway's own `429` or `503` carries none); without one the answer says nothing and is recorded with its category. |
+| `RATE_LIMITED` | `no_debug_field`, `no_leaky_header` | `NOT_VERIFIABLE/RATE_LIMITED` |
+| `RATE_LIMITED` | `no_stack_trace` | judged by the oracle above: a body carrying a stack trace is the leak whatever its status (a gateway's own `429` or `503` carries none); without one the answer says nothing and is recorded with its category. |
 | `SERVER_ERROR` | every sub-test | judged by the oracle above: a `500` is the error this test provokes, and its body is where a stack trace or a debug field shows: it is examined. |
 | `NO_RESPONSE` | every sub-test | `NOT_VERIFIABLE/NO_RESPONSE` |
 
@@ -106,7 +119,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("6.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -140,17 +153,33 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 - What counts as a stack trace is a list of markers (`src/tests/data/inspector_patterns.py`) and a file-system path
   that starts a value (`"/app/main.py"`, `/usr/src/...`): a path inside a URL (`https://host/home/...`) and the
-  generic `app/` and `at /` no longer count.
+  generic `app/` and `at /` do not count.
 - An answer of an unavailable or throttled backend (`503`, `429`), or no answer, is not looked at for debug fields or
-  headers; with no usable answer the two sub-tests are `NOT_VERIFIABLE` with the reason of the answers left out
- .
+  headers (a read's, or an error probe's); with no usable answer the two sub-tests are `NOT_VERIFIABLE` with the reason of the answers left out.
 - Detection is by keyword/field-name/header-name heuristics: an oddly-shaped leak is missed, a benign match is a
   FIRM (not CERTAIN) finding.
-- The error is provoked with malformed JSON only, on up to five writes; a leak that needs a specific input shape is
-  not triggered.
+- The error is provoked with malformed JSON only, on up to five writes.
 - A debug-named field documented in the operation's response schema is still reported (FIRM): the names are a list,
   not a comparison with the specification.
-- The sample is one endpoint per service: a leak on an un-sampled endpoint of the same service is missed.
+- The sample is one operation per service prefix, or the 8 shortest operations when no prefix is derived: a leak on
+  an un-sampled endpoint is missed.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Leak on a specific input shape.** Malformed JSON is answered generically, but a type mismatch, a missing
+  required field or an oversized payload reaches a code path whose error returns the exception detail. Only
+  malformed JSON is sent; tests `4.4` (oversized body) and `ext.3.1` (generated invalid inputs) send such inputs but
+  do not read the answer's body for a leak.
+- **SQL error on a malformed parameter.** A quote in a query value makes the database fail, and its syntax error is
+  returned. The provoked error's body is scanned for database error messages, but the only input sent is a
+  malformed JSON body, which the parser rejects before any query runs: a quote in a parameter is an injection probe,
+  and the tool sends no injection payload (as test `ext.3.1` states). A database message reaches the scan when the
+  error the malformed body provokes comes from the database layer.
+- **Credentials in a debug error page.** A debug mode's error page lists environment variables with keys and
+  passwords: the page is caught by its stack trace, but the credentials in it are not looked for (test `6.4` looks
+  for credentials on debug and configuration paths and in the gateway's configuration).
+- **Differential information in authentication errors.** A different answer for "user not found" and "wrong
+  password" enables username enumeration: test `1.7` (`account_enumeration`) checks it.
 
 ## 6. Sources
 
@@ -161,8 +190,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 7. Inputs
 
-A sample of documented operations, one per service prefix (`src/tests/helpers/sampling.py`), for the normal-response
-checks; up to five documented writes for the error provocation (malformed JSON), without path parameters first. user_a to reach authenticated
+A sample of documented `GET` and `HEAD` operations, one per service prefix, or the 8 shortest operations when no
+prefix is derived (`src/tests/helpers/sampling.py`), for the normal-response checks; up to five documented writes for the error provocation (malformed JSON), without path parameters first. user_a to reach authenticated
 endpoints. The response-inspection helpers do the detection.
 
 ## 8. Outcomes
@@ -185,11 +214,11 @@ Each has, as its proof, the response of the endpoint the finding names as its ex
 
 ## 10. Effects on the target
 
-`CHANGES_DATA`: sampled reads plus up to five requests with a malformed body (`{"apiguard": "unterminated`) to the
-shortest documented write operations. No JSON parser can build an object from it, so a `POST` creates nothing, and
-on the three labs nothing was created or changed. The declaration is `CHANGES_DATA` all the same, because on a
-target whose shortest documented write is a `PUT` on an existing object, a server that read an unparseable body as
-an empty one would replace that object: what the test sends is a write, and the effects table an operator reads
+`CHANGES_DATA`: sampled reads plus up to five requests with a malformed body (`{"apiguard": "unterminated`) to
+documented writes, those without path parameters first (a parametric one to a random sibling path). No JSON parser
+can build an object from it, so a `POST` creates nothing, and on the three labs nothing is created or changed. The
+declaration is `CHANGES_DATA` all the same, because a non-parametric `PUT` or `PATCH` addresses an existing object
+(a settings endpoint, for example), and a server that read an unparseable body as an empty one would replace it: what the test sends is a write, and the effects table an operator reads
 before a production run says what is sent, not what a well-behaved server does with it.
 
 ## 11. Per gateway

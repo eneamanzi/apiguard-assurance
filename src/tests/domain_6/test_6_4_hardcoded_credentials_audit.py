@@ -15,8 +15,10 @@ API8:2023, CWE-798).
                              credential, by pattern or by a credential-named key
                              (white box, `Need.GATEWAY` optional).
 
-Every credential found is registered as a secret before it is recorded, so the
-outputs show it redacted. The oracle: info.oracle, generated on the test page.
+Every credential found in a served body is registered as a secret before it is
+recorded, so the outputs show it redacted; a gateway configuration value stays
+masked (`SecretStr`) and its finding names no value. The oracle: info.oracle,
+generated on the test page.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -173,8 +175,7 @@ _REFERENCES: tuple[Reference, ...] = (
 )
 # A secret served by a debug path may come from the environment, not the code:
 # CWE-215 (sensitive information in debugging code) and ASVS v5.0.0 13.4.2
-# (debug modes disabled), 13.4.5 (monitoring endpoints not exposed), read
-# 2026-11-16; until then it cited CWE-798.
+# (debug modes disabled), 13.4.5 (monitoring endpoints not exposed).
 _REFS_DEBUG: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.CWE, id="CWE-215"),
@@ -211,7 +212,10 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_DEBUG,
-        when="it answers a redirect (not followed) or a status of no class",
+        when=(
+            "it answers a redirect (not followed) or a rare status never decisive alone "
+            "(1xx, `304`, `402`, `408`, `418`, `451`, ...)"
+        ),
         outcome=Outcome.NOT_VERIFIABLE,
         detail="NOT_INTERPRETED",
     ),
@@ -356,8 +360,7 @@ class Test64HardcodedCredentialsAudit(BaseTest[Test64Params]):
                 self._judge(record, store, _SUB_DEBUG, Outcome.ENFORCED, "DEBUG_NOT_FOUND")
                 continue
             if category in (ResponseCategory.REDIRECT, ResponseCategory.OTHER):
-                # A redirect is not followed and may lead to the content
-                # (until 2026-11-16 it counted as blocked).
+                # A redirect is not followed and may lead to the content.
                 self._judge(record, store, _SUB_DEBUG, Outcome.NOT_VERIFIABLE, "NOT_INTERPRETED")
                 continue
             if category != ResponseCategory.SERVED:
@@ -366,7 +369,7 @@ class Test64HardcodedCredentialsAudit(BaseTest[Test64Params]):
             found = _credentials_in_body(response.text)
             if found:
                 # Registered before the record is kept: every output then shows
-                # it redacted (until 2026-11-16 it was written in clear).
+                # it redacted.
                 for name, value in found:
                     context.register_secret(value, f"credential exposed at {path} ({name})")
                 names = ", ".join(dict.fromkeys(name for name, _ in found))
@@ -403,13 +406,13 @@ class Test64HardcodedCredentialsAudit(BaseTest[Test64Params]):
             self._record(_SUB_CONFIG, Outcome.NOT_APPLICABLE, "CONFIG_NOT_SUPPORTED")
             return
         if answer.status != ConceptStatus.READ:
-            # The shared rule (until 2026-11-16 CONFIG_NOT_READABLE, for both).
+            # The shared rule.
             self._record(_SUB_CONFIG, Outcome.NOT_VERIFIABLE, CONCEPT_NOT_ACCESSIBLE)
             return
         if not answer.items:
             # The read succeeded and returned nothing: a gateway with no service
             # and no plugin, or a reader that found no value where there are some
-            # (the shape of the Kong defect fixed on 2026-10-28). Either way the
+            # (a reader defect). Either way the
             # scan examined nothing, so it cannot say a credential is absent.
             self._record(_SUB_CONFIG, Outcome.NOT_VERIFIABLE, "NO_CONFIG_VALUE")
             return
@@ -417,7 +420,7 @@ class Test64HardcodedCredentialsAudit(BaseTest[Test64Params]):
         # The values found, by the object holding them and the value: a gateway
         # can give one value under two keys of the same object (Kong's
         # rate-limiting answers `config.redis.password` and the older
-        # `config.redis_password`, measured 2026-11-15), one credential.
+        # `config.redis_password`), one credential.
         flagged: dict[tuple[str, str], list[tuple[ConfigValue, Finding]]] = {}
         for item in answer.items:
             value = item.value.get_secret_value()
@@ -561,8 +564,8 @@ def _scan_config_value(item: ConfigValue, evidence_ref: str) -> Finding | None:
     key = item.key.rsplit(".", 1)[-1]
     header = _HEADER_ITEM.match(value.strip()) if _LIST_ITEM_KEY.search(key) else None
     if header is not None:
-        # A header in a list: its name is the key (until 2026-11-16 the key
-        # was `headers[3]`, never credential-named).
+        # A header in a list: its name is the key, not its list position
+        # (`headers[3]`, never credential-named).
         key, value = header.group(1), header.group(2)
     matched = _scan_text(value)
     if matched:

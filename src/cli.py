@@ -28,7 +28,7 @@ After `pip install -e .`, the tool is invoked as:
 Dependency rule:
     This module imports from stdlib, typer, rich, structlog, and
     src.engine only. It must never import from core/, config/, discovery/,
-    tests/, or report/ directly — all orchestration is delegated to engine.py.
+    tests/, or report/ directly: all orchestration is delegated to engine.py.
 """
 
 from __future__ import annotations

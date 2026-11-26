@@ -31,9 +31,9 @@ in `docs/03-reference/06-compatibility.md` (Test portability).
 | Verified facts: configuration, CLI, exit codes, report and evidence formats, compatibility | `docs/03-reference/` (check here before answering "what does X do") |
 | Which document to quote about the tool, and which about the methodology | `docs/index.md` ("Two kinds of document") |
 | Methodology framework (gradient, priorities) | `docs/06-knowledge/02-methodology.md` |
-| Methodology catalogue of the guarantees (concept, failure scenarios, test logic; priorities and strategies are the code's) | `docs/06-knowledge/03-guarantees.md` |
+| A guarantee (what it offers, how it is violated, which ways the test checks, which not and why) | its test page in `docs/05-tests/` (sections 1, 2.1, end of 5); the guarantees without a test: `docs/06-knowledge/02-methodology.md` |
 
-No Italian source is left in the repository (the originals are recoverable: `docs/06-knowledge/README.md`). The guarantees catalogue was aligned to the tool after the test review: every priority and strategy in it is the one the test declares, and each guarantee links to its test page.
+No Italian source is left in the repository (the originals are recoverable: `docs/06-knowledge/README.md`). Each test page is the single source of its guarantee; `scripts/check_test_pages.py` (in `dev:check`) checks its structure.
 
 ## Directory Layout
 
@@ -70,7 +70,7 @@ Checked automatically by `lint-imports` in `hatch run dev:check` (`[tool.importl
 **Gateway adapter pattern:**
 Tests access the gateway admin plane via `target.gateway` (a `BaseGatewayAdapter`
 injected by engine.py Phase 3). The WHITE_BOX audits declare `needs=(Need.GATEWAY,)` in their `TestInfo`: without a
-gateway the engine records them as SKIP before they run; others (0.1, 0.2, 4.1, 4.4, 6.4) declare it in
+gateway the engine records them as SKIP before they run; others (0.1, 0.2, 1.7, 4.1, 4.4, 6.4) declare it in
 `optional_needs` and use it when configured. The strategy is not an access boundary (assessment model).
 The ABC and all concrete implementations live in `src/core/gateway/` (currently: `KongGatewayAdapter`,
 `ApisixGatewayAdapter`).

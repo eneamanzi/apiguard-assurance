@@ -9,7 +9,8 @@ refusal could be the endpoint refusing everyone.
 
 The anchor is derived, not configured (rule 5): the documented read operations
 that require authentication are tried in a stated order with the credential,
-and the first that answers 2xx is the anchor. A read is used so that finding
+and the first that answers 2xx with it and refuses (401, 403) a request
+without it is the anchor. A read is used so that finding
 the anchor changes nothing on the target.
 
 Dependency rule: imports from stdlib, src.core and other src.tests.helpers.
@@ -54,7 +55,7 @@ def find_anchor(
     test_id: str,
 ) -> Anchor | None:
     """
-    The first documented read operation that answers 2xx with a given credential.
+    The first documented read that answers 2xx with a credential and refuses one without it.
 
     Args:
         target:  The run's target (surface, path_seed).
@@ -64,8 +65,9 @@ def find_anchor(
         test_id: The id the probe requests are attributed to.
 
     Returns:
-        The Anchor, or None when no protected read answered 2xx (an API with
-        no readable protected operation, or a credential that works nowhere).
+        The Anchor, or None when no protected read answered 2xx with the
+        credential and refused a request without it (an API with no readable
+        protected operation, or a credential that works nowhere).
     """
     surface = target.attack_surface
     if surface is None:

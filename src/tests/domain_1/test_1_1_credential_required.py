@@ -18,14 +18,13 @@ Three sub-tests:
 
 What the specification's declaration is worth, and why it sets the confidence.
 The OpenAPI inheritance rule makes an operation's `security` its own statement
-and the document's global `security` a default (AuthDeclaration). Measured on
-the labs (2026-10-22): crAPI declares per operation, 9 of them `security: []`,
-and the old test found 2 true violations there; Forgejo's 473 operations all
-inherit one global list and none declares anything of its own, so 78 genuinely
-public endpoints (`/api/v1/licenses`, `/api/v1/gitignore/templates`,
-`/api/v1/orgs`, ...) came out as violations. Both are reported, because the
-test's question is whether the target does what the document says (owner,
-2026-10-22), and the difference is carried by the confidence: FIRM when the
+and the document's global `security` a default (AuthDeclaration). On the labs,
+crAPI declares per operation, 9 of them `security: []`; Forgejo's operations
+all inherit one global list and none declares anything of its own, so its
+genuinely public endpoints (`/api/v1/licenses`, `/api/v1/gitignore/templates`,
+`/api/v1/orgs`, ...) answer without a credential. Both are reported, because the
+test's question is whether the target does what the document says, and the
+difference is carried by the confidence: FIRM when the
 operation declares its own requirement, TENTATIVE when only the document's
 default applies, with the finding saying so. A note states once whether the
 document distinguishes the two at all, so that a heap of TENTATIVE findings is
@@ -38,21 +37,20 @@ for "the operation is not there".
 
 **The test carries no credential of its own** (BLACK_BOX, as the methodology
 asks). Its question is what the target does when a request carries none, which
-is observed directly, so no positive control is involved. An earlier version
-asked one per violation, to rule out "this operation refuses everyone": it
-suppressed 24 true cases on Forgejo + Kong (2026-10-22), because the lab's
-token is issued with narrower scopes than anonymous access and the operation
-refused it while serving an anonymous request. Whether our credential is
+is observed directly, so no positive control is involved. A positive control per
+violation, to rule out "this operation refuses everyone", would hide true
+cases: a token issued with narrower scopes than anonymous access is refused by
+an operation that serves an anonymous request. Whether our credential is
 accepted somewhere else says nothing about whether a credential is required
 here.
 
-Writes (effect CHANGES_DATA, the precedent of 0.1, owner 2026-10-21). An
-operation whose method writes is probed too: leaving out half the surface
-would leave out its most dangerous half. It is sent on a path whose parameters
-are random values of the declared type, never on the operator's resources, so
-that a write which gets through finds no object of theirs to act on; anything
-it creates (a `2xx` with a `Location`) is deleted at once, and what cannot be
-deleted is stated in the result.
+Writes (effect CHANGES_DATA). An operation whose method writes is probed
+too: leaving out half the surface would leave out its most dangerous half.
+It is sent on a path whose parameters are random values of the declared
+type, never on the operator's resources, so that a write which gets through
+finds no object of theirs to act on; anything it creates (a `2xx` with a
+`Location`) is deleted at once, and what cannot be deleted is stated in the
+result.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -132,15 +130,14 @@ _LOCATION_HEADER: str = "location"
 # How many items a note lists by name.
 _NOTE_EXAMPLES: int = 12
 
-# Each one read on its source, 2026-10-22 (rule 8). ASVS 8.2.1 is the
-# function-level access control this test checks; 6.3.4 is the consistency
-# across pathways that the path variants ask about; NIST SP 800-228 section
-# 3.2.1 holds REC-API-11, "the robust authentication and correct processing of
-# authentication credentials", which covers the malformed ones. An earlier
-# version cited ASVS 6.2.1, which is the minimum length of a password, and
-# NIST SP 800-63B section 3.2.2, which is throttling: both wrong here.
-# ASVS 6.3.4 (cited until 2026-11-16) is about undocumented authentication
-# pathways, not spellings of a path: CWE-288 (an alternate path) is the variants'.
+# Each one read on its source (rule 8). ASVS 8.2.1 is the function-level
+# access control this test checks; NIST SP 800-228 section 3.2.1 holds
+# REC-API-11, "the robust authentication and correct processing of
+# authentication credentials", which covers the malformed ones. ASVS 6.2.1 is
+# the minimum length of a password and NIST SP 800-63B section 3.2.2 is
+# throttling: neither applies here. ASVS 6.3.4 is about undocumented
+# authentication pathways, not spellings of a path: CWE-288 (an alternate
+# path) is the variants'.
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API2:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-8.2.1"),
@@ -400,8 +397,8 @@ class Test11CredentialRequired(BaseTest):
             self._record(_SUB_NONE, Outcome.NOT_APPLICABLE, detail)
             return
         # A write with parameters goes to a random object, never the operator's;
-        # one without goes to its own path (until 2026-11-16 its last segment
-        # was replaced too, so the probe never reached the operation).
+        # one without goes to its own path (its last segment is kept, so the
+        # probe reaches the operation).
         path = (
             random_sibling_path(endpoint.path, endpoint.parameters)
             if writes and "{" in endpoint.path
@@ -455,8 +452,8 @@ class Test11CredentialRequired(BaseTest):
         )
         if similarity == Similarity.SAME_AS_UNKNOWN:
             # Random paths get the same 2xx (a catch-all, a single-page app
-            # behind `/`): the operation was not what answered (until 2026-11-16
-            # a violation).
+            # behind `/`): the operation is not what answered, so this is not a
+            # violation.
             self._judge(record, store, _SUB_NONE, Outcome.NOT_VERIFIABLE, "SERVED_LIKE_UNKNOWN")
             return
         own = endpoint.auth_declaration == AuthDeclaration.OPERATION
@@ -503,9 +500,9 @@ class Test11CredentialRequired(BaseTest):
         if not endpoints:
             return []
         if not undeclared and not any(endpoint.requires_auth for endpoint in endpoints):
-            # Neither a global requirement nor one of an operation (seen
-            # 2026-11-14 with Forgejo's specification stripped of its `security`:
-            # the note below claimed a global requirement the document did not have).
+            # Neither a global requirement nor one of an operation (a
+            # specification without `security`): the note below would claim a
+            # global requirement the document does not have.
             return [
                 InfoNote(
                     title="The specification declares no security requirement",
@@ -563,7 +560,7 @@ class Test11CredentialRequired(BaseTest):
 
         Args:
             target:   The run's target (path_seed).
-            context:  The run's context (unused; kept for symmetry).
+            context:  The run's context (declares the probe values public).
             client:   The run's HTTP client.
             store:    The evidence store.
             endpoint: The operation, already proven to require a credential.
@@ -590,7 +587,7 @@ class Test11CredentialRequired(BaseTest):
             if category != ResponseCategory.SERVED:
                 # Not served, where no credential was refused: the credential's
                 # content made the difference (RFC 6750 section 3.1 answers a
-                # malformed one with 400); until 2026-11-16 NOT_VERIFIABLE.
+                # malformed one with 400).
                 self._judge(record, store, _SUB_MALFORMED, Outcome.ENFORCED, "CREDENTIAL_REFUSED")
                 continue
             self._judge(
@@ -628,7 +625,7 @@ class Test11CredentialRequired(BaseTest):
 
         Args:
             target:   The run's target (path_seed).
-            context:  The run's context (unused; kept for symmetry).
+            context:  The run's context (the reference responses).
             client:   The run's HTTP client.
             store:    The evidence store.
             endpoint: The operation, already proven to require a credential.
@@ -778,8 +775,7 @@ def _malformed_credentials(target: TargetContext) -> list[tuple[str, RequestAuth
         in a query parameter sends each value there (the detail ends in
         _IN_QUERY), one in a cookie sends the Cookie header; the header-name
         cases apply only to a header placement, since there is no header name
-        to vary otherwise. Until 2026-11-04 the query values were sent as
-        headers named after the parameter, so nothing was tested.
+        to vary otherwise.
     """
     placement = target.credential_placement
     cases: list[tuple[str, RequestAuthParts]] = []

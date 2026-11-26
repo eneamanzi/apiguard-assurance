@@ -6,22 +6,24 @@ Test 6.1: guarantee "errors and responses disclose no internal information"
 
     no_stack_trace   a provoked error (a malformed JSON body to a documented
                      write, up to _MAX_ERROR_PROBES of them until one is
-                     parsed) carries no stack trace, file-system path or
-                     framework version (src/tests/data/inspector_patterns.py);
+                     parsed) carries no stack trace, database error,
+                     file-system path or framework version
+                     (src/tests/data/inspector_patterns.py);
     no_debug_field   the served JSON of a sample of documented reads carries
                      no debug-named field, at any depth;
-    no_leaky_header  no `X-Powered-By`, `X-AspNet-Version`,
-                     `X-AspNetMvc-Version`, and no `Server` or `Via` naming a
-                     version.
+    no_leaky_header  the sampled reads' answers and the error probes' carry no
+                     `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`,
+                     and no `Server` or `Via` naming a version (an error page
+                     may name what a normal answer hides).
 
 The oracle: info.oracle, generated on the test page. Authentication-error
 enumeration is test 1.7; a debug endpoint exposing secrets is test 6.4.
 GREY_BOX (a credential to reach authenticated endpoints), CHANGES_DATA: the
 error probes are authenticated writes with an unparseable body, to writes
-without path parameters first, otherwise to a random sibling of the
-parametric path, never to one of the operator's resources.
+without path parameters first (sent to the operation itself, which may address
+an existing object), a parametric one to a random sibling of its path.
 
-Dependency rule: imports from stdlib, structlog and src.core, plus
+Dependency rule: imports from stdlib, httpx, pydantic, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
 """
 
@@ -31,6 +33,7 @@ import json as jsonlib
 
 import httpx
 import structlog
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.assessment_test import category_of
 from src.core.client import SecurityClient
@@ -61,6 +64,12 @@ from src.tests.helpers.response_inspector import (
 )
 from src.tests.helpers.sampling import sample_by_service
 
+# The answers that say nothing on the error probe unless their body carries a
+# marker (decisive_answers: the marker is checked first, whatever the status).
+_SAYS_NOTHING_WITHOUT_MARKERS: frozenset[ResponseCategory] = frozenset(
+    {ResponseCategory.RATE_LIMITED, ResponseCategory.UPSTREAM_UNAVAILABLE}
+)
+
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 _SUB_TRACE: str = "no_stack_trace"
 _SUB_DEBUG: str = "no_debug_field"
@@ -80,9 +89,9 @@ _JSON_CONTENT_TYPE: str = "application/json"
 # A body that is not valid JSON, to provoke a parser error.
 _MALFORMED_JSON: bytes = b'{"apiguard": "unterminated'
 
-# ASVS v5.0.0 (read 2026-11-16): 16.5.1 a generic message on an error, no stack
-# trace; 13.4.2 debug modes disabled; 13.4.6 no detailed version information.
-# Each finding cites its own (until 2026-11-16 the stack trace cited 13.4.2).
+# ASVS v5.0.0: 16.5.1 a generic message on an error, no stack trace; 13.4.2
+# debug modes disabled; 13.4.6 no detailed version information. Each finding
+# cites its own.
 _API8 = Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023")
 _CWE209 = Reference(standard=Standard.CWE, id="CWE-209")
 _REFS_TRACE = (_API8, _CWE209, Reference(standard=Standard.ASVS, id="v5.0.0-16.5.1"))
@@ -98,8 +107,8 @@ _REFERENCES: tuple[Reference, ...] = (
 _ORACLE: tuple[OracleCase, ...] = (
     OracleCase(
         sub_test=_SUB_TRACE,
-        when="the answer to a malformed JSON body carries a stack trace, a file-system path or a "
-        "framework version (the request's own path left out)",
+        when="the answer to a malformed JSON body carries a stack trace, a database error, a "
+        "file-system path or a framework version (the request's own path left out)",
         outcome=Outcome.VIOLATION,
         detail="STACK_TRACE",
         confidence=Confidence.FIRM,
@@ -147,21 +156,22 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_HEADER,
-        when="a sampled answer carries a leaky header naming a version",
+        when="a sampled read, or an error probe's answer, carries a leaky header naming a version",
         outcome=Outcome.VIOLATION,
         detail="LEAKY_HEADER",
         confidence=Confidence.CERTAIN,
     ),
     OracleCase(
         sub_test=_SUB_HEADER,
-        when="a sampled answer carries `X-Powered-By` or `X-AspNet*` without a version",
+        when="a sampled read, or an error probe's answer, carries `X-Powered-By` or `X-AspNet*` "
+        "without a version",
         outcome=Outcome.VIOLATION,
         detail="LEAKY_HEADER",
         confidence=Confidence.FIRM,
     ),
     OracleCase(
         sub_test=_SUB_HEADER,
-        when="no sampled answer carries a leaky header",
+        when="no sampled read and no error probe's answer carries a leaky header",
         outcome=Outcome.ENFORCED,
         detail="CLEAN",
     ),
@@ -177,6 +187,31 @@ _ORACLE: tuple[OracleCase, ...] = (
 )
 
 
+class _Seen(BaseModel):
+    """The answers looked at for one sub-test, and the leaks found in them."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    # Operation ("METHOD path") -> the names found in its answer.
+    hits: dict[str, list[str]] = Field(default_factory=dict)
+    # Operation -> its answer's record: a finding names one operation, and its
+    # proof is that operation's answer (rule 6).
+    records: dict[str, EvidenceRecord] = Field(default_factory=dict)
+    # The operations whose leaky headers name a version (CERTAIN).
+    versioned: set[str] = Field(default_factory=set)
+    # Why the answers left out said nothing, recorded when none is left.
+    silent: str | None = None
+
+    def add_headers(self, operation: str, response: httpx.Response, record: EvidenceRecord) -> None:
+        """Look at one answer's headers."""
+        self.records[operation] = record
+        leaky = find_leaky_headers(dict(response.headers))
+        if leaky:
+            self.hits[operation] = leaky
+            if any(versioned_value(response.headers.get(name, "")) for name in leaky):
+                self.versioned.add(operation)
+
+
 class Test61InformationDisclosure(BaseTest):
     """Test 6.1 -- whether a response leaks a stack trace, a debug field or a header."""
 
@@ -189,17 +224,32 @@ class Test61InformationDisclosure(BaseTest):
         references=_REFERENCES,
         tags=("information-disclosure", "error-handling"),
         needs=(Need.USER_ACCOUNT,),
-        # CHANGES_DATA, not READ_ONLY: the error probe sends a malformed body to
-        # the shortest documented write operation. No parser can build an object
-        # from unterminated JSON, so nothing is created, but on a target whose
-        # shortest write is a PUT on a real object a server tolerating the body
-        # as empty would replace it. The declaration an operator reads before
+        # CHANGES_DATA, not READ_ONLY: the error probes send a malformed body to
+        # documented writes. No parser can build an object from unterminated
+        # JSON, so nothing is created, but a non-parametric PUT or PATCH addresses
+        # an existing object, and a server tolerating the body as empty would
+        # replace it. The declaration an operator reads before
         # pointing the tool at production says what the test sends, not what a
         # well-behaved server does with it.
         effect=Effect.CHANGES_DATA,
         sub_tests=(_SUB_TRACE, _SUB_DEBUG, _SUB_HEADER),
         oracle=_ORACLE,
         decisive_answers=(
+            *(
+                DecisiveAnswer(
+                    category=category,
+                    sub_tests=(_SUB_TRACE,),
+                    reason=(
+                        "a body carrying a stack trace is the leak whatever its status (a "
+                        "gateway's own `429` or `503` carries none); without one the answer says "
+                        "nothing and is recorded with its category."
+                    ),
+                )
+                for category in (
+                    ResponseCategory.RATE_LIMITED,
+                    ResponseCategory.UPSTREAM_UNAVAILABLE,
+                )
+            ),
             DecisiveAnswer(
                 category=ResponseCategory.SERVER_ERROR,
                 reason=(
@@ -236,8 +286,10 @@ class Test61InformationDisclosure(BaseTest):
             parts = auth_parts(target, context, ROLE_USER_A)
             headers = dict(parts.headers)
             params = dict(parts.params)
-            self._check_normal(target, client, store, headers, params)
-            self._check_error(target, client, store, headers, params)
+            seen = self._check_normal(target, client, store, headers, params)
+            self._check_error(target, client, store, headers, params, seen)
+            if seen is not None:
+                self._judge_headers(store, seen)
             return self._finish()
         except AuthenticationSetupError as exc:
             return self._error(exc)
@@ -251,17 +303,21 @@ class Test61InformationDisclosure(BaseTest):
         store: EvidenceStore,
         headers: dict[str, str],
         params: dict[str, str],
-    ) -> None:
-        """Across a sample of GETs: judge debug fields (body) and leaky headers."""
+    ) -> _Seen | None:
+        """
+        Across a sample of GETs: judge debug fields (body), look at the headers.
+
+        Returns:
+            The headers looked at, judged once the error probes add theirs
+            (_judge_headers); None when no read is documented (NOT_APPLICABLE).
+        """
         sample = sample_by_service(target, _SAFE_METHODS)
         if not sample:
             self._record(_SUB_DEBUG, Outcome.NOT_APPLICABLE, "NO_READ_ENDPOINT")
             self._record(_SUB_HEADER, Outcome.NOT_APPLICABLE, "NO_READ_ENDPOINT")
-            return
+            return None
         debug_hits: dict[str, list[str]] = {}
-        header_hits: dict[str, list[str]] = {}
-        # The operations whose leaky headers name a version (CERTAIN).
-        versioned: set[str] = set()
+        seen = _Seen()
         # The operations whose served JSON had fields to look at.
         inspected: set[str] = set()
         # Each sampled response is kept by path: a finding names one endpoint, and
@@ -273,6 +329,7 @@ class Test61InformationDisclosure(BaseTest):
             response, record = _send(client, method, path, headers, params)
             if response is None or record is None:
                 silent = silent or ResponseCategory.NO_RESPONSE.value
+                seen.silent = silent
                 continue
             uninformative = self._uninformative(record, _SUB_DEBUG)
             if uninformative is not None:
@@ -280,6 +337,7 @@ class Test61InformationDisclosure(BaseTest):
                 # about what the API exposes (a 500 is examined: decisive).
                 self._step(record)
                 silent = silent or uninformative
+                seen.silent = silent
                 continue
             # Keyed by method and path: the sampler may take GET and HEAD of one
             # path, and a HEAD answer (no body) must not stand as a GET's proof.
@@ -289,17 +347,12 @@ class Test61InformationDisclosure(BaseTest):
             served = category_of(record) == ResponseCategory.SERVED
             if served and has_json_object(body):
                 # Only a served body is the normal response the oracle is
-                # about; a HEAD or a refusal has none (until 2026-11-16 they
-                # counted as CLEAN, and so did an array, never looked into).
+                # about; a HEAD or a refusal has none.
                 inspected.add(operation)
                 fields = extract_debug_fields(body)
                 if fields:
                     debug_hits[operation] = fields
-            leaky = find_leaky_headers(dict(response.headers))
-            if leaky:
-                header_hits[operation] = leaky
-                if any(versioned_value(response.headers.get(name, "")) for name in leaky):
-                    versioned.add(operation)
+            seen.add_headers(operation, response, record)
         if records and not inspected:
             self._record(_SUB_DEBUG, Outcome.NOT_VERIFIABLE, "NO_JSON_OBJECT")
         elif self._sampled_ok(_SUB_DEBUG, debug_hits, records, silent):
@@ -314,24 +367,29 @@ class Test61InformationDisclosure(BaseTest):
             self._judge(
                 records[operation], store, _SUB_DEBUG, Outcome.VIOLATION, "DEBUG_FIELD", finding
             )
-        if self._sampled_ok(_SUB_HEADER, header_hits, records, silent):
-            names = _names(header_hits)
-            operation = next(iter(header_hits))
-            finding = Finding(
-                title=f"Response carries a leaky header: {names}",
-                detail=_leak_detail(
-                    header_hits,
-                    operation,
-                    "a leaky header (`Server` or `Via` naming a version, `X-Powered-By`, "
-                    "`X-AspNet-Version`, `X-AspNetMvc-Version`)",
-                    names,
-                ),
-                confidence=Confidence.CERTAIN if versioned else Confidence.FIRM,
-                references=list(_REFS_HEADER),
-            )
-            self._judge(
-                records[operation], store, _SUB_HEADER, Outcome.VIOLATION, "LEAKY_HEADER", finding
-            )
+        return seen
+
+    def _judge_headers(self, store: EvidenceStore, seen: _Seen) -> None:
+        """Judge the leaky headers of the sampled reads and of the error probes' answers."""
+        if not self._sampled_ok(_SUB_HEADER, seen.hits, seen.records, seen.silent):
+            return
+        names = _names(seen.hits)
+        operation = next(iter(seen.hits))
+        finding = Finding(
+            title=f"Response carries a leaky header: {names}",
+            detail=_leak_detail(
+                seen.hits,
+                operation,
+                "a leaky header (`Server` or `Via` naming a version, `X-Powered-By`, "
+                "`X-AspNet-Version`, `X-AspNetMvc-Version`)",
+                names,
+            ),
+            confidence=Confidence.CERTAIN if seen.versioned else Confidence.FIRM,
+            references=list(_REFS_HEADER),
+        )
+        self._judge(
+            seen.records[operation], store, _SUB_HEADER, Outcome.VIOLATION, "LEAKY_HEADER", finding
+        )
 
     def _sampled_ok(
         self,
@@ -344,7 +402,7 @@ class Test61InformationDisclosure(BaseTest):
         Record the sub-test when nothing leaked or nothing answered; True when a finding is due.
 
         With no usable answer nothing was looked at: the reason of the answers
-        left out (until 2026-11-05 this was CLEAN).
+        left out.
         """
         if not records:
             self._record(sub_test, Outcome.NOT_VERIFIABLE, silent or "NO_RESPONSE")
@@ -361,21 +419,23 @@ class Test61InformationDisclosure(BaseTest):
         store: EvidenceStore,
         headers: dict[str, str],
         params: dict[str, str],
+        seen: _Seen | None,
     ) -> None:
         """
         Provoke an error (malformed JSON to documented writes) and judge the body.
 
         The writes are tried in turn until one parses the body (a `400`,
         `422` or server error): a write refused before parsing (Forgejo's
-        token scope, `403`) provokes nothing (until 2026-11-16 only the
-        first write was tried, and the Forgejo labs never had an error).
+        token scope, `403`) provokes nothing. Each informative answer's headers
+        are added to `seen`: an error page may name the version a normal
+        answer hides.
         """
         probes = self._error_probes(target)
         if not probes:
             self._record(_SUB_TRACE, Outcome.NOT_APPLICABLE, "NO_ERROR_PROBE")
             return
         # Declared as JSON so that the server hands it to its JSON parser: without
-        # the header crAPI answered 415 and Forgejo never parsed it (2026-11-03).
+        # the header crAPI answers 415 and Forgejo does not parse it.
         probe_headers = {**headers, "Content-Type": _JSON_CONTENT_TYPE}
         last: EvidenceRecord | None = None
         for method, path in probes:
@@ -387,6 +447,12 @@ class Test61InformationDisclosure(BaseTest):
             if last is not None:
                 self._step(last)
             last = record
+            if (
+                seen is not None
+                and response is not None
+                and self._uninformative(record, _SUB_HEADER) is None
+            ):
+                seen.add_headers(f"{method} {path}", response, record)
             text = response.text if response is not None else ""
             markers = contains_stack_trace(_without_request(text, record.request_url, path))
             if markers:
@@ -411,11 +477,11 @@ class Test61InformationDisclosure(BaseTest):
                     ),
                 )
                 return
-            uninformative = self._uninformative(record, _SUB_TRACE)
-            if uninformative is not None:
-                # Unavailable or throttled: no error was provoked, and the
-                # next write would meet the same.
-                self._judge(record, store, _SUB_TRACE, Outcome.NOT_VERIFIABLE, uninformative)
+            category = category_of(record)
+            if category in _SAYS_NOTHING_WITHOUT_MARKERS:
+                # Unavailable or throttled, with no marker in the body: no error
+                # was provoked, and the next write would meet the same.
+                self._judge(record, store, _SUB_TRACE, Outcome.NOT_VERIFIABLE, category.value)
                 return
             status = record.response_status_code
             if (
@@ -435,9 +501,10 @@ class Test61InformationDisclosure(BaseTest):
         """
         The writes to send the malformed body to, at most _MAX_ERROR_PROBES.
 
-        Writes without path parameters first: an unparseable body sent there
-        can modify no existing object. A parametric one is addressed to a
-        random sibling, never to the operator's resource from the seed.
+        Writes without path parameters first, sent to the operation itself (a
+        non-parametric PUT or PATCH may address an existing object, hence
+        CHANGES_DATA). A parametric one is addressed to a random sibling, never
+        to the operator's resource from the seed.
         """
         surface = target.attack_surface
         if surface is None:
@@ -505,7 +572,7 @@ def _names(hits: dict[str, list[str]]) -> str:
 def _leak_detail(hits: dict[str, list[str]], operation: str, what: str, names: str) -> str:
     """The detail of a leak finding."""
     return (
-        f"{len(hits)} sampled endpoint(s) (e.g. {operation}) return {what}: {names}. This "
+        f"{len(hits)} answer(s) (e.g. {operation}) carry {what}: {names}. This "
         "fingerprints the backend or exposes its internals (OWASP API8:2023, CWE-209). Remove it "
         "from the production response, or strip it at the gateway."
     )

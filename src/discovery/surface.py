@@ -268,7 +268,7 @@ def build_attack_surface(
 
 
 # ---------------------------------------------------------------------------
-# Base path resolution — the core fix for Swagger 2.0 relative paths
+# Base path resolution: the core fix for Swagger 2.0 relative paths
 # ---------------------------------------------------------------------------
 
 
@@ -758,7 +758,7 @@ def _build_parameter_info(
         Swagger 2.0  -- type/format directly on the param object
                         (``param.type``, ``param.format``). If a ``schema``
                         child is present it takes precedence (consistent with
-                        the OAS3 branch — some Swagger 2.0 tools emit it).
+                        the OAS3 branch: some Swagger 2.0 tools emit it).
 
     Returns None if the parameter lacks a name or location.
     """
@@ -816,7 +816,7 @@ def _build_parameter_info(
 
 
 # ---------------------------------------------------------------------------
-# Request body extraction — OpenAPI 3.x
+# Request body extraction: OpenAPI 3.x
 # ---------------------------------------------------------------------------
 
 
@@ -846,7 +846,7 @@ def _extract_request_body_oas3(
 
 
 # ---------------------------------------------------------------------------
-# Request body extraction — Swagger 2.0
+# Request body extraction: Swagger 2.0
 # ---------------------------------------------------------------------------
 
 

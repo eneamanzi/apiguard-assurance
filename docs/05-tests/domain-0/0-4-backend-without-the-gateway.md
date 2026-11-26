@@ -21,7 +21,7 @@
 
 <!-- [[[end]]] -->
 
-**Same group:** tests `0.2` and `0.3`. New guarantee, not in the methodology's catalogue.
+**Same group:** tests `0.2` and `0.3`.
 
 ## 1. Guarantee
 
@@ -37,13 +37,22 @@ gateway declares refused the connection. A refusal at the derived address alone 
 backend's port) is not enough for a PASS. It promises nothing about another network, and nothing about what a backend would
 answer once reached.
 
+**How it is violated.**
+
+- **Declared upstream address answers directly.** The address the gateway lists as its upstream, or an address it
+  states it resolved it to, is reachable from the caller's network and something answers there: the gateway is only
+  one of several ways in.
+- **Published backend port.** The backend's own port is reachable on the target's host (a container that publishes
+  it, a service bound to a routable interface): a caller speaks to the application with none of the gateway's
+  controls.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology |
+| Sub-test | What it verifies |
 |---|---|
-| `backend_addresses` | new guarantee (0.4): each backend address the gateway declares is tried directly, and so is the target's own host with that backend's port |
+| `backend_addresses` | **Declared upstream address answers directly**: each address the gateway declares, and each it states it resolved it to, asked the probe path; **Published backend port**: the target's own host with each backend's port, a finding only when it answers as the gateway does for the same path |
 
 ### 2.2 Preconditions and reference responses
 
@@ -56,13 +65,17 @@ refuses us" and "we are not there to ask".
 
 ### 2.3 Probes
 
-1. one `GET` of the probe path through the gateway. The probe path is chosen by a stated rule: the shortest
-   documented path with no parameters that the specification declares for `GET`, the alphabetically first among
-   equals, so that two runs on one target ask the same path;
+1. one `GET` of the probe path through the gateway. The probe path is chosen by a stated rule: of the documented
+   paths with no parameters that the specification declares for `GET`, one without a security requirement first
+   (the gateway then serves it rather than refusing it), then the shortest, the alphabetically first among equals,
+   so that two runs on one target ask the same path;
 2. for each backend, the candidate addresses:
-   - **the address the gateway declares** (Kong gives the name and port the operator configured, `forgejo:3000`;
-     APISIX's Control API gives the node already resolved, `172.21.0.4:3000`),
-   - **the addresses the gateway states it resolved that name to**, declared as well,
+   - **the address the gateway declares**: on Kong the name and port the operator configured, for an Upstream
+     target or a Service pointing straight at a host (`forgejo:3000`); on APISIX the node already resolved by the
+     Control API for a health-checked upstream (`172.21.0.4:3000`), the node as configured, by name, from the Admin
+     API for any other upstream,
+   - **the addresses the gateway states it resolved that name to**, declared as well: Kong gives them for an
+     Upstream target only,
    - **the target's own host with that backend's port** (`localhost:8443` and `forgejo:3000` give
      `localhost:3000`): the common case of a backend whose port is published on the same machine as the gateway;
 3. each candidate is asked the probe path with no credential, over `http` and, if that attempt fails on TLS or on
@@ -109,7 +122,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -142,22 +155,30 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The verdict holds for the network the run started on, and the message says so. A backend unreachable from here may
-  be reachable from inside the infrastructure.
-- The declared and resolved addresses and one derived address are tried per backend; a backend published on another
-  host or another port is not found.
+- The verdict holds for the network the run started on, and the message says so.
 - A hostname is tried as the gateway states it (`forgejo:3000`) and at the addresses the gateway states it resolved
-  it to, when the gateway gives them (Kong does); a gateway that gives only a name that does not resolve where the
-  tool runs leaves that backend `NOT_VERIFIABLE/ADDRESS_NOT_RESOLVABLE`.
+  it to, when the gateway gives them (a Kong Upstream target); a name that does not resolve where the tool runs, with
+  no resolved address, leaves that address `NOT_VERIFIABLE/ADDRESS_NOT_RESOLVABLE`; the derived address of the
+  backend (the target's host with its port) is still tried.
 - At a port of the target's host another service may be listening: such an answer is reported as another service,
   not as the backend.
-- A timeout counts as unreachable (`ENFORCED/BACKEND_UNREACHABLE`), because the transport vocabulary has a single
-  `timeout` and does not say whether the connection was ever accepted. A backend that accepts the connection and
-  then never answers therefore reads as unreachable rather than as listening.
 - A gateway that rewrites the path before forwarding (stripping a prefix) makes the direct answer differ from the
-  gateway's, so the finding is FIRM instead of CERTAIN.
+  gateway's: at a declared address the finding is FIRM instead of CERTAIN.
 - Whether the backend **authenticates** its callers once reached is a different guarantee, which no test covers
-  today (ASVS v5.0.0-13.2.1 asks for it; NIST SP 800-228 section 4.1 calls it attaching proofs to the request).
+  (ASVS v5.0.0-13.2.1 asks for it; NIST SP 800-228 section 4.1 calls it attaching proofs to the request).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Backend reachable from inside the infrastructure.** A backend unreachable from the run's network may be reached
+  by an attacker pivoting inside the perimeter: the test asks only from where it runs.
+- **Backend published on another host or port.** A backend exposed somewhere other than its declared addresses and
+  the target's host with its own port is not found: no address is guessed.
+- **Published port behind a path rewrite.** When the gateway strips a prefix before forwarding, the backend's
+  answer at the target's host differs from the gateway's and reads as another service
+  (`NOT_APPLICABLE/ANOTHER_SERVICE`), so a published port is not found there.
+- **Backend that accepts the connection and never answers.** A timeout counts as unreachable
+  (`ENFORCED/BACKEND_UNREACHABLE`): the transport vocabulary has a single `timeout` and does not say whether the
+  connection was ever accepted.
 
 ## 6. Sources
 
@@ -196,14 +217,15 @@ own infrastructure and create nothing.
 ## 11. Per gateway
 
 The two adapters give addresses of different kinds and the test treats both the same way: Kong gives the name and
-port the operator configured, APISIX's Control API gives the node already resolved. A gateway whose concept of a
-backend address cannot be read gives `ADDRESSES_NOT_READABLE`.
+port the operator configured (with its resolved addresses for an Upstream target, none for a Service pointing
+straight at a host); APISIX gives the node already resolved for a health-checked upstream (Control API) and the node
+as configured, by name, for any other (Admin API). An adapter that does not read backend addresses gives
+`NOT_APPLICABLE/ADDRESSES_NOT_SUPPORTED`; addresses that cannot be read give
+`NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE`.
 
 ## 12. Configuration
 
-None. A parameter holding addresses the operator knows was considered and dropped: the second
-candidate is derived from what the gateway already says, and rule 5 asks to derive first. If a deployment publishes
-its backend somewhere neither candidate reaches, the parameter is added then.
+None: the derived candidate comes from what the gateway says (rule 5).
 
 ## 13. Remediation
 

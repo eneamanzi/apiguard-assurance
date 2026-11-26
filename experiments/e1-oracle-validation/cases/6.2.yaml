@@ -87,7 +87,8 @@ sub_tests:
   cors_not_wildcard:
 
     - id: VIOLATION/CORS_ORIGIN_REFLECTED/CERTAIN
-      situation: 'an answer to the arbitrary `Origin` reflects it with `Access-Control-Allow-Credentials: true`'
+      situation: 'an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials:
+        true`'
       expected:
         outcome: VIOLATION
         detail: CORS_ORIGIN_REFLECTED
@@ -96,6 +97,17 @@ sub_tests:
         with Access-Control-Allow-Credentials true on Forgejo's answer
       lab: forgejo-kong
       variant: kong-6-2-orgs-cors-reflected
+
+    - id: VIOLATION/CORS_NULL_ORIGIN/CERTAIN
+      situation: 'the answer to `Origin: null` allows `null` with `Access-Control-Allow-Credentials: true`'
+      expected:
+        outcome: VIOLATION
+        detail: CORS_NULL_ORIGIN
+        confidence: CERTAIN
+      how: 'a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends Access-Control-Allow-Origin:
+        null with Access-Control-Allow-Credentials true to Origin: null only, on Forgejo''s answer'
+      lab: forgejo-kong
+      variant: kong-6-2-orgs-cors-null
 
     - id: VIOLATION/CORS_WILDCARD_CREDENTIALS/FIRM
       situation: 'an answer carries `Access-Control-Allow-Origin: *` with credentials (browsers refuse it)'
@@ -118,7 +130,7 @@ sub_tests:
       variant: none
 
     - id: ENFORCED/ORIGIN_NOT_ALLOWED
-      situation: no served answer to the arbitrary `Origin` grants it
+      situation: no served answer to the cross-origin probes grants their origin
       expected:
         outcome: ENFORCED
         detail: ORIGIN_NOT_ALLOWED
@@ -127,13 +139,13 @@ sub_tests:
       variant: none
 
     - id: NOT_VERIFIABLE/PROBE_NOT_SERVED
-      situation: 'no answer to the arbitrary `Origin` was served, and the refusals (`401`, `403`, ...) grant nothing:
+      situation: 'no answer to the cross-origin probes was served, and the refusals (`401`, `403`, ...) grant nothing:
         the policy of a served answer is not seen'
       expected:
         outcome: NOT_VERIFIABLE
         detail: PROBE_NOT_SERVED
-      how: a temporary route GET ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination,
-        with no CORS header, to the plain GET and to the cross-origin probe
+      how: a temporary route GET and OPTIONS ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination,
+        with no CORS header, to the plain GET and to the three cross-origin probes
       lab: forgejo-kong
       variant: kong-6-2-orgs-401
 

@@ -34,28 +34,41 @@ covered.
   version next to the documented ones answered; and (with the gateway) every enabled route has a documented path
   under it.
 - **It does not promise** anything about what those endpoints do: whether they require a credential is test 1.1,
-  the right role test 2.1, whether they leak data test 6.4, whether equivalent paths enforce the same controls
-  test 2.4, whether a documented deprecated version is switched off test 0.3.
+  the right role test 2.1, whether they disclose internal information test 6.1, whether they show credentials
+  test 6.4, whether an undocumented version of a documented
+  operation drops its authentication test 2.4, whether a documented deprecated version is switched off test 0.3.
 
 ASVS v5.0.0-4.1.4: only the HTTP methods the API supports can be used, and unused methods are blocked.
 
+**How it is violated.**
+
+- **Undeclared method served.** A documented path also accepts a method the specification does not declare for it
+  (a `DELETE` on a read-only resource, a write handler left from development): an attacker reaches an operation no
+  review covered.
+- **TRACE enabled.** The gateway or the server answers `TRACE` by sending the request back: a script in a victim's
+  browser can read the headers of its own request, cookies and credentials included (Cross-Site Tracing).
+- **Undocumented version left active.** A version next to the documented ones (`/api/v1/` beside a documented
+  `/api/v2/`) still answers: an older API, often without the controls added later, outside every review.
+- **Route for an unreviewed API.** The gateway holds an enabled route under which the specification documents
+  nothing: an internal or experimental API, or the route of a removed one, is exposed with no review.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Methodology sub-test (guarantee 0.1) | Sub-test | Coverage |
-|---|---|---|
-| Path enumeration by fuzzing | - | `ext.0.1.ffuf` |
-| HTTP method discovery | `undeclared_methods` | every documented path, every method of `GET, POST, PUT, PATCH, DELETE` the specification does not declare for it (`HEAD` is implied by `GET`, RFC 9110 §9.3.2); and `TRACE` once per service, judged on its echo (below) |
-| Versioning completeness | `undocumented_versions` | the versions next to the documented ones, from the derivation rule `version_siblings`, each probed with a method the specification declares on the path it lends; whether two **documented** versions enforce the same controls is test 2.4 |
-| Documentation drift via the Admin API | `gateway_route_drift` | the gateway's routes against the documented paths, when a gateway is configured (optional need) |
+| Sub-test | What it verifies |
+|---|---|
+| `undeclared_methods` | **Undeclared method served**: each of `GET, POST, PUT, PATCH, DELETE` the specification does not declare for a documented path (`HEAD` is implied by `GET`, RFC 9110 §9.3.2), compared with the same method on random siblings; **TRACE enabled**: `TRACE` on one documented `GET` per service, judged on its echo |
+| `undocumented_versions` | **Undocumented version left active**: the versions next to the documented ones (derivation rule `version_siblings`: `v1` up to one above the highest documented major), one sample path per version group, compared with a random version |
+| `gateway_route_drift` | **Route for an unreviewed API**: each enabled route's paths against the documented paths, by the route's match type (needs the gateway, optional) |
 
 ### 2.2 Preconditions and reference responses
 
 - **Calibration** (`src/core/references.py`): an undeclared method is compared with the same method on random
-  siblings of the path, a version with random siblings under the same parent. On a path with parameters the random
-  siblings are the same route as the probe (only the values change), so there the comparison proves nothing and is
-  not used to judge (Oracle).
+  siblings of the path, a version with the same path under a random version. On a path with parameters the random
+  siblings are the same route as the probe (only the values change), so there the comparison is not used to tell
+  served from not served; it still decides `REFUSED_BEFORE_ROUTING` (siblings refused) and `CALIBRATION_UNSTABLE`
+  (Oracle).
 - **No positive control:** the test asks whether something exists, not who may use it.
 
 ### 2.3 Probes
@@ -67,13 +80,16 @@ ASVS v5.0.0-4.1.4: only the HTTP methods the API supports can be used, and unuse
     can answer alike (both 404 on Forgejo);
   - a path without parameters is probed as it is, with an empty JSON body for `POST`, `PUT`, `PATCH`;
   - what an accepted write surely created is deleted at once: the object its `Location` names, or the random path an
-    accepted `PUT` wrote to on a path with parameters. Any other accepted write (a `POST` without `Location`, a `PUT`
-    or `PATCH` on a real path, a `DELETE`) is named in a note of the result and never followed by a `DELETE`, which
-    on a real path could remove a real resource.
+    accepted `PUT` wrote to on a path with parameters. Any other accepted write judged a violation (a `POST` without
+    `Location`, a `PUT` or `PATCH` on a real path, a `DELETE`) is named in a note of the result and never followed
+    by a `DELETE`, which on a real path could remove a real resource. A write answered `2xx` like its random siblings
+    (`SERVED_LIKE_UNKNOWN`), and the calibration's writes on the random siblings, are neither undone nor named;
+  - `TRACE` is sent on one documented `GET` path per service prefix (the shortest `GET` paths, up to 8, when no
+    prefix is derived), its parameters filled from `path_seed`: `TRACE` changes nothing.
 - **`undocumented_versions`:** one request per derived candidate. The path probed is chosen by a stated rule: of
   that version group, a `GET` path first (read-only), a path of any documented method otherwise, preferring one
-  without parameters and then the shortest; a method with a body is sent with an empty one. Probing `GET` only left
-  a group whose every path is a `POST` unverifiable (crAPI's `/identity/api/auth/`).
+  without parameters and then the shortest; a method with a body is sent with an empty one, so a group documenting
+  only `POST` (crAPI's `/identity/api/auth/`) is probed with its `POST`.
 - **`gateway_route_drift`:** no request to the API; the gateway's routes read through the adapter.
 
 ## 3. Oracle
@@ -144,7 +160,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -159,7 +175,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `undeclared_methods/NOT_VERIFIABLE/SIBLING_ROUTE_DOCUMENTED` | forgejo-kong: a Kong route on /api/v1/users/search (next to the documented /users/{username}) answers 400 to its undeclared methods | OK |
 | `undeclared_methods/NOT_VERIFIABLE/SERVED_LIKE_UNKNOWN` | forgejo-kong: a Kong route ~/api/v1/[^/]+$ answers 200 with the same body to every method, so a documented path is served as its random siblings are | OK |
 | `undeclared_methods/NOT_VERIFIABLE/CALIBRATION_UNSTABLE` | forgejo-kong: a Kong route matching the tool's random probe names (zqxv + hex) answers 404 with one of two JSON body shapes in turn, so the two calibration probes differ | OK |
-| `undeclared_methods/VIOLATION/TRACE_ECHOED/CERTAIN` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405); TRACE_ECHOED was seen only on a scratch server that echoes it | - |
+| `undeclared_methods/VIOLATION/TRACE_ECHOED/CERTAIN` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405); only a server that echoes TRACE gives TRACE_ECHOED | - |
 | `undeclared_methods/NOT_VERIFIABLE/TRACE_SERVED_NO_ECHO` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405): TRACE never reaches a route or the backend | - |
 | `undeclared_methods/ENFORCED/TRACE_NOT_SERVED` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405): the answer is always METHOD_REJECTED | - |
 | `undocumented_versions/ENFORCED/VERSION_ABSENT` | forgejo-kong: the lab as built: /api/v2/orgs answers as a path under a random version | OK |
@@ -198,13 +214,30 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   becomes partial. Judging them would need a credential, which this test does not use (that is tests 1.1 and 2.1).
 - `undocumented_versions` tries the neighbours of the documented versions, not every name a version could have, and
   probes one path per group: a version active on another path only is not seen. A version the specification does
-  document, next to a newer one, is not its question (test 2.4 asks whether both enforce the same controls).
+  document, next to a newer one, is not its question.
 - On a path with parameters only an executed method (`2xx`, FIRM) or a refused one (`405`) is evidence: a handled
-  method on an object that does not exist answers "not found" like an ignored one, so it is `NOT_VERIFIABLE`
- .
+  method on an object that does not exist answers "not found" like an ignored one, so it is `NOT_VERIFIABLE`.
 - `gateway_route_drift` compares paths, not methods: a route allowing more methods than the specification declares
   is seen by `undeclared_methods` instead.
-- A method refused by an authentication before dispatch is not probed with a credential: sending an undeclared write as user_a could change data, so the case stays `REFUSED_BEFORE_METHOD`.
+- A method refused by an authentication before dispatch is not probed with a credential: sending an undeclared
+  write as user_a could change data, so the case stays `REFUSED_BEFORE_METHOD`.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Undocumented path behind a wildcard route.** A catch-all route forwards paths such as `/api/internal/config`
+  that the specification does not hold: only the specification's own paths are probed here. Test `ext.0.1.ffuf`
+  searches for such paths, within its lists.
+- **Framework endpoint left exposed.** A health, metrics, debugging or documentation endpoint of a framework, or a
+  file served by mistake (`.env`, `.git/config`), answers from outside: not a documented path, so not probed here.
+  Test `ext.0.1.ffuf` tries its catalogue of sensitive paths under every base path.
+- **Legacy path behind a broader route.** A removed path (`/api/v1/users`) stays served under a route that also
+  covers documented paths, so the route looks documented: test `ext.0.1.ffuf` finds it when the path is in its
+  lists.
+- **Older version with weaker controls.** An active older version lacks controls added later: this test asks only
+  whether the version answers. Test `2.4` compares the authentication of an undocumented version sibling with the
+  documented operation; no test compares other controls, nor two documented versions.
+- **Route matched by host or header only.** A route with no path has nothing to compare: `gateway_route_drift`
+  counts it as documented (`ENFORCED/ROUTE_DOCUMENTED`), whatever it serves.
 
 ## 6. Sources
 
@@ -221,7 +254,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   (Forgejo `/api/v2`; crAPI `/identity/api/v1` and `v3`, `/identity/api/auth/v1` and `v5`, `/community/api/v1`
   and `v3`).
 - **Gateway** (optional): the `routes` concept, through the adapter.
-- **Configuration:** none. The operator's resources (`target.path_seed`) are deliberately not used: see Probes.
+- **Configuration:** none. `target.path_seed` fills the `TRACE` paths only; the method probes never use it (see
+  Probes).
 
 ## 8. Outcomes
 
@@ -244,9 +278,10 @@ Each names the method and path, or the route; `evidence_ref` the answer, or the 
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: on an API with many documented paths the method probes are its largest part (about five requests
-per path). **It also changes data:** undeclared `POST`, `PUT`, `PATCH` and `DELETE` are sent, on random
-non-existent identifiers for a path with parameters, and with an empty body on a path without them. Anything created is deleted at once, and what cannot be deleted is named in the result.
+`STRESSES_TARGET`: on an API with many documented paths the method probes are its largest part: per path up to five
+probes, each answer that is not `405`/`501` nor uninformative followed by a calibration of its random siblings for that method (two requests, when no other test
+measured it), plus a `DELETE` for a write it cleans up. **It also changes data:** undeclared `POST`, `PUT`, `PATCH` and `DELETE` are sent, on random
+non-existent identifiers for a path with parameters, and with an empty body on a path without them. What a write judged a violation surely created is deleted at once, and what cannot be deleted is named in the result; a write served like its random siblings, and the calibration's writes on random siblings, are neither undone nor named.
 The run order puts this test after the read-only ones.
 
 ## 11. Per gateway
@@ -256,7 +291,7 @@ The other two sub-tests do not depend on the gateway.
 
 ## 12. Configuration
 
-None: the test has no parameters and uses no prepared resource.
+None: the test has no parameters; of the prepared resources it uses only `path_seed`, for the `TRACE` paths.
 
 ## 13. Remediation
 

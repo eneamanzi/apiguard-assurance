@@ -32,18 +32,22 @@ to it: either an enabled breaker, or a health check with a failure threshold abo
 healthy targets. The threat (OWASP API4:2023, ASVS v5.0.0-16.5.2): without it, a failing dependency makes every
 request wait for its timeout and the thread pool fills, cascading the failure.
 
+**How it is violated.**
+
+- **No circuit breaker.** The gateway has no breaker and no health check: during an incident every request to the
+  failing backend waits for its timeout, pending requests pile up, and the failure of one dependency cascades to the
+  whole gateway.
+- **Health check that detects nothing.** Health checks are present but inert: every passive failure threshold is
+  zero and no active probe runs on healthy targets (Kong's filled-in defaults). The configuration looks
+  resilient; a failing backend stays in rotation as with no breaker.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 4.3) |
+| Sub-test | What it verifies |
 |---|---|
-| `degradation_configured` | "the presence of circuit breaker directives, or an equivalent (passive health check)" |
-| left out | the parameter thresholds check and the behavioural staging test (a coordinated downstream outage, not reproducible from outside) |
-
-Whether an excluded backend comes back by itself (an active probe on unhealthy targets,
-`HealthCheck.recovers_automatically`) is not required for the control to exist: the test reports it in the note
-instead of withholding the pass.
+| `degradation_configured` | **No circuit breaker** and **Health check that detects nothing**: an enabled breaker, else a health check with a passive failure threshold above zero or an active probe of healthy targets, read from the gateway's configuration |
 
 ### 2.2 Preconditions and reference responses
 
@@ -68,14 +72,15 @@ None: a configuration audit. The two concepts are read and pinned as evidence.
 
 With the breakers unread, "the gateway has no breaker" is not a fact; a concept the gateway does not have at all
 (`NOT_SUPPORTED`) is different, and there the absence counts. A gateway that has neither concept is SKIP (nothing to
-apply). 
+apply).
+
 ## 4. Validation
 
 ### 4.1 Oracle cases
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 4 of 4 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 4 of 4 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -96,14 +101,23 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only the presence of a breaker or health check is judged, never whether its thresholds are sound: a breaker that
-  opens after ten thousand failures passes. Judging `failure_threshold` and `open_seconds` would need a defensible
-  value for each target and is not planned.
-- The behavioural test (a real downstream outage) is out of scope: it needs a coordinated staging action, so the test
-  proves a control is configured, never that it fires.
-- A breaker or check configured on one backend passes the test for the whole gateway: the oracle asks whether the
-  gateway has the control, not whether every backend is covered by it. The note names the backends that have it, so
-  the gap is visible to the reader.
+- Only the presence of a breaker or health check is judged, from the configuration: the test proves the gateway has
+  the control, not how well it is tuned, which backends it covers, or that it fires (the list below).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Breaker that never opens in time.** The threshold is so high, or the failures it counts so narrow (only `500`,
+  not timeouts), that it does not open during a real outage: a breaker that opens after ten thousand failures
+  passes, since judging `failure_threshold` and `open_seconds` needs a defensible value for each target.
+- **Backend without the control.** A breaker or check on one backend passes the test for the whole gateway, while
+  another backend has none: the oracle asks whether the gateway has the control; the note names the backends that
+  have it, so the gap is visible to the reader.
+- **Excluded backend never comes back.** A failing backend is taken out of rotation and nothing probes it again:
+  the note says so (no active probe of unhealthy targets), not a finding, since the control exists without it.
+- **Breaker state not observable.** The breaker exposes no state to a health endpoint or the monitoring system:
+  that needs the gateway's status endpoints and the monitoring history, which the test does not read.
+- **Control configured and not firing.** A configured breaker or check does not act on a real failure: that needs
+  a coordinated downstream outage in staging, out of scope.
 
 ## 6. Sources
 
@@ -140,16 +154,21 @@ when the control is a health check standing in for a breaker).
 ## 11. Per gateway
 
 Kong has no circuit-breaker plugin of its own: of the 45 plugins its OSS build offers, none is a breaker (checked on
-the lab with `GET /`), so the adapter recognises third-party ones by plugin name, today `circuit-breaker`
+the lab with `GET /`), so the adapter recognises third-party ones by plugin name; the one recognised is `circuit-breaker`
 ([dream11/kong-circuit-breaker](https://github.com/dream11/kong-circuit-breaker)). Without such a plugin, Kong's
 passive health check, a backend marked unhealthy after N failures, is the equivalent, reported ENFORCED with a note. APISIX
 has the `api-breaker` plugin as well as health checks, and a breaker there is reported as a breaker.
 
-**Both gateways answer with their defaults filled in**, and this decides the oracle: an upstream with no health check
-at all still comes back with a complete `active` record whose intervals are zero. Kong's own schema
+**Kong answers with its defaults filled in**, and this decides the oracle: an upstream with no health check at all
+still comes back with a complete `active` record whose intervals are zero. Kong's own schema
 (`GET /schemas/upstreams`) gives `active.healthy.interval = 0`, `active.unhealthy.interval = 0` and `http_path = /`,
 and zero means the target is never probed. Reading "the record exists" as "a check is configured" would pass every
-Kong gateway that has at least one upstream, so the test requires a threshold or an interval above zero.
+Kong gateway that has at least one upstream, so the test requires a threshold or an interval above zero. On APISIX
+an upstream without `checks` has no health check at all: its schema gives `checks` no default
+([apisix/schema_def.lua](https://github.com/apache/apisix/blob/master/apisix/schema_def.lua)). Where a check is
+present, the Admin API returns only what was written and the adapter fills the missing fields from
+`GET /apisix/admin/schema/upstream`: an active interval of 1 s (also its minimum) and passive thresholds of 5 HTTP
+failures, 2 TCP failures and 7 timeouts, so APISIX's defaults do detect a failure.
 
 **On Kong a health check lives on an Upstream object, never on a Service.** A service that points straight at a
 host therefore has no health check at all, and when no Upstream exists the adapter's answer is an empty list. That

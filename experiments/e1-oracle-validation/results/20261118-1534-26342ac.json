@@ -1,10 +1,10 @@
 {
   "meta": {
-    "date": "2026-11-18 10:30 UTC",
-    "commit": "fc60b6f",
+    "date": "2026-11-18 15:34 UTC",
+    "commit": "26342ac",
     "dirty": false,
-    "tool_version": "0.1.0",
-    "reset": []
+    "partial": false,
+    "tool_version": "0.1.0"
   },
   "cases": [
     {
@@ -3219,7 +3219,7 @@
     {
       "test": "1.5",
       "id": "credential_forced_onto_tls/ENFORCED/HTTP_REFUSED",
-      "situation": "`426`, or a `4xx` the same path does not get over HTTPS: the protocol is refused and the client told (owner, 2026-11-16)",
+      "situation": "`426`, or a `4xx` the same path does not get over HTTPS: the protocol is refused and the client told",
       "expected": "ENFORCED HTTP_REFUSED",
       "lab": "forgejo-kong",
       "variant": "kong-0-4-probe-503",
@@ -4390,7 +4390,7 @@
       "expected": "ENFORCED REFUSED_HIDDEN",
       "lab": "forgejo-kong",
       "variant": "kong-2-1-admin-403-as-404",
-      "how": "a temporary route /api/v1/admin whose pre-function turns Forgejo's 403 into 404 in its header_filter phase; the admin token (read:admin, as the lab is built since 2026-11-15) is served, user_a gets 404 and the forged credential 401",
+      "how": "a temporary route /api/v1/admin whose pre-function turns Forgejo's 403 into 404 in its header_filter phase; the admin token (read:admin, as the lab is built) is served, user_a gets 404 and the forged credential 401",
       "observed": [
         "ENFORCED REFUSED_HIDDEN",
         "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED",
@@ -8019,13 +8019,13 @@
       "expected": "VIOLATION RACE_DOUBLE_EFFECT FIRM",
       "lab": "crapi-kong",
       "variant": "none",
-      "how": "the lab as built, freshly reset: the coupon APIGUARD-RACE is created and its 15 simultaneous applications as user_a are all accepted (200)",
+      "how": "the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200)",
       "observed": [
-        "NOT_VERIFIABLE OPERATION_FAILED"
+        "VIOLATION RACE_DOUBLE_EFFECT FIRM"
       ],
-      "verdict": "INCONCLUSIVE",
+      "verdict": "FAIL",
       "verdict_from_cases": true,
-      "result": "DIFFERENT"
+      "result": "OK"
     },
     {
       "test": "ext.0.1.ffuf",
@@ -8069,6 +8069,7 @@
       "how": "crAPI as built, with user_a's credential (reads only): GET /workshop/api/shop/orders/{order_id} answers 500 to a generated input",
       "observed": [
         "NOT_VERIFIABLE ONLY_4XX",
+        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
         "VIOLATION INPUT_NOT_VALIDATED FIRM"
       ],
       "verdict": "FAIL",
@@ -8852,7 +8853,7 @@
       "id": "undeclared_methods/VIOLATION/TRACE_ECHOED/CERTAIN",
       "situation": "TRACE answers `2xx` with the request line sent back",
       "group": "gateway",
-      "reason": "Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405); TRACE_ECHOED was seen only on a scratch server that echoes it"
+      "reason": "Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405); only a server that echoes TRACE gives TRACE_ECHOED"
     },
     {
       "test": "0.1",
@@ -8901,28 +8902,28 @@
       "id": "unsigned_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE",
       "situation": "no token value was stored for user_a (not reached: the engine provides it)",
       "group": "code",
-      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP"
+      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP"
     },
     {
       "test": "1.2",
       "id": "tampered_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE",
       "situation": "no token value was stored for user_a (not reached: the engine provides it)",
       "group": "code",
-      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP"
+      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP"
     },
     {
       "test": "1.2",
       "id": "stripped_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE",
       "situation": "no token value was stored for user_a (not reached: the engine provides it)",
       "group": "code",
-      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP"
+      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP"
     },
     {
       "test": "1.2",
       "id": "algorithm_confusion/NOT_VERIFIABLE/NO_TOKEN_VALUE",
       "situation": "no token value was stored for user_a (not reached)",
       "group": "code",
-      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP"
+      "reason": "every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP"
     },
     {
       "test": "3.3",
@@ -9027,7 +9028,7 @@
       "id": "tls_configuration/NOT_VERIFIABLE/SCAN_INCOMPLETE",
       "situation": "no weakness, and a FATAL entry says the scan did not finish",
       "group": "environment",
-      "reason": "the page: 'Not produced: `SCAN_INCOMPLETE` (a FATAL entry of testssl.sh with no weakness found)'. In testssl.sh 3.x a FATAL entry without exiting comes only from ip_fatal (a host name that resolves to several addresses, one of which refuses the connection); every other FATAL exits with 242 or above, which the connector turns into ERROR. The labs' base URL is localhost, which resolves to 127.0.0.1 only, and any other name fails the certificate's names (localhost, 127.0.0.1, kong, apisix), which testssl.sh rates as a weakness"
+      "reason": "In testssl.sh 3.x a FATAL entry without exiting comes only from ip_fatal (a host name that resolves to several addresses, one of which refuses the connection); every other FATAL exits with 242 or above, which the connector turns into ERROR. The labs' base URL is localhost, which resolves to 127.0.0.1 only, and any other name fails the certificate's names (localhost, 127.0.0.1, kong, apisix), which testssl.sh rates as a weakness"
     }
   ]
 }

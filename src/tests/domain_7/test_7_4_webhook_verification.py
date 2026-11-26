@@ -10,21 +10,26 @@ forge events. The OWASP Webhook Security Cheat Sheet requires an HMAC (SHA-256)
 over the raw body, verified on every delivery. The test sends the configured
 webhook payload three ways and watches which are accepted.
 
-    absent_signature_rejected   a delivery with no signature header is rejected
-                                 (a 4xx) -> ENFORCED; accepted (2xx) -> VIOLATION
-                                 / UNSIGNED_ACCEPTED;
-    invalid_signature_rejected   a delivery with a wrong signature is rejected
-                                 -> ENFORCED; accepted -> VIOLATION /
+    absent_signature_rejected   a delivery with no signature header is refused
+                                 (400, 401, 403, 422, ...) -> ENFORCED when the
+                                 positive control confirms it; accepted (2xx)
+                                 -> VIOLATION / UNSIGNED_ACCEPTED;
+    invalid_signature_rejected   a delivery with a wrong signature is refused
+                                 -> ENFORCED when the positive control confirms
+                                 it; accepted -> VIOLATION /
                                  BAD_SIGNATURE_ACCEPTED.
 
-Positive control: when the signing secret is configured, a delivery with a
-*valid* signature is sent first. A rejection of the forged deliveries is
+Positive control: when the signing secret is configured and a forged delivery
+was rejected, a delivery with a *valid* signature is sent last (after the
+forged ones, so that a receiver dropping a repeated event does not answer them
+as duplicates of it). A rejection of the forged deliveries is
 ENFORCED only when that valid one was accepted (a 2xx). If even the valid one is
 rejected, the endpoint refuses every delivery (it is down, or auth is
 elsewhere): both sub-tests are NOT_VERIFIABLE / REJECTS_ALL. Without the secret,
 or without a usable answer to the valid delivery, a rejection is NOT_VERIFIABLE
-/ SIGNATURE_NOT_CONFIRMED: a 404 from a wrong path or a gateway's 401 would look
-the same. An accepted forged delivery is a VIOLATION either way.
+/ SIGNATURE_NOT_CONFIRMED: a credential required elsewhere (a gateway's 401 or
+403) or a body the receiver does not accept (a 400) would look the same. An
+accepted forged delivery is a VIOLATION either way.
 
 BLACK_BOX (a webhook receiver is protected by the signature, not a session),
 effect CHANGES_DATA (a processed webhook may change data; a rejected one does
@@ -70,8 +75,8 @@ log: structlog.BoundLogger = structlog.get_logger(__name__)
 _SUB_ABSENT: str = "absent_signature_rejected"
 _SUB_INVALID: str = "invalid_signature_rejected"
 
-# A delivery refused: invalid, unauthenticated or forbidden (until 2026-11-16
-# any answer that was not a 2xx, a redirect included).
+# A delivery refused: invalid, unauthenticated or forbidden (a redirect or a
+# not-found is not a refusal).
 _REFUSING: frozenset[ResponseCategory] = frozenset(
     {
         ResponseCategory.INVALID_REQUEST,
@@ -197,8 +202,7 @@ class Test74WebhookVerification(BaseTest[Test74Params]):
         strategy=TestStrategy.BLACK_BOX,
         cwe="CWE-347",
         references=(
-            # OWASP Webhook Security Cheat Sheet (read on the owasp.org source
-            # 2026-10-23): HMAC-SHA256 over the raw body, verified on every
+            # OWASP Webhook Security Cheat Sheet: HMAC-SHA256 over the raw body, verified on every
             # delivery; a forged delivery is unsafe consumption of an external
             # service (OWASP API10:2023).
             Reference(standard=Standard.OWASP_API_TOP10, id="API10:2023"),
@@ -239,8 +243,7 @@ class Test74WebhookVerification(BaseTest[Test74Params]):
             raw = json.dumps(endpoint.body, separators=(",", ":"), sort_keys=True).encode("utf-8")
             # The forged deliveries first, the valid one last: a receiver that
             # drops a repeated event (an event-ID cache) would otherwise answer
-            # the forged ones as duplicates of the valid one (until 2026-11-16
-            # the valid one went first).
+            # the forged ones as duplicates of the valid one.
             refused = [
                 refusal
                 for sub_test, signature in ((_SUB_ABSENT, None), (_SUB_INVALID, _INVALID_SIGNATURE))
@@ -387,8 +390,9 @@ _NOT_CONFIRMED_NOTE: InfoNote = InfoNote(
     detail=(
         "No validly signed delivery was accepted: no signing secret is configured, or the "
         "endpoint gave no usable answer to it. A rejection of the unsigned and wrongly signed "
-        "deliveries is then not verifiable, since a wrong path, an endpoint down or a credential "
-        "required elsewhere would be rejected the same way. Configure "
+        "deliveries is then not verifiable, since a credential required elsewhere (a gateway's "
+        "401 or 403) or a body the receiver does not accept (a 400) would be refused the same "
+        "way. Configure "
         "webhook_endpoint.signing_secret so that the test can confirm the endpoint accepts a "
         "correct signature."
     ),

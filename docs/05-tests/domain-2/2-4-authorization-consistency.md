@@ -27,17 +27,22 @@
 
 An older or alternative version of an operation enforces the same authorization as the documented one. A PASS
 promises that no version sibling served, without a credential, a request the documented operation refuses. The
-threat (OWASP API8:2023) is a versioning drift: `GET /api/v2/users/{id}` requires a credential, the new or old
-`/api/v3/users/{id}` forgets the check. ASVS v5.0.0-8.1.1 (one access-control policy, enforced the same everywhere).
+threat (OWASP API8:2023, API9:2023) is a versioning drift. ASVS v5.0.0-6.3.4 (no undocumented authentication pathway;
+the controls enforced consistently on every pathway).
+
+**How it is violated.**
+
+- **Version without authentication.** `GET /api/v2/users/{id}` requires a credential; an older or newer
+  `GET /api/v3/users/{id}`, still deployed and not documented, serves the same request without one: the attacker
+  bypasses authentication by changing the version (CWE-288).
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 2.4) |
+| Sub-test | What it verifies |
 |---|---|
-| `version_sibling_consistent` | "versioned endpoint parity: for each v1 endpoint requiring auth, test v2/v3 without a token, expect 401" |
-| left out | alternate-format parity (`.json`/`.xml`) and alias endpoints (no lab exposes them); GraphQL-vs-REST parity (no GraphQL) |
+| `version_sibling_consistent` | **Version without authentication**: each documented safe operation and its version siblings (the undocumented majors next to the documented ones), sent the same request without a credential and told apart from a random path under the sibling's version |
 
 ### 2.2 Preconditions and reference responses
 
@@ -47,10 +52,13 @@ sibling serves) rather than by the heuristic alone.
 
 ### 2.3 Probes
 
-For each version candidate, up to three of its siblings are probed first: when all of them answer `404`, the version
-is taken as absent, one `NOT_APPLICABLE` instead of a probe per endpoint (one `404` could be one operation the version
-lacks, not the version). Where the version exists, each protected operation is compared:
-the documented path without a credential, then the sibling without a credential. Safe methods only. READ_ONLY.
+For each version candidate, its siblings are probed first, in order, and the documented operation of each sibling
+that answers `404`: when three siblings answer `404` while their documented operation does not (or, with fewer such
+pairs, every sibling answers `404`), and no sibling answered otherwise, the version is taken as absent, one
+`NOT_APPLICABLE` instead of a probe per endpoint (one `404` could be one operation the version lacks, not the
+version). Where the version exists, each safe operation is compared: the documented path without a credential, then
+the sibling without a credential; a documented path served without a credential is `DOCUMENTED_NOT_PROTECTED`. Safe
+methods only. READ_ONLY.
 
 ## 3. Oracle (`version_sibling_consistent`)
 
@@ -95,7 +103,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 19 of 19 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 19 of 19 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -131,27 +139,42 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only version siblings are compared; alternate formats, aliases and GraphQL are out of scope (no lab exposes them).
+- The siblings are the version candidates of the Phase-2 rule `version_siblings`: the majors from 1 to the highest
+  documented plus one that are not documented, written `v<major>`. A version named otherwise (`beta`, `internal`, a
+  minor version) is not tried.
 - A sibling that needs a path parameter the seed does not supply may answer `404` and read as absent.
-- The check is unauthenticated: a version that enforces authentication but drops a finer role check is not caught
-  here (that is 2.1's question on the sibling, if it is documented).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Versioning inconsistency.** `GET /api/v1/users/{id}` requires the admin role; `GET /api/v2/users/{id}` checks
+  the credential but forgets the role: the comparison is unauthenticated, so a sibling that drops only a role check
+  is not seen (test `2.1` asks it of documented privileged paths only).
+- **Unsafe method on a version sibling.** A sibling's write that drops the check: only safe methods are sent.
+- **Alternate format.** `/api/users.json` requires authentication, `/api/users.xml` returns the same data without
+  it: no rule derives format variants from the specification.
+- **Alias endpoint.** `/api/me` is protected, the alias `/api/current-user` returning the same data is not: no rule
+  derives aliases from the specification.
+- **GraphQL against REST.** The REST operation requires authentication, a GraphQL endpoint exposes the same data
+  without it: no GraphQL endpoint is read or derived.
 
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
-- OWASP ASVS v5.0.0-8.1.1 (Authorization documentation and enforcement): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md
+- OWASP API9:2023 Improper Inventory Management: https://owasp.org/API-Security/editions/2023/en/0xa9-improper-inventory-management/
+- OWASP ASVS v5.0.0-6.3.4 (no undocumented authentication pathway, controls enforced consistently): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md
 - NIST SP 800-53 Rev.5 AC-3 (access enforcement): https://csrc.nist.gov/projects/cprt/catalog#/cprt/framework/version/SP_800_53_5_1_1/home
 - CWE-285 Improper Authorization: https://cwe.mitre.org/data/definitions/285.html
+- CWE-288 Authentication Bypass Using an Alternate Path or Channel: https://cwe.mitre.org/data/definitions/288.html
 
 ## 7. Inputs
 
 The version siblings derived in Phase 2 (`version_siblings`: the undocumented API versions next to the documented
-ones). For each documented protected safe-method operation, the sibling path is built by swapping its version
+ones). For each documented safe-method operation, the sibling path is built by swapping its version
 segment. No configuration, no credential.
 
 ## 8. Outcomes
 
-SKIP when no protected operation has a version sibling, and when every candidate version the specification
+SKIP when no documented safe operation has a version sibling, and when every candidate version the specification
 suggests is absent from the target: in that second case the test adds the note "No second version to compare",
 naming the candidate it probed, so the SKIP is not silent. Otherwise FAIL on a version that drops the check, PASS
 when every existing sibling enforces the same policy.
@@ -164,7 +187,8 @@ when every existing sibling enforces the same policy.
 
 <!-- [[[end]]] -->
 
-`evidence_ref` the sibling's answer; `supporting_refs` the random path's calibration when it decided.
+`evidence_ref` the sibling's answer; `supporting_refs` the documented operation's refusal and, for CERTAIN, the
+answer of the random path under the version.
 
 ## 10. Effects on the target
 
@@ -182,4 +206,4 @@ None. The siblings are derived; the configuration adds nothing here.
 ## 13. Remediation
 
 Apply one authorization policy to every version of an operation, or retire the undocumented versions; a gateway
-route for an old version must carry the same auth plugin as the current one (ASVS v5.0.0-8.1.1).
+route for an old version must carry the same auth plugin as the current one (ASVS v5.0.0-6.3.4).

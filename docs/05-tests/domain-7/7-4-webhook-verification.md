@@ -26,32 +26,42 @@
 ## 1. Guarantee
 
 A webhook receiver authenticates a delivery before acting on it: it verifies an HMAC signature over the raw body. A
-PASS promises the endpoint rejected an unsigned and a wrongly signed delivery. The threat (OWASP API10:2023, unsafe
-consumption of an external service; CWE-347): without verification anyone who can reach the endpoint forges events.
+PASS promises the endpoint rejected an unsigned and a wrongly signed delivery while it accepted a validly signed one.
+The threat (OWASP API10:2023, unsafe consumption of an external service; CWE-347): without verification anyone who
+can reach the endpoint forges events.
+
+**How it is violated.**
+
+- **Webhook without signature verification.** The receiver accepts a delivery without checking its HMAC: an
+  attacker forges a payment provider's event with any order identifier, and the order is marked as paid without a
+  payment.
+- **Signature checked only when present.** The receiver verifies the signature header when it is sent but accepts a
+  delivery without it: the attacker simply omits the header.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 7.4) |
+| Sub-test | What it verifies |
 |---|---|
-| `absent_signature_rejected` | "a delivery with no signature must be rejected" |
-| `invalid_signature_rejected` | "a delivery with a wrong signature must be rejected" |
-| left out | **replay protection** (timestamp window, event-ID dedup): not judgeable from the answer, see Limitations; the **blind-callback** case: it needs an out-of-band listener the tool controls, which is not built and not planned; constant-time comparison is not observable from outside |
+| `absent_signature_rejected` | **Signature checked only when present** and **Webhook without signature verification**: a delivery with no signature header is refused |
+| `invalid_signature_rejected` | **Webhook without signature verification**: a delivery with a wrong HMAC-SHA256 signature is refused |
 
 ### 2.2 Preconditions and reference responses
 
-**Positive control:** when `signing_secret` is set, a *validly* signed delivery is sent first. A rejection of the
-forged deliveries is evidence only when that valid one was accepted (`2xx`). If even the valid one is rejected, the
+**Positive control:** when `signing_secret` is set and a forged delivery was rejected, a *validly* signed delivery is
+sent last, after the forged ones (sent first, a receiver that drops a repeated event would answer them as duplicates
+of the valid one). A rejection of the forged deliveries is evidence only when that valid one was accepted (`2xx`). If even the valid one is rejected, the
 endpoint refuses every delivery (down, or auth elsewhere): both sub-tests are `NOT_VERIFIABLE/REJECTS_ALL`. Without
 the secret, or when the valid delivery gets no usable answer (none, `5xx`, `429`), a rejection is
-`NOT_VERIFIABLE/SIGNATURE_NOT_CONFIRMED`, and a note says how to confirm it: a wrong path (404) or a credential
-required elsewhere (401) would be rejected the same way. An accepted forged delivery is a violation with or without
+`NOT_VERIFIABLE/SIGNATURE_NOT_CONFIRMED`, and a note says how to confirm it: a credential required elsewhere (a
+gateway's `401` or `403`) or a body the receiver does not accept (`400`) would be refused the same way. An accepted forged delivery is a violation with or without
 the control.
 
 ### 2.3 Probes
 
-Up to three deliveries of the same raw body: (optionally) validly signed, then unsigned, then wrongly signed. Effect
+Up to three deliveries of the same raw body: unsigned, then wrongly signed, then (with `signing_secret`, and only when
+one of the two was rejected) validly signed. Effect
 `CHANGES_DATA`: a processed webhook may change data (a rejected one does not); announce it on a shared target.
 
 ## 3. Oracle
@@ -99,7 +109,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -130,18 +140,26 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only the inbound-verification case is tested. Constant-time comparison is not observable from outside.
-- **Replay protection is not judgeable from the answer.** The test could send the same signed delivery twice, but a
-  `2xx` to the second proves nothing: a receiver that recognises the duplicate and ignores it (idempotent handling)
-  answers `2xx` too. A delivery that is
-  validly signed but old, which must be refused, can be built only with a scheme that signs a timestamp, which
-  `signature_format` does not support (next item). So a receiver that verifies its HMAC correctly but accepts a
-  replayed delivery still passes here.
-- The blind-callback case (the target calling a URL of ours) needs an out-of-band listener the tool controls, which
-  is not built and not planned.
+- Only the inbound-verification case is tested. The blind-callback case (the target calling a URL of ours) needs
+  an out-of-band listener the tool controls, which is not built and not planned.
 - Only the `{signature}` placeholder is supported in `signature_format`; schemes that sign a timestamp+body tuple
   need an extension.
 - Only a hex HMAC-SHA256 over the raw body can be built (`signature_format`): a receiver expecting base64 (Shopify's scheme) refuses the valid delivery too, `REJECTS_ALL`.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Replayed webhook.** A validly signed delivery, captured once, is accepted again later: a `2xx` to a repeated
+  delivery proves nothing (an idempotent receiver answers it too), and a validly signed old delivery needs a scheme
+  that signs a timestamp, which `signature_format` cannot build. A receiver that verifies its HMAC but accepts a
+  replay still passes here.
+- **Signature compared in non-constant time.** The receiver's comparison leaks, through its timing, how much of a
+  forged signature is right: not observable from outside.
+- **XSS through webhook data.** A webhook carries a script the backend stores unsanitised and an admin page renders:
+  it needs the stored data read back where it is rendered, a browser or the admin interface.
+- **Partner response trusted.** The API uses a partner API's response without validating it: it needs a partner
+  server the tool controls, not built.
+- **No timeout on a partner call.** A hanging partner holds the API's workers: it needs a partner server the tool
+  controls, not built; test `4.2` audits the gateway's timeouts towards its backends, not the API's outbound calls.
 
 ## 6. Sources
 
@@ -159,7 +177,8 @@ HMAC-SHA256 of the raw body.
 ## 8. Outcomes
 
 SKIP without `webhook_endpoint`. FAIL when a forged or unsigned delivery is accepted; PASS when both are rejected
-(with a note if no positive control ran).
+and the validly signed delivery is accepted; INCONCLUSIVE when no positive control confirmed it: `REJECTS_ALL` when the valid delivery was refused,
+`SIGNATURE_NOT_CONFIRMED` with a note when no secret is configured or the valid delivery got no usable answer.
 
 ## 9. Findings
 

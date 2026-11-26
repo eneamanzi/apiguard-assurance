@@ -116,12 +116,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 
@@ -275,12 +275,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 
@@ -434,12 +434,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 
@@ -606,12 +606,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 
@@ -765,12 +765,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 
@@ -924,12 +924,12 @@ sub_tests:
       variant: kong-7-2-hooks-404
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)
+      situation: another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED
-      how: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach
-        Forgejo
+      how: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while
+        the controls reach Forgejo
       lab: forgejo-kong
       variant: kong-7-2-hooks-418
 

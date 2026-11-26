@@ -28,18 +28,30 @@
 The gateway limits the request rate: past a limit it refuses the request (`429 Too Many Requests`, or the status
 its limit is configured to answer with), and the limit is keyed to the real connection, not to a header an attacker
 controls. A PASS promises a burst was refused, and that a spoofed client address did not slip past the refusal.
-The threat (OWASP API4:2023): an unlimited endpoint lets a loop exhaust the backend or brute-force a credential.
-ASVS v5.0.0-2.4.1 (anti-automation controls against excessive calls).
+It promises nothing about the endpoints not flooded. The threat (OWASP API4:2023): an unlimited endpoint lets a
+loop exhaust the backend or brute-force a credential. ASVS v5.0.0-2.4.1 (anti-automation controls against excessive
+calls).
+
+**How it is violated.**
+
+- **No rate limit.** Nothing limits the request rate on the flooded endpoint: a loop exhausts the backend's
+  resources (CPU, memory, connections) or brute-forces a credential, at no cost to the attacker.
+- **Limit configured but not applied.** A limit is in the gateway's configuration and the traffic never meets it:
+  for example its counter lives in a shared store the gateway cannot reach, and the gateway lets traffic through
+  when the store fails, or each node counts only its share of the traffic behind a load balancer. The configuration
+  review shows a protection; the attacker floods freely.
+- **Limit keyed to a header the client controls.** The gateway takes the client's address from `X-Forwarded-For` or
+  a similar header without a trusted proxy in front: an attacker puts a new address in every request and is never
+  counted.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 4.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `limit_enforced` | "limit enforcement: send past the limit, expect 429" |
-| `ip_spoofing_resisted` | "header spoofing resistance: a randomised X-Forwarded-For per call must not bypass the limit", with the same random address also in `X-Real-IP`, `X-Client-IP`, `True-Client-IP` and `Forwarded` (`for=<address>`, RFC 7239): one burst covers every header a gateway or a backend may take the client address from |
-| left out | Retry-After reset (needs a real wait, slow); per-user vs per-IP (needs the counter reasoning of two users against one limit); token-bucket burst shape (a timing detail of the limit) |
+| `limit_enforced` | **No rate limit** (no limit read, or a route that may serve the path without one: FIRM) and **Limit configured but not applied** (every limit read provably exceeded: CERTAIN on a counter every node shares, FIRM on one per node): a burst of GETs to one documented endpoint, sized from the limits read |
+| `ip_spoofing_resisted` | **Limit keyed to a header the client controls**: the same burst with a random client address in every header that may carry one, once the plain burst was refused |
 
 ### 2.2 Preconditions and reference responses
 
@@ -110,7 +122,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -162,9 +174,23 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - A `503` refusal is recognised only when the gateway's limits are read: without them it cannot be told from a
   backend going down (`LIMIT_OR_UNAVAILABLE`).
 - The spoofed burst covers the five headers above, not a header a gateway is configured to read under another name.
-- Retry-After reset and the per-user-vs-per-IP distinction are not tested.
 - When a limit that may apply states `503` as its refusal (APISIX's default), a backend going down in the middle of
   the burst, after other answers, reads as the limit's refusal (`RATE_LIMITED`).
+- A limit counted per node and exceeded is reported FIRM, not CERTAIN: whether several nodes each saw only part of
+  the burst is not told from outside.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **No limit on another endpoint.** A CPU-intensive endpoint (a report export) without a limit, while the flooded
+  one has a limit: one endpoint is flooded, the shortest documented GET; `probe_path` names the one to flood.
+- **No limit on the login endpoint.** Unlimited password guessing: test `1.7` (`repeated_attempts`) sends 101 failed
+  logins and reports `ATTEMPTS_NOT_LIMITED` when none is refused or slowed.
+- **Limit only per client address.** No counter follows the account, so an authenticated attacker spreading requests
+  over many source addresses is never limited: it needs requests from several source addresses under one account,
+  which the tool does not have.
+- **Refusal without `Retry-After`.** The limit's refusal does not tell the client when to come back. A refusal
+  without the header is reported as a note, not judged: RFC 6585 lets a `429` omit it. Whether the limit resets when
+  the header says is not checked: it would need a real wait of the window.
 
 ## 6. Sources
 
@@ -187,12 +213,14 @@ How long a burst runs: at most `max_burst` requests, and less when every route t
 counted per window. The burst then stops as soon as it provably put more than each limit's count in one of its
 windows (`answered > count × (⌊burst seconds / window⌋ + 2)`): a run shorter than a fixed window touches at most two
 windows, and each further window length it lasts adds one (Kong's windows are calendar periods, APISIX's start at
-the first request counted), so wherever the boundaries fall one window holds more than the count. 
+the first request counted), so wherever the boundaries fall one window holds more than the count.
+
 ## 8. Outcomes
 
 SKIP without a documented GET. FAIL on no limit or a spoofing bypass; PASS when the burst is refused and spoofing is
-resisted; INCONCLUSIVE when a limit is not provably exceeded, the backend fails, or the burst is refused without a
-credential to send it again.
+resisted, a partial PASS when the burst is refused and the spoofed burst then fails; INCONCLUSIVE when a limit is not
+provably exceeded, the plain burst fails, or every answer refuses the burst (`401`, `403`) both with and without
+user_a's credential, or without one to send it again.
 
 ## 9. Findings
 
@@ -236,7 +264,7 @@ Section [`tests.domain_4.test_4_1`](../../03-reference/01-configuration.md#tests
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_burst` | int ≥2 | `150` | The largest burst the test sends: the burst when the gateway's limits cannot be read, and the cap of the one sized from them. The burst stops at the first 429. |
+| `max_burst` | int ≥2 | `150` | The largest burst the test sends: the burst when the gateway's limits cannot be read, and the cap of the one sized from them. The burst stops at the first refusal by a limit (a 429, or the status the gateway states for its limit). |
 | `probe_path` | string | `""` | The documented path to flood; empty derives the shortest documented GET. A read path, so the flood changes nothing. |
 
 <!-- [[[end]]] -->

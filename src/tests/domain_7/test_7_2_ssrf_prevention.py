@@ -17,9 +17,9 @@ the endpoint still accepts a benign URL), and an unreachable one (a random
 `.invalid` host, RFC 6761): an endpoint that fetches the URL at once and
 answers a failed fetch with a 4xx rejects it too, so a payload rejected the same
 way was not blocked, the fetch failed. The series stops at the first payload
-left without an answer or answered 502, 503 or 504 (owner decision 2026-11-04).
+left without an answer or answered 502, 503 or 504.
 
-Honesty boundary (owner decision 2026-10-23): a 2xx means the URL was accepted,
+Honesty boundary: a 2xx means the URL was accepted,
 not that the server called it; without an out-of-band listener (not built) it
 is NOT_VERIFIABLE. One exception is proof, not inference: when the benign
 control's answer carries the fetched page (the endpoint reflects what it
@@ -95,7 +95,7 @@ _CATEGORIES: tuple[str, ...] = (
 )
 # The two classes SSRF is about: internal addresses reached through the server.
 # Without one ENFORCED among them the test is INCONCLUSIVE, however many other
-# payloads were rejected as malformed (owner decision 2026-11-04).
+# payloads were rejected as malformed.
 _ESSENTIAL: tuple[str, ...] = ("cloud_metadata", "private_ip")
 
 # Placeholders the test fills in the configured body (src/core/templating.py).
@@ -105,8 +105,8 @@ _PLACEHOLDER_RANDOM_SECRET: str = "random_secret"  # noqa: S105 -- a placeholder
 # The class sent first: loopback fails fast, a link-local metadata address may
 # hang off-cloud (crAPI: a 504 after 30 s) and stop the series before it.
 _FIRST_CATEGORY: str = "private_ip"
-# A rejection of the URL: refused as invalid or forbidden (until 2026-11-16 any
-# 4xx that was not 401, 404 or 429, a 405 or 408 included).
+# A rejection of the URL: refused as invalid or forbidden (a 405 or 408 is not
+# one).
 _REJECTING: frozenset[ResponseCategory] = frozenset(
     {ResponseCategory.INVALID_REQUEST, ResponseCategory.FORBIDDEN}
 )
@@ -175,7 +175,7 @@ _NOT_A_REJECTION: dict[ResponseCategory, str] = {
 _OUTBOUND_NOT_CONFIRMED: str = "OUTBOUND_NOT_CONFIRMED"
 _PROBE_TIMEOUT: str = "SSRF_PROBE_TIMEOUT"
 # The payloads not sent once the endpoint hung or its backend went out of
-# service (owner decision 2026-11-04).
+# service.
 _NOT_SENT: str = "NOT_SENT_AFTER_TIMEOUT"
 _UPSTREAM_UNAVAILABLE: str = "UPSTREAM_UNAVAILABLE"
 _BASELINE_REJECTED: str = "BASELINE_REJECTED"
@@ -198,7 +198,7 @@ _SITUATION_UPSTREAM: str = "upstream"
 _SITUATION_TIMEOUT: str = "timeout"
 # A 429: the target throttled the request before evaluating its URL. Counting it
 # as a rejection would let a rate limiter pass for an SSRF defence on a burst of
-# 75 payloads.
+# payloads.
 _SITUATION_RATE_LIMITED: str = "rate_limited"
 _SITUATION_OTHER: str = "other"
 
@@ -386,8 +386,8 @@ def _cases(sub_test: str) -> tuple[OracleCase, ...]:
         ),
         OracleCase(
             sub_test=sub_test,
-            when="another answer (`405`, `408`, a status of no class, a `5xx` outside the shared "
-            "rule)",
+            when="another answer (`405`, `408` or another rare status, a `5xx` outside the "
+            "shared rule)",
             outcome=Outcome.NOT_VERIFIABLE,
             detail=_NOT_INTERPRETED,
         ),
@@ -433,12 +433,12 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             Reference(standard=Standard.OWASP_API_TOP10, id="API7:2023"),
             # WSTG-INPV-19 (SSRF) is the source of the payload catalogue
             # (src/tests/data/ssrf_payloads.py), with PayloadsAllTheThings.
-            # NIST SP 800-204 was cited here until 2026-10-28 and was dropped:
-            # its section 3.2.2 is "Internet-based Attacks", about the inbound
+            # NIST SP 800-204 is not cited: its section 3.2.2 is
+            # "Internet-based Attacks", about the inbound
             # surface of a microservices application, and the publication never
             # mentions SSRF, server-side request forgery or an outbound call.
             Reference(standard=Standard.WSTG, id="WSTG-v42-INPV-19"),
-            # ASVS v5.0.0 1.3.6 (read 2026-11-16): SSRF prevented by an allowlist of
+            # ASVS v5.0.0 1.3.6: SSRF prevented by an allowlist of
             # protocols, domains, paths and ports.
             Reference(standard=Standard.ASVS, id="v5.0.0-1.3.6"),
         ),
@@ -504,7 +504,7 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
                 values = self._resource_values(target, context, client, endpoint)
             except (ResourceSetupError, SecurityClientError) as exc:
                 # A backend out of rotation or throttled refuses the creation:
-                # nothing to probe (until 2026-11-16 the test ended in ERROR).
+                # nothing to probe.
                 log.warning("test_7_2_object_not_created", error=str(exc))
                 for category in enabled:
                     self._record(category, Outcome.NOT_VERIFIABLE, "OBJECT_NOT_CREATED")
@@ -521,8 +521,7 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             if baseline in (_SITUATION_UPSTREAM, _SITUATION_TIMEOUT, _SITUATION_RATE_LIMITED):
                 # A control the endpoint did not evaluate (down, silent or throttled)
                 # leaves nothing to compare the payloads with; the control is not a
-                # payload, so its silence is a plain NO_RESPONSE (until 2026-11-16 a
-                # silent or failing control was named UPSTREAM_UNAVAILABLE).
+                # payload, so its silence is a plain NO_RESPONSE.
                 detail = _control_reason(control)
                 for category in enabled:
                     self._record(category, Outcome.NOT_VERIFIABLE, detail)
@@ -565,9 +564,9 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
                 if stop:
                     # The backend hung on an internal URL, or the gateway took it
                     # out of service: each further URL would add a timeout, and a
-                    # gateway's health check counts them (on crAPI, Kong's took the
-                    # backend out after three, and the tests that ran next got
-                    # 503). Not sent; not verifiable (owner decision 2026-11-04).
+                    # gateway's passive health check counts them and can take the
+                    # backend out of service for the tests that follow. Not sent;
+                    # not verifiable.
                     for unsent in payloads[index + 1 :]:
                         self._record(unsent.category, Outcome.NOT_VERIFIABLE, _NOT_SENT)
                     stopped = len(payloads) > index + 1
@@ -815,7 +814,8 @@ _BASELINE_NOTE: InfoNote = InfoNote(
     references=[Reference(standard=Standard.OWASP_API_TOP10, id="API7:2023")],
 )
 
-# Added when the endpoint did not evaluate URLs at all (down / erroring).
+# Added when the series stopped at a payload left without an answer or
+# answered 502, 503 or 504.
 _STOPPED_NOTE: InfoNote = InfoNote(
     title="Payloads not sent after a timeout",
     detail=(
@@ -828,12 +828,15 @@ _STOPPED_NOTE: InfoNote = InfoNote(
     references=[Reference(standard=Standard.OWASP_API_TOP10, id="API7:2023")],
 )
 
+# Added when the endpoint did not evaluate URLs at all: the benign control got
+# a 5xx, a 429, or no response.
 _UPSTREAM_NOTE: InfoNote = InfoNote(
     title="URL-accepting endpoint unavailable",
     detail=(
         "The configured url_accepting_endpoint did not return a usable response to a benign "
-        "control URL (a 5xx, or no response), so it is down or erroring and could not evaluate "
-        "the SSRF payloads. Nothing is verifiable until the endpoint is healthy; re-run then."
+        "control URL (a 5xx, a 429, or no response), so it is down, throttled or erroring and "
+        "could not evaluate the SSRF payloads. Nothing is verifiable until the endpoint is "
+        "healthy; re-run then."
     ),
     references=[Reference(standard=Standard.OWASP_API_TOP10, id="API7:2023")],
 )

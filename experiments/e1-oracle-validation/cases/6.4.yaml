@@ -45,7 +45,8 @@ sub_tests:
       variant: none
 
     - id: NOT_VERIFIABLE/NOT_INTERPRETED
-      situation: it answers a redirect (not followed) or a status of no class
+      situation: it answers a redirect (not followed) or a rare status never decisive alone (1xx, `304`, `402`,
+        `408`, `418`, `451`, ...)
       expected:
         outcome: NOT_VERIFIABLE
         detail: NOT_INTERPRETED

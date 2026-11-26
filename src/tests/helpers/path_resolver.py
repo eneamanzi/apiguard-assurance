@@ -107,9 +107,7 @@ def resolve_path_with_seed(
     This resolver is for a probe that reads. A probe whose method writes does
     not come here: it is sent to ``random_sibling_path`` (src/core/references.py),
     which fills every parameter with a random value, so that a write cannot
-    reach an object that exists (test 1.1). A ``PATH_PARAM_FALLBACK_SAFE_DELETE``
-    constant stood here for that purpose until 2026-10-28 and no caller ever
-    passed it; the random sibling replaces it and is stronger.
+    reach an object that exists (test 1.1).
 
     Non-parametric paths (no ``{...}`` segments) are returned unchanged.
 

@@ -27,40 +27,56 @@ versions, cipher suites, certificate, known TLS CVEs); this test covers the HTTP
 ## 1. Guarantee
 
 A credential never travels on an insecure channel. A target that keeps the guarantee forces every request onto
-TLS: nothing answers a plain-HTTP request to an API path, and every HTTPS response carries an HSTS header so a
+TLS: nothing serves or processes a plain-HTTP request to an API path (no listener, a `426`, or an error the same
+path does not get over HTTPS), and every HTTPS response carries an HSTS header so a
 browser never tries plain HTTP again. A redirect to HTTPS is not enough on an API path: OWASP ASVS v5.0.0-4.1.2
 allows it only on endpoints meant for a browser, since the first request, with its credential, has already crossed
 in cleartext, and an API client that wrongly uses HTTP is never told and keeps doing it.
 
-A PASS promises two things: nothing answered a plain-HTTP request to a documented API path, and an HTTPS response
+A PASS promises two things: nothing served or processed a plain-HTTP request to a documented API path (no listener,
+a `426`, or an error the same path does not get over HTTPS), and an HTTPS response
 carried a sound HSTS header. It promises nothing about the strength of the TLS
 handshake itself (protocols, ciphers, certificate): that is `ext.1.5.testssl`. The threat is a man in the middle on
 the network path who reads a credential sent in cleartext, or downgrades a connection a browser would otherwise keep
 on HTTPS. OWASP API2:2023 (the credential exposed) and API8:2023 (the configuration that exposes it); ASVS v5.0.0-3.4.1 (HSTS) and v5.0.0-12.2.1 (TLS on all connectivity).
 
+**How it is violated.**
+
+- **No TLS at all.** The API is served only over plain HTTP: every credential, token and session value crosses the
+  network in cleartext.
+- **Plain HTTP accepted.** The API answers on the plain-HTTP listener too, serving the request or processing it as
+  over HTTPS: a man in the middle downgrades the connection and reads the credential.
+- **Transparent redirect on an API endpoint.** Plain HTTP on an API path is answered with a permanent redirect to
+  HTTPS: the first request, with its credential, has already crossed in cleartext, and a client that wrongly uses
+  HTTP is never told, so it keeps doing it.
+- **Weak or temporary redirect.** Plain HTTP is redirected to another `http://` location, or with a temporary
+  redirect: the move to HTTPS is not forced, and a man in the middle strips it.
+- **HSTS missing or weak.** The HTTPS response carries no `Strict-Transport-Security`, a short `max-age`, or no
+  `includeSubDomains`: a browser that first reaches the host, or a subdomain, over HTTP is not kept on HTTPS (SSL
+  stripping).
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.5) |
+| Sub-test | What it verifies |
 |---|---|
-| `credential_forced_onto_tls` | "[empirical test] GET over plain HTTP: connection refused or 301/308 to HTTPS without processing the request" |
-| `hsts_present` | "[audit] the HTTPS response carries Strict-Transport-Security with a long max-age and includeSubDomains" |
-| covered by `ext.1.5.testssl` | "[audit] enabled protocols are only TLS 1.2/1.3"; "[audit] cipher suites give forward secrecy and AEAD"; "[audit] the certificate is valid and from a trusted CA" |
-| left out | SCT / Certificate Transparency (RFC 6962): a certificate-issuance control, not a transport-enforcement one; outside what either the HTTP layer or testssl's default scan judges |
+| `credential_forced_onto_tls` | **No TLS at all** (`base_url` is `http://`), **Plain HTTP accepted** (a `2xx`, the same `4xx` as over HTTPS, or a `5xx`, over plain HTTP), **Transparent redirect on an API endpoint** (`301`/`308` to `https://`) and **Weak or temporary redirect**: one GET, no credential, on the shortest documented path; a refused connection, a `426`, or a `4xx` the same path does not get over HTTPS, counts as refused |
+| `hsts_present` | **HSTS missing or weak**: the header absent, `max-age` below `hsts_min_max_age_seconds` (default 31536000), no `includeSubDomains`, on the HTTPS answer of the same path |
 
 ### 2.2 Preconditions and reference responses
 
-No credential and no reference responses are needed: the redirect and the HSTS header are the same for everyone. The
-attack surface must be present (the probe path is derived from it); without a documented path the probe falls back
+No credential is needed: the redirect and the HSTS header are the same for everyone. The HTTPS answer to the same
+path is the reference: a `4xx` over HTTP refuses the protocol only when it differs from it. The attack surface must be present (the probe path is derived from it); without a documented path the probe falls back
 to `/`.
 
 ### 2.3 Probes
 
 Two read-only requests, both through the client so they are recorded:
 
-1. a plain-HTTP `GET` to the documented path at the HTTP origin (derived from `base_url`, or `http_url` when set);
-2. an HTTPS `GET` to the documented path, whose response headers carry (or lack) HSTS.
+1. an HTTPS `GET` to the documented path, whose response headers carry (or lack) HSTS, and which is the reference
+   for the plain-HTTP answer;
+2. a plain-HTTP `GET` to the documented path at the HTTP origin (derived from `base_url`, or `http_url` when set).
 
 ## 3. Oracle
 
@@ -118,7 +134,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.5", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 20 of 20 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 20 of 20 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -155,11 +171,24 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only a refused connection to the HTTP port reads as `ENFORCED` (nothing listens there). A timeout cannot tell a
+- A refused connection, a `426` or a `4xx` unlike the HTTPS answer reads as `ENFORCED`. A timeout cannot tell a
   firewall that drops the packets from a slow listener, so it is `NOT_VERIFIABLE/HTTP_PORT_NO_ANSWER`.
-- The HTTP probe tests one documented path; a gateway that redirects most paths but serves one in cleartext is seen
-  only if that path is the shortest documented one.
-- The TLS handshake (protocols, ciphers, certificate) is not judged here: see `ext.1.5.testssl`.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Plain HTTP accepted on another path.** A gateway that refuses plain HTTP on most routes but serves one in
+  cleartext is seen only if that route serves the shortest documented path: one path is probed.
+- **TLS 1.0/1.1 supported.** The server accepts deprecated protocols, and an attacker forces a downgrade: the TLS
+  handshake is not judged here; test `ext.1.5.testssl` fails an offered SSLv2, SSLv3, TLS 1.0 or TLS 1.1.
+- **Weak TLS configuration.** Broken ciphers, a known TLS vulnerability, or a certificate that is expired,
+  untrusted or for another host: judged by test `ext.1.5.testssl` (what testssl.sh rates HIGH or CRITICAL), not
+  here.
+- **No forward secrecy.** Static RSA key exchange is offered, so recorded traffic is decrypted once the server's key
+  leaks: failed by neither test (testssl.sh 3.2.3 rates a static-RSA AEAD suite `OK` and "no forward secrecy at
+  all" `MEDIUM`, a note of `ext.1.5.testssl`).
+- **Certificate not publicly logged.** The certificate carries no Signed Certificate Timestamps (RFC 6962), so a
+  misissued certificate for the host is not detectable: no test judges it (testssl.sh reports Certificate
+  Transparency at `INFO`).
 
 ## 6. Sources
 
@@ -168,9 +197,10 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   Security (TLS) is missing" and "security directives are not sent to clients"):
   https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
 - RFC 9110 section 4.2.2 (http and https URIs are different origins): https://www.rfc-editor.org/rfc/rfc9110.html#section-4.2.2
-- NIST SP 800-52 Rev.2 (TLS configuration): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-52r2.pdf
+- RFC 6797 section 6.1 (the Strict-Transport-Security header): https://www.rfc-editor.org/rfc/rfc6797.html#section-6.1
 - OWASP ASVS v5.0.0-3.4.1 (Strict-Transport-Security on all responses, max-age >= 1 year, subdomains for L2+): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x12-V3-Web-Frontend-Security.md
 - OWASP ASVS v5.0.0-12.2.1 (TLS for all connectivity to external HTTP services): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md
+- OWASP ASVS v5.0.0-4.1.2 (only browser-facing endpoints redirect HTTP to HTTPS): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md
 - CWE-319 Cleartext Transmission of Sensitive Information: https://cwe.mitre.org/data/definitions/319.html
 
 ## 7. Inputs
@@ -184,7 +214,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 ## 8. Outcomes
 
 Never SKIP a reachable target (a plain-HTTP target is a FAIL, not a SKIP, so the worst state is not hidden). FAIL on
-any violation; PASS when nothing answers the HTTP request and the HSTS header is sound.
+any violation; PASS when nothing serves or processes the HTTP request (no listener, a `426`, or an error the same
+path does not get over HTTPS) and the HSTS header is sound.
 
 ## 9. Findings
 
@@ -230,4 +261,4 @@ HTTPS on a non-standard port; a real deployment with HTTPS on 443 and HTTP on 80
 
 Configure the gateway to refuse plain HTTP on API endpoints (no HTTP listener for them, or an error before the
 request is processed; a `301`/`308` to `https` only on endpoints meant for a browser, ASVS v5.0.0-4.1.2), and to send `Strict-Transport-Security: max-age=31536000; includeSubDomains` on every HTTPS response
-(RFC 9110 section 4.2.2, NIST SP 800-52 Rev.2, ASVS v5.0.0-3.4.1 and v5.0.0-12.2.1).
+(RFC 9110 section 4.2.2, RFC 6797, ASVS v5.0.0-3.4.1 and v5.0.0-12.2.1).

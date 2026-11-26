@@ -26,43 +26,66 @@
 ## 1. Guarantee
 
 A URL-accepting endpoint (a webhook, a fetch-from-URL import) rejects a client URL that points at internal
-infrastructure. A PASS promises the endpoint rejected the SSRF payloads that it was in a position to evaluate. The
-threat (OWASP API7:2023, P0): a server coerced into calling `http://169.254.169.254/...` leaks cloud credentials, or
-reaches internal services the client cannot.
+infrastructure. A PASS promises that at least one cloud-metadata or private-IP URL was rejected while the benign URL was accepted
+before and after the series, and that no accepted URL returned cloud-metadata content; other URLs may have been
+accepted unproven (PARTIAL). The threat (OWASP API7:2023, CWE-918, P0): a
+server coerced into calling `http://169.254.169.254/...` leaks cloud credentials, or reaches internal services the
+client cannot. ASVS v5.0.0-1.3.6 asks for an allowlist of protocols, domains, paths and ports.
+
+**How it is violated.**
+
+- **Cloud metadata access.** A fetch endpoint given the metadata service URL returns temporary cloud credentials.
+- **Internal service enumeration.** A fetch endpoint given the address of an internal service (loopback, a private
+  range): the service is not reachable from the Internet, but the API server can reach it.
+- **Deny-list bypass through encoding.** The deny-list blocks `127.0.0.1` but not equivalent forms of the same
+  address (abbreviated, hexadecimal, decimal notation, IPv6 forms), which simple string patterns do not cover.
+- **Non-HTTP scheme accepted.** The server's client follows `file://`, `gopher://` or `dict://`: it reads local
+  files or speaks raw protocols to internal services (Redis, SMTP).
+- **Name resolving to an internal address.** The deny-list checks the host name, not the address it resolves to: a
+  public wildcard name (`127.0.0.1.nip.io`) leads to loopback or the metadata service.
+- **URL parser confusion.** The validator and the HTTP client read the authority differently (`@`, a backslash,
+  embedded credentials): the validator approves one host, the client calls another.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-One sub-test per bypass class; each payload of an enabled class is judged on its own.
+One sub-test per bypass class; each payload of an enabled class is judged on its own. A rejection is the defence
+seen; an accepted URL is `OUTBOUND_NOT_CONFIRMED`, and only a reflected cloud-metadata marker is a violation
+(section 3).
 
-| Sub-test | Methodology (guarantee 7.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `cloud_metadata` | cloud IMDS endpoints (AWS/GCP/Azure/DigitalOcean) |
-| `private_ip` | loopback, RFC-1918, unspecified (`0.0.0.0`, `[::]`) |
-| `encoding_bypass` | obfuscated loopback/IMDS (decimal, hex, octal, IPv4-mapped IPv6, URL-encoded) |
-| `forbidden_protocol` | non-HTTP schemes (`file://`, `gopher://`, ...) |
-| `dns_bypass` | wildcard DNS (`nip.io`, `sslip.io`) resolving to private IPs |
-| `url_parser_confusion` | `@` authority ambiguity, backslash, embedded credentials |
-| left out | **outbound-call confirmation** and redirect-chain SSRF: both need an out-of-band listener the tool controls, which is not built and not planned |
+| `cloud_metadata` | **Cloud metadata access**: the metadata addresses of AWS, GCP, Azure and DigitalOcean |
+| `private_ip` | **Internal service enumeration**: loopback, `localhost`, RFC 1918, link-local, unspecified (`0.0.0.0`, `[::]`) |
+| `encoding_bypass` | **Deny-list bypass through encoding**: decimal, hexadecimal, octal, abbreviated, IPv6 and IPv4-mapped forms of loopback and of the metadata address |
+| `forbidden_protocol` | **Non-HTTP scheme accepted**: `file`, `gopher`, `dict`, `ftp`, `ldap`, `tftp`, `sftp`, `netdoc` |
+| `dns_bypass` | **Name resolving to an internal address**: `nip.io` and `sslip.io` names of loopback, private and metadata addresses |
+| `url_parser_confusion` | **URL parser confusion**: `@` authority ambiguity, backslash, embedded credentials |
 
 ### 2.2 Preconditions and reference responses
 
 A **benign control URL** (`http://example.com/`) is sent first. Its answer is the baseline: only if a well-formed
 benign URL is accepted does a rejection of an SSRF URL count as an SSRF defence. If the control is itself rejected (a
 precondition such as an invalid resource id, auth, or validation rejects every URL alike) the SSRF rejections are
-`NOT_VERIFIABLE`, not a false `ENFORCED`. If the control gets no usable response (5xx / none) the endpoint is down and
-nothing is verifiable.
+`NOT_VERIFIABLE`, not a false `ENFORCED`. If the control gets no usable response (a 5xx, a 429, or none) the endpoint
+is not evaluating URLs and nothing is verifiable.
+
+An **unreachable control URL** (a random host under `.invalid`, RFC 6761) is sent after it: a payload rejected exactly
+as that URL is (same status and body shape) is a failed fetch, not a block (`REJECTED_LIKE_UNREACHABLE`). The benign
+URL is **sent again after the series**: a rejection counts as ENFORCED only if the endpoint still accepts it then
+(`BASELINE_REJECTED` otherwise).
 
 ### 2.3 Probes
 
 For each payload, one request to the endpoint with the payload URL in the body (as user A). Effect `CHANGES_DATA`:
-with a `resource` a disposable object (a repository on the Forgejo labs) is created once and its webhooks go with it
-at teardown; the webhooks are created inactive so they never fire.
+with a `resource`, a disposable object (a repository on the Forgejo labs) is created once and the objects the
+accepted URLs create (webhooks) go with it at teardown; without one they stay. Whether a webhook fires depends on the
+configured body (the Forgejo labs set `active: false`).
 
 **The series stops at the first sign that the backend hung or is out of service**: no answer, or the gateway's `502`, `503` or `504`. Every further URL would add a timeout,
-and a gateway's passive health check counts them: on crAPI three made Kong take the workshop backend out of service,
-and the tests that ran next (0.1, 4.1, 4.4, 7.3, Schemathesis) got `503` and measured nothing. The URLs not sent are
+and a gateway's passive health check counts them: it can take the backend out of service, and the tests that run
+next then get `503` and measure nothing. The URLs not sent are
 recorded `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT`, and a note says why. A `500` is the backend's own answer and does
 not stop the series.
 
@@ -84,7 +107,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -101,7 +124,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -118,7 +141,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -135,7 +158,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -152,7 +175,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -169,7 +192,7 @@ Honesty boundary: a `2xx` means the endpoint *accepted* the URL, not that the se
 | `401`: the credential refused | `NOT_VERIFIABLE/CREDENTIAL_REFUSED` | - |
 | a redirect, not followed | `NOT_VERIFIABLE/REDIRECTED` | - |
 | `404`, perhaps the fetched page's own | `NOT_VERIFIABLE/NOT_FOUND` | - |
-| another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | no answer: the server may still be fetching the URL | `NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | - |
 | not sent: an earlier payload got no answer or the gateway's `502`, `503`, `504` | `NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
@@ -195,7 +218,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 90 of 90 produced cases gave the declared outcome; 3 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 90 of 90 produced cases gave the declared outcome; 3 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -305,24 +328,38 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The outbound call cannot be confirmed, so a real SSRF that accepts the URL is reported as unverified rather than
-  as a violation. Confirming it needs an out-of-band listener the tool controls, which is not built and not planned
- : the test reports what it can observe from the response alone, and this limit is permanent.
-  A confirmed SSRF therefore needs a manual check, or a scanner with its own listener, on every
-  `OUTBOUND_NOT_CONFIRMED` URL the report lists.
+- When the endpoint returns the page it fetches (the benign control's answer holds example.com's content), an
+  accepted URL whose answer carries a cloud-metadata marker is a VIOLATION (CERTAIN); an internal page without such
+  a marker stays `NOT_VERIFIABLE`.
 - An endpoint that fetches the URL synchronously and hangs on an internal address leaves the payloads after the first
   hang unsent (`NOT_SENT_AFTER_TIMEOUT`): the price of not taking the backend out of service. Verifying them needs
   a re-run with fewer `payload_categories`, each run stopping again at its first hang.
 - A failed fetch and a block that answer with the same status and body shape are told apart by nothing: such a rejection is `REJECTED_LIKE_UNREACHABLE`, never ENFORCED, even when the endpoint did validate the URL.
 - Without a `resource`, every accepted URL may leave an object on the target (a webhook): rule 7 asks for a resource the tool removes.
+- An endpoint that accepts only a list of partner domains refuses the benign control URL (example.com) too: every
+  rejection is then `BASELINE_REJECTED` and the test is INCONCLUSIVE, although an allow-list is the defence ASVS
+  v5.0.0-1.3.6 asks for.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Blind outbound call.** The server calls the internal address but returns nothing of what it fetched: the
+  answer only shows the URL accepted (`OUTBOUND_NOT_CONFIRMED`). Confirming the call needs an out-of-band listener
+  the tool controls, which is not built and not planned; a confirmed SSRF needs a manual check, or a scanner with
+  its own listener, on every `OUTBOUND_NOT_CONFIRMED` URL the report lists.
+- **Redirect to an internal address.** The URL is validated, then the server follows a redirect from a public host
+  to an internal one without validating it again: it needs a public server the tool controls that answers with a
+  redirect, not built.
+- **Allow-list not enforced.** An endpoint meant to call a few partner domains accepts any host: the test knows no
+  allowed domain, and an endpoint that enforces one refuses the benign control URL, so the two cases are not told
+  apart.
 
 ## 6. Sources
 
 - OWASP API7:2023 Server-Side Request Forgery: https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/
 - OWASP WSTG v4.2 WSTG-INPV-19 (Testing for SSRF): https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/19-Testing_for_Server-Side_Request_Forgery
 - OWASP SSRF Prevention Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
-- The payload catalogue's own sources are PayloadsAllTheThings and WSTG-v42-INPV-19
-  (`src/tests/data/ssrf_payloads.py`). NIST SP 800-204 section 3.2.2 is not cited: that section is "Internet-based Attacks", about the inbound surface of a microservices application,
+- The payload catalogue's sources (PayloadsAllTheThings, WSTG-v42-INPV-19, Orange Tsai's BlackHat 2017 talk, the
+  AWS metadata documentation, RFC 3986) are listed in `src/tests/data/ssrf_payloads.py`. NIST SP 800-204 section 3.2.2 is not cited: that section is "Internet-based Attacks", about the inbound surface of a microservices application,
   and the publication never mentions SSRF, server-side request forgery or an outbound call.
 - CWE-918 Server-Side Request Forgery: https://cwe.mitre.org/data/definitions/918.html
 
@@ -331,14 +368,14 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 `url_accepting_endpoint` (no default): the `path`, the `body` with `{ssrf_url}` where the URL goes, and optionally a
 prepared `resource` created once as user A (its values fill path and body, removed at teardown). The payload
 catalogue is [`src/tests/data/ssrf_payloads.py`](../../../src/tests/data/ssrf_payloads.py), traceable to
-PayloadsAllTheThings, OWASP WSTG, Orange Tsai (BlackHat 2017) and the cloud vendors' IMDS docs.
+PayloadsAllTheThings, OWASP WSTG, Orange Tsai (BlackHat 2017), RFC 3986 and AWS's IMDS and ECS task-metadata documentation.
 
 ## 8. Outcomes
 
 SKIP without `url_accepting_endpoint`. PASS when payloads were rejected with a baseline that accepts, **and at least
 one of them is a cloud-metadata or private-IP URL**: these two sub-tests are declared essential, so payloads rejected
-only in the other classes (malformed, a forbidden scheme) leave the test INCONCLUSIVE. INCONCLUSIVE also when nothing was verifiable (all accepted/upstream/baseline-rejected). It never FAILs without the
-listener.
+only in the other classes (malformed, a forbidden scheme) leave the test INCONCLUSIVE. INCONCLUSIVE also when nothing was verifiable (all accepted/upstream/baseline-rejected). It FAILs only on reflected
+internal content (`SSRF_CONTENT_REFLECTED`); an accepted URL alone never FAILs.
 
 ## 9. Findings
 
@@ -352,8 +389,9 @@ A finding only for a proven SSRF (`SSRF_CONTENT_REFLECTED`), one per payload, `e
 
 ## 10. Effects on the target
 
-`CHANGES_DATA`: creates a disposable object and inactive webhooks (or submits the configured body); removed at
-teardown. The payload URLs are never fetched by the tool.
+`CHANGES_DATA`: submits the configured body once per URL. With a `resource`, the objects the accepted URLs create go
+with it at teardown; without one they stay. Whether a webhook fires depends on the configured body (the Forgejo labs
+set `active: false`). The payload URLs are never fetched by the tool.
 
 ## 11. Per gateway
 

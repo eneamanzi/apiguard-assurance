@@ -138,7 +138,6 @@ GENERATED_FILES: tuple[str, ...] = (
     "docs/04-architecture/03-assessment-model.md",
     "docs/02-guides/01-usage/01-configure-a-target.md",
     "docs/03-reference/06-compatibility.md",
-    "docs/06-knowledge/03-guarantees.md",
     "docs/06-knowledge/02-methodology.md",
     "docs/03-reference/01-configuration.md",
     "docs/03-reference/02-cli.md",
@@ -1033,10 +1032,10 @@ def effects_table() -> str:
 
 def guarantee_priorities() -> str:
     """
-    The guarantees by the priority their test declares (03-guarantees.md).
+    The guarantees by the priority their test declares (02-methodology.md).
 
     A guarantee with no test keeps the priority the methodology proposes, which
-    the catalogue states in its heading; it is listed in its own row.
+    its heading states; it is listed in its own row.
 
     Returns:
         A Markdown table: one row per priority, with the guarantee numbers.

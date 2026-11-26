@@ -16,7 +16,7 @@ sub_tests:
       variant: none
 
     - id: NOT_APPLICABLE/PUBLIC_ENDPOINT
-      situation: 'user_a is served an operation that is public: declared so, and served anonymously too'
+      situation: 'user_a is served an operation that is public: declared so, and not refused (`401`, `403`) anonymously'
       expected:
         outcome: NOT_APPLICABLE
         detail: PUBLIC_ENDPOINT

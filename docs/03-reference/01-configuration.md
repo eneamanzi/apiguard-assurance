@@ -380,7 +380,7 @@ Test [4.1](../05-tests/domain-4/4-1-rate-limiting.md), Rate Limiting.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_burst` | int ≥2 | `150` | The largest burst the test sends: the burst when the gateway's limits cannot be read, and the cap of the one sized from them. The burst stops at the first 429. |
+| `max_burst` | int ≥2 | `150` | The largest burst the test sends: the burst when the gateway's limits cannot be read, and the cap of the one sized from them. The burst stops at the first refusal by a limit (a 429, or the status the gateway states for its limit). |
 | `probe_path` | string | `""` | The documented path to flood; empty derives the shortest documented GET. A read path, so the flood changes nothing. |
 
 ### `tests.domain_4.test_4_2`
@@ -519,7 +519,7 @@ true (`src/external_tests/registry.py`):
 | `schemathesis.expected_version` | string \| null | none | Expected tool version; a mismatch logs a WARNING and the test still runs. |
 | `schemathesis.dev_mode` | bool | `false` | Development only: reuse the output a previous run saved (`<output.directory>/tools/<label>_output.json`) instead of running the tool; without that file the tool runs and saves it. Never enable in a real assessment. |
 | `schemathesis.max_examples` | int 1-100 | `5` | Hypothesis examples generated per operation (`--hypothesis-max-examples`). Low keeps the run bounded; raise it for deeper fuzzing on a staging target. |
-| `schemathesis.request_timeout_seconds` | int 1-300 | `5` | How long Schemathesis waits for each generated request (`--request-timeout`); a request slower than this counts as failed. Raise it for a slow API. |
+| `schemathesis.request_timeout_seconds` | int 1-300 | `5` | How long Schemathesis waits for each generated request (`--request-timeout`); a request slower than this is set aside, not judged. Raise it for a slow API. |
 
 <!-- [[[end]]] -->
 

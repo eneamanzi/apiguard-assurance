@@ -960,7 +960,7 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Audit Trail — trigger button in detail panel                        */
+    /* Audit Trail: trigger button in detail panel                        */
     /* ------------------------------------------------------------------ */
     .detail-audit-trail-trigger {
       margin-top: 0.9rem;
@@ -1138,7 +1138,7 @@
       overflow-x: auto;
     }
 
-    /* Audit trail table — used inside the modal */
+    /* Audit trail table: used inside the modal */
     .audit-trail-table {
       width: 100%;
       border-collapse: collapse;
@@ -2381,7 +2381,7 @@
   <!--                                                                      -->
   <!-- Displays the raw JSON output (ConnectorResult.raw_output) from an   -->
   <!-- external tool (testssl.sh, nuclei, ffuf). Populated on-demand from  -->
-  <!-- REPORT_DATA.all_rows[i].tool_artifact — no network request needed.  -->
+  <!-- REPORT_DATA.all_rows[i].tool_artifact: no network request needed.  -->
   <!-- Architecture mirrors the Audit Trail modal (single overlay, reused  -->
   <!-- across all tests) but shows a syntax-highlighted JSON pre block     -->
   <!-- instead of a table, because tool output is an arbitrary dict.       -->
@@ -2640,7 +2640,7 @@
     }
 
     // ---------------------------------------------------------------------------
-    // HTML-escape helper — prevents XSS from URL / outcome / record_id.
+    // HTML-escape helper: prevents XSS from URL / outcome / record_id.
     // Used by both the modal engine and the copy utilities below.
     // ---------------------------------------------------------------------------
     function _escHtml(str) {
@@ -2672,7 +2672,7 @@
     }
 
     // ---------------------------------------------------------------------------
-    // Audit Trail Modal — state
+    // Audit Trail Modal: state
     //
     // Cache structure per rowId:
     //   _auditTrailCache[rowId] = {
@@ -2693,7 +2693,7 @@
     var _auditTrailCache = {};
     var _modalActiveRowId = null;
     var _modalSearchTimer = null;
-    // Lookup from txKey ("{rowId}_{j}") to raw tx object — used by the cURL
+    // Lookup from txKey ("{rowId}_{j}") to raw tx object: used by the cURL
     // builder and the expand handler without re-scanning REPORT_DATA.
     var _txDataCache = {};
     // Per-render expand state: txKey -> bool. Cleared on every _renderModalRows
@@ -2728,7 +2728,7 @@
         countEl.textContent = txLog.length + " request" + (txLog.length !== 1 ? "s" : "");
       }
 
-      // Reset search input on every open — the user is looking at a different
+      // Reset search input on every open: the user is looking at a different
       // test's log and the previous filter term is irrelevant.
       var searchInput = document.getElementById("modal-search-input");
       var searchCount = document.getElementById("modal-search-count");
@@ -2994,7 +2994,7 @@
         parts.push("--data-raw " + JSON.stringify(tx.request_body));
       }
 
-      // URL last — conventional placement and visually easiest to edit.
+      // URL last: conventional placement and visually easiest to edit.
       parts.push(JSON.stringify(tx.request_url || ""));
 
       return parts.join(" ");
@@ -3030,7 +3030,7 @@
     }
 
     // ---------------------------------------------------------------------------
-    // Event delegation inside the modal tbody — handles both expand-tx and
+    // Event delegation inside the modal tbody: handles both expand-tx and
     // copy-tx-curl actions without attaching per-row listeners (which would
     // be destroyed and require re-attachment on every innerHTML rebuild).
     //
@@ -3122,7 +3122,7 @@
         return '"' + str + '"';
       }
 
-      // Column headers — must match the column order in the data rows below.
+      // Column headers: must match the column order in the data rows below.
       var headers = [
         "Record ID",
         "Method",
@@ -3211,7 +3211,7 @@
       }
     });
 
-    // Live search / filter — debounced at 80 ms to avoid rebuilding tbody on
+    // Live search / filter: debounced at 80 ms to avoid rebuilding tbody on
     // every single keystroke during fast typing, while still feeling instant.
     document.getElementById("modal-search-input").addEventListener("input", function () {
       var term = this.value;
@@ -3411,7 +3411,7 @@
     }
 
     // ---------------------------------------------------------------------------
-    // JSON export — triggers a browser file download of the full report data.
+    // JSON export: triggers a browser file download of the full report data.
     //
     // The exported JSON is the same serialised ReportData that powers this
     // interactive report. It contains all test results, findings, statistics,
@@ -3432,13 +3432,13 @@
     }
 
     // ---------------------------------------------------------------------------
-    // Event delegation — single listener wires up all data-action buttons and
+    // Event delegation: single listener wires up all data-action buttons and
     // test-row click-to-expand without any Jinja2 expressions inside JS.
     //
     // Handled data-action values:
-    //   "copy-domain"  — Copy all FAIL findings for a domain (data-domain attr)
-    //   "copy-test"    — Copy all findings for a single test (data-test-id)
-    //   "copy-finding" — Copy a single finding (data-test-id + data-idx)
+    //   "copy-domain": Copy all FAIL findings for a domain (data-domain attr)
+    //   "copy-test": Copy all findings for a single test (data-test-id)
+    //   "copy-finding": Copy a single finding (data-test-id + data-idx)
     //
     // Test rows carry data-row-id on the <tr>. A click on any child element
     // bubbles up to the tr and triggers toggleRow(). Clicks originating from

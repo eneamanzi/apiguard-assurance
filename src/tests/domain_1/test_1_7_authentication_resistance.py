@@ -12,7 +12,7 @@ Two sub-tests:
     repeated_attempts    consecutive failed attempts are slowed, blocked or
                          answered 429.
 
-Why the status code is not enough. Measured on the labs (2026-10-22): every
+Why the status code is not enough. On the labs every
 case answers 401, and yet both targets say which accounts exist. crAPI answers
 `Invalid Credentials` in 102 ms for an account that exists and `Given Email is
 not registered!` in 14 ms for one that does not; Forgejo answers `user's
@@ -25,10 +25,10 @@ What the answer says is compared on the **body itself**, with the submitted
 account name and password masked, not on the shared fingerprint of
 src/core/references.py: that fingerprint keeps the keys of a JSON body and not
 their values, and crAPI answers both cases with the same four keys and a
-different `message` (measured 2026-10-22, where the fingerprint saw no
-difference). Before the two are compared, the three readings of each case must
-agree with each other, so that a body carrying a request id or a timestamp is
-reported as unstable instead of as a disclosure.
+different `message` (where the fingerprint sees no difference). Before the two
+are compared, the three readings of each case must agree with each other, so
+that a body carrying a request id or a timestamp is reported as unstable
+instead of as a disclosure.
 
 How a failed attempt is built, on any target. The operator already declares
 how to log in, as the login resource of their configuration
@@ -49,14 +49,13 @@ What is probed, and what is deliberately not.
       account" (100), so that "no limit appeared" rests on a published number.
       That rule is per account, which this test does not probe: what an
       unlimited series shows is the absence of a per-caller limit, the control
-      against credential stuffing and brute force of ASVS v5.0.0-6.3.1
-      (until 2026-11-04 the finding cited NIST for it);
+      against credential stuffing and brute force of ASVS v5.0.0-6.3.1;
     - three failed attempts are sent with the operator's real account, for
-      the comparison (until 2026-11-05 this docstring said one): three timings of each case
+      the comparison: three timings of each case
       are taken and the median kept, since one reading of a duration is noise.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
-src.tests.base.
+src.tests.base and src.tests.helpers.
 """
 
 from __future__ import annotations
@@ -104,8 +103,8 @@ _SUB_ATTEMPTS: str = "repeated_attempts"
 # How many consecutive failed attempts are sent to the account that cannot
 # exist: one past the upper bound NIST SP 800-63B-4 section 3.2.2 sets per
 # account ("no more than 100"), borrowed as the bound of a per-caller series
-# (NIST's rule itself is per account, not probed here). Not a parameter (owner,
-# 2026-10-22): the number comes from the standard, not from taste.
+# (NIST's rule itself is per account, not probed here). Not a parameter: the
+# number comes from the standard, not from taste.
 _MAX_ATTEMPTS: int = 101
 
 # How many times each of the two failed attempts is repeated for the timing
@@ -121,17 +120,16 @@ _TIMING_FACTOR: float = 3.0
 _TIMING_FLOOR_MS: float = 5.0
 # Every reading for the existing account slower than every other reading by at
 # least this much is a difference as well: a ratio alone hides a password hash
-# of ~70 ms behind a remote target's ~100 ms round trip (1.7 times; until
-# 2026-11-16 only the ratio counted).
+# of ~70 ms behind a remote target's ~100 ms round trip (1.7 times).
 _TIMING_GAP_MS: float = 40.0
 
 # How a deliberate slowdown of repeated attempts is told from the ordinary
 # variation of a fast target. The baseline is the median of the first
 # _BASELINE_ATTEMPTS answers; an answer counts as slowed only when it is both a
 # factor above that baseline and at least _SLOWDOWN_FLOOR_MS in absolute terms,
-# and when _SLOW_CONFIRMATIONS answers in a row are. Measured 2026-10-22 on
-# crAPI: against a baseline of 4.6 ms a single answer of 30.75 ms was read as a
-# limit, which is a PASS claimed where there is no control; a throttle worth
+# and when _SLOW_CONFIRMATIONS answers in a row are. On crAPI,
+# against a measured baseline of 4.6 ms, a single answer of 30.75 ms would
+# otherwise read as a limit, a PASS claimed where there is no control; a throttle worth
 # the name costs a caller far more than that.
 _BASELINE_ATTEMPTS: int = 10
 _SLOWDOWN_FLOOR_MS: float = 250.0
@@ -152,7 +150,7 @@ _BASIC_PREFIX: str = "Basic "
 _MASK: str = "<submitted>"
 _DIGITS: re.Pattern[str] = re.compile(r"\d+")
 
-# Each one read on its source, 2026-10-22 (rule 8). ASVS 6.3.8 is this test
+# Each one read on its source (rule 8). ASVS 6.3.8 is this test
 # written out: "valid users cannot be deduced from failed authentication
 # challenges, such as by basing on error messages, HTTP response codes, or
 # different response times"; 6.3.1 asks for the controls against credential
@@ -326,8 +324,8 @@ class Test17AuthenticationResistance(BaseTest):
                 )
             blocked = self._enumeration(client, store, login, account[0])
             # Unstable bodies or a wrong password accepted say nothing about a
-            # limit per caller: the attempts still run (until 2026-11-16 they did
-            # not, so the brute-force check was skipped on any noisy body).
+            # limit per caller: the attempts still run, so the brute-force check
+            # is not skipped on a noisy body.
             if blocked in (None, "ANSWER_NOT_STABLE", "WRONG_PASSWORD_ACCEPTED"):
                 self._attempts(client, store, login, account[0])
             else:
@@ -344,8 +342,7 @@ class Test17AuthenticationResistance(BaseTest):
 
         Every limit the gateway states counts, wherever it is: the login path's
         routes are not resolved here, and a refusal is taken only after the
-        attempts had another status (until 2026-11-16 a 503 refusal ended as
-        UPSTREAM_UNAVAILABLE).
+        attempts had another status.
         """
         gateway = target.gateway
         if gateway is None:
@@ -379,9 +376,10 @@ class Test17AuthenticationResistance(BaseTest):
             username: The operator's own account name.
 
         Returns:
-            None when the other sub-test can run (the comparison was made, or a
-            429 stopped it, which the other sub-test judges itself); otherwise
-            the reason it could not be, which that sub-test records as its own.
+            None, ANSWER_NOT_STABLE or WRONG_PASSWORD_ACCEPTED when the other
+            sub-test can run (the comparison was made, or a 429 stopped it,
+            which the other sub-test judges itself); any other reason is the
+            reason it could not be, which that sub-test records as its own.
         """
         unknown = _impossible_account(username)
         known_records: list[EvidenceRecord] = []
@@ -399,9 +397,9 @@ class Test17AuthenticationResistance(BaseTest):
             uninformative = self._uninformative(record, _SUB_ENUMERATION)
             if uninformative is not None:
                 self._judge(record, store, _SUB_ENUMERATION, Outcome.NOT_VERIFIABLE, uninformative)
-                # A 429 says nothing about which accounts exist (until 2026-11-16,
-                # all readings throttled alike were read as answers that agree,
-                # ENFORCED); it is the other sub-test's verdict, which still runs.
+                # A 429 says nothing about which accounts exist (readings
+                # throttled alike are not answers that agree, so not ENFORCED);
+                # it is the other sub-test's verdict, which still runs.
                 if uninformative == ResponseCategory.RATE_LIMITED.value:
                     return None
                 return uninformative
@@ -415,8 +413,8 @@ class Test17AuthenticationResistance(BaseTest):
             )
             return "WRONG_PASSWORD_ACCEPTED"
         # Both names masked in both bodies: masking each body with its own name
-        # only made "Invalid user or password" differ for an account named
-        # "user" (until 2026-11-16, a false CERTAIN).
+        # only would make "Invalid user or password" differ for an account
+        # named "user" (a false CERTAIN).
         names = (username, unknown)
         known_shapes = {_answer(r, names) for r in known_records}
         other_shapes = {_answer(r, names) for r in unknown_records}
@@ -631,8 +629,8 @@ class Test17AuthenticationResistance(BaseTest):
                 ),
                 supporting_refs=[first.record_id],
                 confidence=Confidence.FIRM,
-                # Its own references: until 2026-11-16 it carried the test's,
-                # the enumeration's CWE-204 and CWE-208 and not CWE-307.
+                # Its own references, not the test's: the enumeration's CWE-204
+                # and CWE-208 do not apply, CWE-307 does.
                 references=[
                     Reference(standard=Standard.OWASP_API_TOP10, id="API2:2023"),
                     Reference(standard=Standard.CWE, id="CWE-307"),
@@ -701,7 +699,7 @@ def _impossible_account(username: str) -> str:
     account is unknown, and the comparison would report a disclosure that is
     not one. An address keeps its domain and changes only the part before the
     `@`, so that a target accepting only its own domain is not refused for
-    that reason either. Measured 2026-10-22: the labs use both shapes, `user-a`
+    that reason either. The labs use both shapes, `user-a`
     on Forgejo and an address on crAPI.
 
     Args:

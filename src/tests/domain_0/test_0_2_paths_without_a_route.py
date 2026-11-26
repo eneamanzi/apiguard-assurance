@@ -18,11 +18,9 @@ Two sub-tests:
                        (optional need GATEWAY: without the routes this
                        sub-test is NOT_APPLICABLE and the other one runs).
 
-How the two are told apart, without any list of gateway names. The old test
-classified a response as a backend's when its Server header held no known
-gateway name; measured on the labs (2026-10-22) neither Kong sends a Server
-header at all and APISIX sends "APISIX", so the check was unreliable in both
-directions. Instead the gateway's own refusal is measured at run time
+How the two are told apart, without any list of gateway names. A Server
+header says nothing reliable (neither Kong sends one, APISIX sends "APISIX"),
+so the gateway's own refusal is measured at run time
 (ReferenceResponses.gateway_refusal: two random paths at the root), and a
 candidate answering differently was answered by something else, because with
 no route matched the gateway has no other answer to give.
@@ -103,8 +101,7 @@ _NEIGHBOUR_JOINS: tuple[str, ...] = ("-", "", ".")
 # At most this many route paths are probed. The sampling rule takes the
 # shortest path of every first segment first (see _sample), because the
 # shortest path of a group is the one whose neighbours are most likely to be
-# forwarded. Not a parameter: an operator has no reason to tune it (owner,
-# 2026-10-22).
+# forwarded. Not a parameter: an operator has no reason to tune it.
 _MAX_ROUTE_PATHS: int = 50
 
 # How many documented paths are tried for the backend's own refusal before the
@@ -149,8 +146,8 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_UNROUTED,
-        when="an enabled route covers every path (a `/` prefix, a regex matching a random root "
-        "path, or no path at all)",
+        when="an enabled route covers every path (a `/` prefix, or a regex matching a random "
+        "root path)",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="CATCH_ALL_ROUTE",
     ),
@@ -272,7 +269,7 @@ class Test02PathsWithoutARoute(BaseTest):
 
         Returns:
             self._finish(), or self._skip() without an attack surface, or
-            self._error(exc) on an unexpected exception.
+            self._error(exc) on a client error.
         """
         try:
             missing = self._requires_attack_surface(target)
@@ -427,7 +424,7 @@ class Test02PathsWithoutARoute(BaseTest):
             self._record(_SUB_NEAR, Outcome.NOT_APPLICABLE, "ROUTES_NOT_SUPPORTED")
             return []
         if answer.status != ConceptStatus.READ:
-            # The shared rule (until 2026-11-16 ROUTES_NOT_READABLE).
+            # The shared rule of a concept not accessible.
             self._record(_SUB_NEAR, Outcome.NOT_VERIFIABLE, CONCEPT_NOT_ACCESSIBLE)
             return []
         routes = [r for r in answer.items if r.enabled]
@@ -514,7 +511,7 @@ class Test02PathsWithoutARoute(BaseTest):
                 # An answer that refuses the request says nothing about what is
                 # behind it: the gateway's own policy on the over-matched route
                 # may have stopped it (Kong's hmac-auth plugin answers 401 on
-                # every path its route matches, measured 2026-10-22), or a
+                # every path its route matches), or a
                 # backend may have. Not a violation, and not a pass.
                 seen.append((record, "REFUSED_BEFORE_ROUTING"))
                 continue
@@ -705,7 +702,7 @@ def _catch_all_route(target: TargetContext) -> str | None:
     does a regex route path that matches a random path at the root, the shape of
     the probes that measure the gateway's refusal: with a route `~/.*$` those
     probes reach the backend, its answer is taken for the gateway's refusal and
-    every forwarded neighbour looks refused (a PASS seen on 2026-11-15). The
+    every forwarded neighbour looks refused (a false PASS). The
     expression is tried as test 0.1 tries one (re.search); one that Python's re
     cannot compile is not interpreted.
 

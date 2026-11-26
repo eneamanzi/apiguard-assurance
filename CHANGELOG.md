@@ -51,6 +51,57 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
   Found in the same pass: 4.4's page named the result of a connection closed mid-upload `UPSTREAM_UNAVAILABLE`,
   where the code records `NO_RESPONSE` (no status arrived); 1.2's page said crAPI publishes its public key, which no
   source here shows.
+- **Closing audit of the test pages against the code (2026-11-26).** Three code defects: 0.4 took a base URL
+  without a port for no port, so on the scheme's default port the gateway itself was asked as a backend (a false
+  `BACKEND_ANSWERS_DIRECTLY`); it now takes the scheme's default port. 5.1 recorded `LOGS_NOT_SHIPPED` when the
+  configuration values that guard against an empty read could not be read; it records
+  `NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` (an adapter without them still judges on the shippers). 3.3 judged a policy
+  that does not state whether the date is signed as `REPLAY_BOUNDED`; it is `NOT_VERIFIABLE/DATE_SIGNING_NOT_STATED`
+  (latent: both adapters state it). The oracle texts of 0.3 (the Sunset rows count a validated `4xx`; "a rare status
+  never decisive alone" for `OTHER`), 6.4 and 7.2 (the same) are corrected. Pages and docstrings corrected where they
+  said otherwise than the code (outcomes, evidence and supporting records, probes, sources, 4.3's filled-in defaults
+  being Kong's only); dated history and em dashes left the docstrings and comments of the whole code, except
+  the strings the tool prints (the `P0 — Critical` labels, the empty-value placeholder).
+- **Four tests check more ways their guarantee is violated (2026-11-25, owner).** 6.1 recognises database error
+  messages in the provoked error (literal ones from sqlmap's DBMS error list: MySQL, PostgreSQL, SQL Server, Oracle,
+  SQLite) and reads the error probes' headers for a leaky header too (an error page may name the version a normal
+  answer hides). 6.2 sends two more CORS probes per sampled path, `Origin: null` (new
+  `VIOLATION/CORS_NULL_ORIGIN`, CERTAIN: any site sends it from a sandboxed iframe) and a preflight with the
+  arbitrary origin (a grant there is `CORS_ORIGIN_REFLECTED`); a path's state is its probes' most severe. 4.1 notes
+  a rate-limit refusal without `Retry-After` (RFC 6585 lets a `429` omit it: a note, not a verdict). 2.5 injects
+  `owner_id`, `account_id`, `tenant_id`, `org_id` too. E1: the case of `CORS_NULL_ORIGIN` and its variant
+  `kong-6-2-orgs-cors-null`; `kong-6-2-orgs-401` covers `OPTIONS` too, so the preflight meets the refusal.
+- **Each test page is the single source of its guarantee; the guarantees catalogue is removed (2026-11-25, owner).**
+  `docs/06-knowledge/03-guarantees.md` repeated, guarantee by guarantee, what the test pages say, and the copies had
+  drifted (a procedure the tests no longer followed, violations the tests report missing from it: 0.2's route path
+  matched as a string, 6.2's reflected CORS origin, 7.3's single-use coupon race, ...). Every page now states its
+  guarantee in one place: section 1 what it offers and "How it is violated." (the ways the test checks, each a bold
+  label), section 2.1 the sub-test that checks each, the end of section 5 the other ways it can be violated, each with
+  why it is not checked. `scripts/check_test_pages.py`, in `dev:check`, checks that each label is in one place and
+  checked by a sub-test. The three guarantees without a test (2.3, 5.2, 6.3) and the priority table moved to
+  `02-methodology.md` ("Guarantees without a test"). The last version of the catalogue is in git history.
+  Found in the same pass and corrected: the oracle text of 0.2's `CATCH_ALL_ROUTE` (a route without a path is not taken
+  for a catch-all) and of 0.3's `DEPRECATION_WITHOUT_SUNSET` (a validated `4xx` counts too); 4.4's chunked sub-test
+  reading the shared rule under its own name; 2.4's run message and its `VERSION_DROPS_AUTH` evidence (the
+  documented operation's answer, and the unknown sibling's, are now its supporting records); 2.5 no longer counts as
+  exposed a field the configured body already sets; ext.3.1.schemathesis no longer counts a `501` operation as
+  checked; 6.1 declares the `429` and `503` answers decisive for `no_stack_trace` (a stack trace in them is the leak;
+  the behaviour is unchanged, the declaration matched it); 7.2's upstream note and 6.2's skip message;
+  ext.1.5.testssl's Limitations (forward secrecy is not required); 4.3's concept (Kong calls its passive health checks
+  circuit breakers); about a hundred page and docstring statements that described their code wrongly.
+- **Test pages and module docstrings that described their code wrongly (2026-11-18, audit of the catalogue against
+  the tests).** 7.4: the validly signed delivery is sent last, and only when a forged one was refused (page and
+  docstring said first). 5.1: the log shippers are read first, the configuration values only as the guard. 3.1
+  (Schemathesis): a request with no answer in time is set aside (`NO_RESPONSE`), not counted as failed; the docstring
+  now says the run with user_a's credential reads only. 2.2: user_a's read after an accepted modify is kept as
+  evidence, not judged (said: it confirms the object was not changed). 1.2: the tampered token has a claim added,
+  not changed. 1.5: section 2.1 quoted the redirect to HTTPS as a pass. 0.1 and 0.3: test 2.4 compares a documented
+  operation with its undocumented version, it neither compares two documented versions nor makes the differential
+  checks of a deprecated version (which no test makes). 0.2: only 1.1 sends path variants, for authentication. ffuf:
+  a search stopped at its time limit is `NOT_VERIFIABLE/SEARCH_INCOMPLETE`, not ERROR. 3.3: PASS promises no
+  algorithm of `forbidden_algorithms` (by default HMAC-MD5), not "SHA-256 or stronger" (page and docstring). 2.1, 2.4,
+  2.5: the Sources cite the ASVS requirements the code cites (8.2.1 and 8.3.1; 6.3.4; 15.3.1, 15.3.3, 8.2.3). 0.4 and
+  1.7 are in the methodology. No code behaviour changes.
 - **Where each finding comes from, in E2 (2026-11-18).** `LAB_FINDINGS.md`, written by hand on 2026-11-05 and
   outdated since (3.3 and 4.4 found more, crAPI's 0.1 finding is gone), became
   `experiments/e2-complete-run/finding_origins.yaml`: one rule per kind of finding (test, title, labs) with its
@@ -227,6 +278,10 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
 
 ### Fixed
 
+- **Optional gateway and reference kinds stated in full (2026-11-18).** Test 1.7 (GREY_BOX) also reads the gateway's
+  rate limits when a gateway is configured: added to the tests that use the gateway as an optional need in the
+  assessment model and in `CLAUDE.md`. The module docstring of `src/core/references.py` said "two kinds" and listed
+  three (calibration, positive control, gateway refusal): now "three kinds".
 - **Test pages that had fallen behind their code (2026-11-16).** Read against each module (the sub-tests it
   declares, the details it writes, its finding titles), eight pages lacked something: finding titles never documented
   (0.1, 1.1, 6.2) or documented with an old wording (0.2, 1.5 "Credential-bearing request ...", 1.6 "Session cookie

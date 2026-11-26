@@ -19,18 +19,18 @@ responsible for loading the .env file before the call.
 
 Loading pipeline (four sequential, non-overlapping phases):
 
-    Phase A — Raw read:
+    Phase A: Raw read:
         Read config.yaml from disk as a raw UTF-8 string.
         Raises ConfigurationError immediately on FileNotFoundError or
         PermissionError, before any YAML parsing is attempted.
 
-    Phase B — YAML parsing:
+    Phase B: YAML parsing:
         Parse the file as written, with PyYAML's safe loader, rejecting a key
         repeated in the same mapping. ${VAR_NAME} placeholders are still
         plain text here, so a YAML error never shows a value from the
         environment.
 
-    Phase C — Environment variable interpolation:
+    Phase C: Environment variable interpolation:
         Replace ${VAR_NAME} inside the parsed string values with the variable's
         value (never in keys). A value from the environment is never read as
         YAML structure, so any character in a password arrives unchanged, and
@@ -41,7 +41,7 @@ Loading pipeline (four sequential, non-overlapping phases):
         naming every unset variable, with ConfigurationError.variable_name
         set to the first for structured logging.
 
-    Phase D — Pydantic validation:
+    Phase D: Pydantic validation:
         A declared block written empty (every line under it commented) is the
         block with its defaults, as if it were not written (without_empty_blocks).
         Pass the interpolated dict to ToolConfig.model_validate().
@@ -221,7 +221,7 @@ def read_config(config_path: Path) -> LoadedConfig:
 
 
 # ---------------------------------------------------------------------------
-# Phase A — Raw file read
+# Phase A: Raw file read
 # ---------------------------------------------------------------------------
 
 
@@ -280,7 +280,7 @@ def _read_raw_file(absolute_path: Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Phase B — YAML parsing
+# Phase B: YAML parsing
 # ---------------------------------------------------------------------------
 
 
@@ -405,7 +405,7 @@ def _parse_yaml(raw_content: str, config_path: Path) -> dict[str, object]:
 
 
 # ---------------------------------------------------------------------------
-# Phase C — Environment variable interpolation
+# Phase C: Environment variable interpolation
 # ---------------------------------------------------------------------------
 
 
@@ -529,7 +529,7 @@ def _interpolate_env_vars(written: dict[str, object], config_path: Path) -> dict
 
 
 # ---------------------------------------------------------------------------
-# Phase D — Pydantic validation
+# Phase D: Pydantic validation
 # ---------------------------------------------------------------------------
 
 

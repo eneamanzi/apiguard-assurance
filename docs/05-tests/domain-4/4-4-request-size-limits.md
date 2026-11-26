@@ -32,22 +32,33 @@ backend; API4:2023 asks to "define and enforce a maximum size of data on all inc
 ASVS 5.0.0 has no requirement on the size of a request body: v5.0.0-2.4.1, which looks close, is about excessive
 calls (test 4.1).
 
+**How it is violated.**
+
+- **No limit configured.** The gateway forwards a body of any size: a few large uploads exhaust the backend's
+  memory and bandwidth, a denial of service that costs the attacker a single request each.
+- **Limit configured but not applied.** A limit is in the configuration, and a body above it is forwarded all the
+  same (the plugin does not run on that route, or another setting overrides it): the configuration review shows a
+  protection the traffic does not get.
+- **Limit that weighs only the declared length.** The limit compares the `Content-Length` header: a body sent in
+  chunks (`Transfer-Encoding: chunked`), which declares no length, passes at any size.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (new guarantee) |
+| Sub-test | What it verifies |
 |---|---|
-| `oversized_body_rejected` | send a body above the limit, expect 413 before it is processed |
-| `chunked_body_rejected` | the same body in chunks (`Transfer-Encoding: chunked`, no `Content-Length`), expect 413: a gateway that weighs only the declared length lets it through |
+| `oversized_body_rejected` | **No limit configured** (no limit read for a route that may serve the path, a body of `body_size_bytes` forwarded: FIRM) and **Limit configured but not applied** (a body above every limit read forwarded: CERTAIN): one documented write with an oversized body |
+| `chunked_body_rejected` | **Limit that weighs only the declared length**, **No limit configured** and **Limit configured but not applied**, for the same body sent in chunks of 64 KiB without a `Content-Length` |
 
 ### 2.2 Preconditions and reference responses
 
 None beyond the attack surface; user_a's credential is used when configured (optional need). The first request is
 unauthenticated: a gateway that checks the size before anything else answers 413, and any other answer means it
-forwarded the body, **except a 401 or 403**, which does not say who refused. The application may have refused after
+forwarded the body, **except a 401 or 403**, which does not say who refused, and the answers that say nothing
+(section 3: a 429, a server error, an unavailable backend, no answer), which are not judged. The application may have refused after
 the gateway forwarded the body, or the gateway itself before its size check (Kong runs `key-auth` before
-`request-size-limiting`). Now the same body is sent once more with
+`request-size-limiting`). Then the same body is sent once more with
 user_a's credential and that answer is judged; when it is refused too, a forged credential (a random value placed as
 the run's credential is) tells who refused: the same status means user_a's credential did not get past the first
 refuser, a different status that it did, and the body went past it without a 413.
@@ -62,7 +73,7 @@ body); runs last. No data is changed: the body (`{"data": "AAA..."}`) holds no f
 application refuses it rather than creating anything (Forgejo answers `403` for the token's scope, crAPI `400`
 "product_id is required").
 
-## 3. Oracle (`oversized_body_rejected`)
+## 3. Oracle
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_table("4.4")) ]]] -->
 
@@ -107,7 +118,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -147,8 +158,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - Without a limit read for every route that may serve the path, the test asserts only "no limit at the tested
   size" (FIRM): a limit above the tested size is not detected (raise `body_size_bytes`).
 - With a limit read, the body sent is that limit plus 1024 bytes, however large: Kong's default
-  `allowed_payload_size` is 128 megabytes, and a gateway configured with it receives a body that size (up to three
-  times, section 2.3).
+  `allowed_payload_size` is 128 megabytes, and a gateway configured with it receives a body that size (up to six
+  requests, section 10).
 - Only the request body is checked, not the response size or header size.
 - **A target that answers before the upload finishes cannot be judged.** A service that sends its response (a `401`,
   for instance) and closes the connection mid-upload makes the client raise a protocol error, and a non-idempotent
@@ -160,10 +171,19 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   only if it answers 413.
 - A gateway that authenticates before its size check and does not accept user_a's credential (its own API key,
   for instance) cannot be judged: `REFUSED_BEFORE_SIZE_CHECK`.
-- The probe prefers a write that requires authentication (unauthenticated -> 401, nothing created). Where only a
-  public write exists and the gateway has no size limit, a body under the limit could be processed and create an
-  object: the oversized probe is still rejected by any size limit, but the absence of one on a public write is a
-  creation risk.
+- The probe prefers a write that requires authentication, so that a gateway without a size limit does not hand an
+  unauthenticated write to the application on the first request: the application refuses it. After a `401` or
+  `403` the body is sent again with user_a's credential, and on a public write the first request reaches the
+  application unauthenticated; in every case only the body, which holds no field a write expects, keeps the application from creating
+  anything.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Limit above the backend's capacity.** A limit exists but is larger than the backend can take, so the body is
+  forwarded and the backend fails: the backend's capacity is not known, and the body is sized just above the
+  configured limit, so a limit too high for the backend answers `413` and passes.
+- **Limit missing on another route.** One write is probed: a route serving other writes without a limit is not
+  seen; `probe_path` names the write to probe.
 
 ## 6. Sources
 
@@ -173,17 +193,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 7. Inputs
 
-The documented write to probe (derived: the shortest documented POST, PUT or PATCH, sent with its documented
-method; or `probe_path`, sent as a POST). With a
+The documented write to probe (derived: the shortest documented POST, PUT or PATCH, one that requires
+authentication first, sent with its documented method, its path parameters given random values; or `probe_path`,
+sent as a POST). With a
 gateway (`Need.GATEWAY`, optional), its body-size limits (`body_size_limits()`, in bytes, section 11) and its routes,
 both kept as evidence. A limit counts only when it may apply to the probe, as in test
 [4.1](4-1-rate-limiting.md#7-inputs): the enabled limits on every request, on the backend and on the route, for every
 route that may serve the probe's method and path (`src/tests/helpers/route_limits.py`). The size sent is the largest of
 those limits plus 1024 bytes when every such route has one, so the body is above whichever the gateway applies;
-otherwise `body_size_bytes`. 
+otherwise `body_size_bytes`.
+
 ## 8. Outcomes
 
-SKIP without a documented write endpoint. FAIL when the oversized body is forwarded, PASS on a 413.
+SKIP without a documented write endpoint. FAIL when the oversized body is forwarded, PASS on a 413. A sub-test whose
+body is refused before the size check and cannot be retried past it, or whose answer says nothing, is
+`NOT_VERIFIABLE`; INCONCLUSIVE when both sub-tests are.
 
 ## 9. Findings
 
@@ -197,12 +221,14 @@ SKIP without a documented write endpoint. FAIL when the oversized body is forwar
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: up to six oversized bodies (unauthenticated, then with user_a's credential, then with a forged
-one; whole, then in chunks). Nothing created: the body holds no field a write expects.
+`STRESSES_TARGET`: up to six requests with an oversized body (unauthenticated, then with user_a's credential, then
+with a forged one; whole, then in chunks), each resent on a transport failure up to the client's retry attempts
+(twice more by default): a PUT on any transport failure, a POST or PATCH only when it was never sent. Nothing
+created: the body holds no field a write expects.
 
 ## 11. Per gateway
 
-The 413 is the gateway's; the limits read through the adapter size the body (`body_size_limits()`, mapping in the
+The limits read through the adapter size the body (`body_size_limits()`, mapping in the
 [adapter guide](../../02-guides/03-extending/04-add-a-gateway-adapter.md)):
 
 - **Kong** `request-size-limiting`: `allowed_payload_size` times its `size_unit` (bytes 1, kilobytes 1024,

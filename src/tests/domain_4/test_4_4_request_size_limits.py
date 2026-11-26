@@ -1,7 +1,7 @@
 """
 src/tests/domain_4/test_4_4_request_size_limits.py
 
-Test 4.4: guarantee "the gateway limits the request body size" (new). OWASP API4:2023.
+Test 4.4: guarantee "the gateway limits the request body size". OWASP API4:2023.
 
 The test sends a documented write, with its documented method, an oversized
 body and expects `413` (its oracle: info.oracle, generated on its page). The body
@@ -176,9 +176,9 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
         cwe="CWE-400",
         references=(
             # API4:2023, How To Prevent: "Define and enforce a maximum size of data
-            # on all incoming parameters and payloads". ASVS v5.0.0-2.4.1 was cited
-            # until 2026-11-16: it is about excessive calls (test 4.1), and ASVS
-            # 5.0.0 has no requirement on the size of a request body.
+            # on all incoming parameters and payloads". ASVS v5.0.0-2.4.1 is about
+            # excessive calls (test 4.1), and ASVS 5.0.0 has no requirement on the
+            # size of a request body.
             Reference(standard=Standard.OWASP_API_TOP10, id="API4:2023"),
             Reference(standard=Standard.RFC, id="9110", section="15.5.14"),
         ),
@@ -275,17 +275,16 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
         """
         The write to probe, method and path: the configured path, or the shortest documented write.
 
-        The documented method is sent (until 2026-11-16 always POST: on an
-        operation documented only as PUT a gateway may refuse a POST before its
-        size check, Kong's "no Route matched", read as a forwarded body).
+        The documented method is sent: on an operation documented only as PUT
+        a gateway may refuse a POST before its size check (Kong's "no Route
+        matched"), which would read as a forwarded body.
 
-        A write that requires authentication is preferred: the probe is sent
-        unauthenticated, so the gateway's size check (a 413) comes first and the
-        backend then refuses with 401, never creating anything. A public write is
-        used only when no authenticated one exists, and then a body under the
-        limit could be processed: the oversized body is still rejected by a size
-        limit, but the absence of one on a public write is a creation risk noted
-        on the page.
+        A write that requires authentication is preferred: the first request is
+        unauthenticated, so without a size limit the application refuses it
+        rather than processing it. A public write is used only when no
+        authenticated one exists. After a 401 or 403 the body is sent again with
+        user_a's credential (_probe_body): in every case only the padding body,
+        which holds no field a write expects, keeps anything from being created.
         """
         cfg = self.params(target)
         if cfg.probe_path:
@@ -384,9 +383,9 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
             self._judge(record, store, sub_test, Outcome.ENFORCED, "SIZE_LIMIT_ENFORCED")
             return
         # An answer that says nothing about the size limit: a 429 among them,
-        # the body refused for the rate before anything weighed it (until
-        # 2026-11-16 it was read as a forwarded body, a false NO_SIZE_LIMIT).
-        uninformative = self._uninformative(record, _SUB)
+        # the body refused for the rate before anything weighed it (read as a
+        # forwarded body, it would be a false NO_SIZE_LIMIT).
+        uninformative = self._uninformative(record, sub_test)
         if uninformative is not None:
             self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, uninformative)
             return

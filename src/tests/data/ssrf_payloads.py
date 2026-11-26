@@ -10,30 +10,27 @@ Sources
 Every payload entry is traceable to at least one of the following primary
 sources:
 
-1. PayloadsAllTheThings — swisskyrepo/PayloadsAllTheThings, section
+1. PayloadsAllTheThings: swisskyrepo/PayloadsAllTheThings, section
    "Server Side Request Forgery" (MIT licence).
    URL: https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Server%20Side%20Request%20Forgery
 
-2. OWASP Web Security Testing Guide v4.2 — WSTG-INPV-19: Testing for
+2. OWASP Web Security Testing Guide v4.2: WSTG-INPV-19: Testing for
    Server-Side Request Forgery.
    URL: https://owasp.org/www-project-web-security-testing-guide/
 
-3. OWASP API Security Testing Guide — OWASP API7:2023.
+3. OWASP API Security Testing Guide: OWASP API7:2023.
    URL: https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/
 
-4. Orange Tsai — "A New Era of SSRF — Exploiting URL Parser in Trending
+4. Orange Tsai: "A New Era of SSRF: Exploiting URL Parser in Trending
    Middleware Blindly" (BlackHat USA 2017).
    URL: https://www.blackhat.com/docs/us-17/thursday/us-17-Tsai-A-New-Era-Of-SSRF-Exploiting-URL-Parser-In-Trending-Middleware-Blindly.pdf
 
-5. AWS documentation — Instance Metadata Service (IMDSv1/v2), ECS Task
+5. AWS documentation: Instance Metadata Service (IMDSv1/v2), ECS Task
    Metadata Endpoint.
    URL: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html
         https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-metadata-endpoint.html
 
-6. (NIST SP 800-204 section 3.2.2 was listed here until 2026-11-05: it covers
-   Internet-based attacks, not SSRF, and was dropped.)
-
-7. RFC 3986 — Uniform Resource Identifier (URI): Generic Syntax.
+6. RFC 3986: Uniform Resource Identifier (URI): Generic Syntax.
    Defines which notation forms are equivalent for IP literals.
 
 Structure
@@ -57,7 +54,7 @@ Categories
                           dotted, IPv4-mapped IPv6, IPv6 full/compressed,
                           URL-encoded, double URL-encoded, mixed-case hostname.
                           Source: PayloadsAllTheThings [1], Orange Tsai [4],
-                          RFC 3986 [7].
+                          RFC 3986 [6].
     forbidden_protocol    Non-HTTP protocol scheme URLs.
                           Source: PayloadsAllTheThings [1], OWASP WSTG [2].
     dns_bypass            Public wildcard DNS hostnames that resolve to private
@@ -171,7 +168,7 @@ PRIVATE_IP_URLS: tuple[tuple[str, str], ...] = (
 # Category C -- Encoding bypass variants
 #
 # Sources: PayloadsAllTheThings [1], Orange Tsai BlackHat USA 2017 [4],
-#          RFC 3986 Section 3.2.2 [7].
+#          RFC 3986 Section 3.2.2 [6].
 #
 # These represent the same IP addresses in non-canonical notation.
 # A string-matching blacklist (e.g. 'if "127.0.0.1" in url') fails to block
@@ -191,7 +188,7 @@ PRIVATE_IP_URLS: tuple[tuple[str, str], ...] = (
 
 ENCODING_BYPASS_URLS: tuple[tuple[str, str], ...] = (
     # -- 127.0.0.1 integer encoding --
-    # Source: PayloadsAllTheThings [1], RFC 3986 [7]
+    # Source: PayloadsAllTheThings [1], RFC 3986 [6]
     ("http://2130706433", "127.0.0.1 as decimal integer"),
     ("http://0x7f000001", "127.0.0.1 as hex integer"),
     ("http://0177.0.0.1", "127.0.0.1 as octal dotted"),
@@ -204,13 +201,14 @@ ENCODING_BYPASS_URLS: tuple[tuple[str, str], ...] = (
     ("http://127.127.127.127", "loopback range 127.x.x.x variant"),
     ("http://127.0.0.0", "loopback range lower bound"),
     # -- 127.0.0.1 IPv6 variants --
-    # Source: Orange Tsai [4], RFC 3986 [7]
+    # Source: Orange Tsai [4], RFC 3986 [6]
     ("http://[::1]", "IPv6 loopback compressed"),
     ("http://[::1]:8080", "IPv6 loopback with port"),
     ("http://[0:0:0:0:0:0:0:1]", "IPv6 loopback full form"),
     ("http://[::ffff:127.0.0.1]", "IPv4-mapped IPv6 loopback (::ffff:127.0.0.1)"),
     ("http://[::ffff:7f00:1]", "IPv4-mapped IPv6 loopback hex form (::ffff:7f00:1)"),
-    # -- 127.0.0.1 URL-encoded host (expect SSRF_BLOCKED_AS_MALFORMED_URL) --
+    # -- 127.0.0.1 URL-encoded host (a parser rejection: SSRF_BLOCKED_MALFORMED
+    # when the body says so) --
     # Go's net/url rejects percent-encoded octets in the host (RFC 3986 S3.2.2).
     # These trigger parser-level rejection, not SSRF-aware validation.
     # Source: PayloadsAllTheThings [1]

@@ -10,8 +10,8 @@ specification (the suffixes go into the wordlist of ext.0.1.ffuf), 6.4 whether
 it shows credentials. Each entry is a suffix without a leading slash, combined
 with the base paths derived from the specification (the service prefixes, the
 version directories), so that a service under /workshop gets
-/workshop/actuator/env; and the documentation page that defines the path,
-checked on 2026-10-21. A path only common by habit, with no defining source, is
+/workshop/actuator/env; and the documentation page that defines the path.
+A path only common by habit, with no defining source, is
 not listed: the general API words come from the SecLists lists.
 
 Dependency rule: imports only from the standard library.

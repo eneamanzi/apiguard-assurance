@@ -15,7 +15,7 @@ next pipeline run via pkgutil.walk_packages.
 
 Discovery pipeline:
 
-    Phase R1+R2 — Module scan and class extraction (src/core/test_discovery.py):
+    Phase R1+R2: Module scan and class extraction (src/core/test_discovery.py):
         every module test_*.py of src.tests is imported and its concrete
         BaseTest subclasses are instantiated. A module that cannot be
         imported (an invalid declaration included), a test module outside a
@@ -23,7 +23,7 @@ Discovery pipeline:
         run with TestDefinitionError listing every problem: a test is never
         left out silently.
 
-    Phase R3 — Filtering:
+    Phase R3: Filtering:
         Discovered tests are filtered by:
             - priority: tests with priority > min_priority are excluded.
             - strategy: tests whose strategy is not in enabled_strategies are excluded.
@@ -61,7 +61,7 @@ _TESTS_ROOT_PACKAGE: str = "src.tests"
 _TEST_MODULE_PREFIX: str = "test_"
 
 # Maximum number of tests expected in a single discovery run.
-# Used only for a sanity-check WARNING if exceeded — not a hard limit.
+# Used only for a sanity-check WARNING if exceeded: not a hard limit.
 _SANITY_CHECK_MAX_TESTS: int = 200
 
 
@@ -201,7 +201,7 @@ class TestRegistry:
         )
 
     # ------------------------------------------------------------------
-    # Phase R3 — Filtering
+    # Phase R3: Filtering
     # ------------------------------------------------------------------
 
     def _apply_filters(

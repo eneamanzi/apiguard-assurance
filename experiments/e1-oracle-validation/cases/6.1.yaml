@@ -5,8 +5,8 @@ sub_tests:
   no_stack_trace:
 
     - id: VIOLATION/STACK_TRACE/FIRM
-      situation: the answer to a malformed JSON body carries a stack trace, a file-system path or a framework version
-        (the request's own path left out)
+      situation: the answer to a malformed JSON body carries a stack trace, a database error, a file-system path
+        or a framework version (the request's own path left out)
       expected:
         outcome: VIOLATION
         detail: STACK_TRACE
@@ -137,7 +137,7 @@ sub_tests:
   no_leaky_header:
 
     - id: VIOLATION/LEAKY_HEADER/CERTAIN
-      situation: a sampled answer carries a leaky header naming a version
+      situation: a sampled read, or an error probe's answer, carries a leaky header naming a version
       expected:
         outcome: VIOLATION
         detail: LEAKY_HEADER
@@ -147,7 +147,7 @@ sub_tests:
       variant: kong-6-1-orgs-aspnet-version
 
     - id: VIOLATION/LEAKY_HEADER/FIRM
-      situation: a sampled answer carries `X-Powered-By` or `X-AspNet*` without a version
+      situation: a sampled read, or an error probe's answer, carries `X-Powered-By` or `X-AspNet*` without a version
       expected:
         outcome: VIOLATION
         detail: LEAKY_HEADER
@@ -158,12 +158,12 @@ sub_tests:
       variant: kong-6-1-orgs-powered-by
 
     - id: ENFORCED/CLEAN
-      situation: no sampled answer carries a leaky header
+      situation: no sampled read and no error probe's answer carries a leaky header
       expected:
         outcome: ENFORCED
         detail: CLEAN
-      how: 'the lab as built: the sampled answer carries no leaky header (the service''s response-transformer removes
-        X-Powered-By)'
+      how: 'the lab as built: neither the sampled read''s answer nor the error probes'' carry a leaky header (the
+        service''s response-transformer removes X-Powered-By)'
       lab: forgejo-kong
       variant: none
 

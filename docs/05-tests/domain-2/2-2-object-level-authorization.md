@@ -28,23 +28,35 @@
 An object refuses a user who does not own it. A PASS promises that an object created by user_a was refused to user_b,
 whether user_b tried to read, modify or delete it. The threat is Broken Object Level Authorization (OWASP API1:2023,
 number one in the list): the API uses a client-supplied identifier without checking it belongs to the authenticated
-user. ASVS v5.0.0-8.2.2 (data-specific access restricted to consumers with explicit permissions).
+user. ASVS v5.0.0-8.2.2 (data-specific access restricted to consumers with explicit permissions). Random identifiers
+(UUIDs) make an object harder to find but do not replace the check.
+
+**How it is violated.**
+
+- **Reading others' objects.** user_b requests user_a's object by its identifier and is served it: every object
+  whose identifier an attacker learns is readable.
+- **Unprotected sub-resource.** The object's own read checks ownership, but another read of it does not: user_b is
+  refused a private repository yet served its branches or webhooks.
+- **Modifying others' objects.** user_b's `PATCH` or `PUT` on user_a's object is accepted: the attacker changes data
+  that is not theirs.
+- **Deleting others' objects.** user_b's `DELETE` on user_a's object is accepted, and the object is gone (also
+  guarantee 2.3's delete by a non-owner).
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 2.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `cross_user_read` | "cross-user data access: userA's object, requested by userB, expect 403/404": the object's own read, then every other documented read of the object, its sub-resources |
-| `cross_user_modify` | "modifying others' objects: userB modifies userA's object, expect 403; a userA read confirms it was not changed" |
-| `cross_user_delete` | "delete by a non-owner (2.3): userB deletes userA's object, expect 403" |
-| left out | sequential ID enumeration (an object-discovery technique, not an enforcement question); UUID entropy (a cryptographic-quality check, not authorization) |
+| `cross_user_read` | **Reading others' objects**: user_b's answer to the object's own read, against the owner's; **Unprotected sub-resource**: every other documented read of the object, asked once its own read refused user_b |
+| `cross_user_modify` | **Modifying others' objects**: the first `PATCH`/`PUT` of the object (shortest path), sent with an empty body, so an accepted write is the violation and the change itself is not shown |
+| `cross_user_delete` | **Deleting others' objects**: the first `DELETE` of the object (shortest path), then user_a's read, which tells a deletion from an accepted request that deleted nothing |
 
 ### 2.2 Preconditions and reference responses
 
-user_a and user_b are required. The object is created as user_a and user_a is confirmed to be served it (the
-positive control): without that a user_b refusal says nothing, so the sub-test is NOT_VERIFIABLE. The violation is
+user_a and user_b are required. The object is created as user_a and user_a is confirmed to be served its read
+(the positive control): without that a user_b refusal of the read says nothing, so `cross_user_read` is
+NOT_VERIFIABLE. The modify and delete probes have no such control (Limitations). The violation is
 proven by contrast (user_a owns the object, user_b does not).
 
 A refusal is evidence only if user_b's credential was accepted, and nothing else in the run proves that (a static
@@ -57,8 +69,10 @@ counted as a refusal either.
 ### 2.3 Probes
 
 Create the object as user_a; read it with a forged credential (the control above); confirm user_a reads it; user_b
-reads it; user_b modifies it (and user_a re-reads to
-confirm); user_b deletes it (last, it may remove the object); delete the object as user_a. CHANGES_DATA: the object
+reads it; when user_b is refused, each other read of the object (a sub-resource) as user_a, with a forged
+credential, then as user_b; user_b modifies it with an empty body (when the write is accepted, user_a reads the object again,
+kept as evidence of what it holds, not judged); user_b deletes it (last, it may remove the object; when accepted, user_a reads the object again: gone, still there,
+or neither); delete the object as user_a. CHANGES_DATA: the object
 is user_a's own, created and destroyed within the run.
 
 ## 3. Oracle (per sub-test)
@@ -125,7 +139,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -170,29 +184,38 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- **The object comes from a configured resource, and automatic derivation was measured and rejected.** Deriving a
-  candidate object from the target instead (list a collection as one role, take an identifier, check it is not in
-  the other role's listing) was designed and probed against the three labs, with reads only: it found
-  **no owned object on any of them**. On crAPI the vehicle listing of challenge 1 answers `200 []`, because a crAPI
+- **The object comes from a configured resource.** Deriving a candidate object from the target instead (list a
+  collection as one role, take an identifier, check it is not in the other role's listing) finds no owned object on
+  any of the three labs (reads only). On crAPI the vehicle listing of challenge 1 answers `200 []`, because a crAPI
   vehicle must be claimed with a VIN and a pincode sent by email and the lab never claims one; the order collection
   is the object already configured; the community posts are public, so the ownership check rejects them. On both
   Forgejo labs the collections a user owns (`/user/keys`, `/user/hooks`, `/user/gpg_keys`, `/user/starred`) answer
   `200 []` on a fresh deployment, and the four that do return an identifier (`/orgs`, `/licenses`, `/repos/search`,
-  `/users/search`) are public collections the ownership check rejects, correctly. The measurement says something
-  about the problem, not about this tool: **establishing ownership cannot be made target-agnostic**, because it
-  needs either an object the tool created or the knowledge of which collection one role owns, and a fresh
-  deployment offers neither. Hence the object stays configured, and an API with no creatable, by-id object in
-  `owned_object_resources` gets no verdict from this test.
+  `/users/search`) are public collections the ownership check rejects, correctly. Establishing ownership cannot be
+  made target-agnostic: it needs either an object the tool created or the knowledge of which collection one role
+  owns, and a fresh deployment offers neither. An API with no creatable, by-id object in `owned_object_resources`
+  gets no verdict from this test.
 - Delete is optional: an object type with no delete operation (a crAPI order) is not cleaned up by the tool, the lab
   reset removes it.
-- Sequential ID enumeration is not performed (it is object discovery, not an enforcement question).
-- One object is tested per configured resource (`owned_object_resources`). Every documented read of the object is
-  probed (a read whose path parameters are all the object's identifiers, a query parameter named as one counting
-  too), but the sub-resource reads only once
-  the object's own read refused user_b, since that refusal is what a served sub-resource is read against. One
-  modification and one deletion are probed (the first documented), so an ownership gap on another write is not
-  covered. An object type with no resource configured is not covered either.
-- A refusal of a modify or a delete is not checked against the owner's own write (a scope-limited user_b token, or a gateway that does not route the method, reads as an ownership check).
+- One object is tested per configured resource (`owned_object_resources`), and an object type with no resource
+  configured is not covered. Every documented read that uses the most of the object's identifiers (in the path or
+  the query) is probed, but the sub-resource reads only once the object's own read refused user_b, since that
+  refusal is what a served sub-resource is read against.
+- A refusal of a modify or a delete is not checked against the owner's own write (a scope-limited user_b token, or a
+  gateway that does not route the method, reads as an ownership check).
+- The modify probe sends an empty body: an accepted write is the violation (FIRM), the object is not shown changed;
+  user_a's read after it is kept as evidence, not judged.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Sequential enumeration.** With predictable identifiers, a user reads `/orders/1`, then 2, up to 1000, and
+  downloads every order: the test addresses only the object it created and never asks neighbouring or guessed
+  identifiers, since probing objects the run does not own would read other users' data.
+- **Ownership gap on another write.** One modification and one deletion are probed (the first, shortest path first,
+  `PATCH` before `PUT` on the same path): another write operation of the object that forgets the ownership check is
+  not sent.
+- **Owner set through the body.** A client that sets an object's owner in a create request makes the object someone
+  else's: mass assignment, test `2.5`.
 
 ## 6. Sources
 

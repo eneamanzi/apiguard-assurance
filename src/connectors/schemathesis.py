@@ -6,21 +6,18 @@ API testing tool. It generates valid and invalid requests from the OpenAPI
 specification and runs checks; this connector runs the `schemathesis run` CLI
 and parses its JUnit XML output into findings.
 
-Checks run (the ones that answer guarantee 3.1, input validation):
-    not_a_server_error           an input must not cause a 500 (the bad input
-                                 reached the logic);
-    negative_data_rejection      an invalid input must be rejected (a 4xx), not
-                                 accepted;
-    response_schema_conformance  the response matches the schema the spec
-                                 declares.
+Check run (the one that answers guarantee 3.1, input validation):
+    not_a_server_error  an input must not cause a 5xx (the bad input reached
+                        the logic). Operations the specification marks
+                        deprecated are excluded (--exclude-deprecated).
 
 A failing operation (a <testcase> with a <failure> in the JUnit output) is
 returned as a finding; the calling test's oracle decides the outcome.
 
-The tool is run unauthenticated (no credential is injected): its write requests
-are refused, so nothing is created.  An authenticated run is not planned, so the
-validation of authenticated-only operations is outside what this connector's
-test can report (see the Limitations of its page).
+The caller decides the credential and the scope: headers it passes are added to
+every request (their values redacted in the displayed command), and it may limit
+the run to some methods and fix path parameters. Without headers the tool runs
+unauthenticated, on every method the specification declares.
 
 Discovery: `schemathesis` on PATH (installed by the `[schemathesis]` extra).
 
@@ -49,12 +46,12 @@ log: structlog.BoundLogger = structlog.get_logger(__name__)
 
 # The check that answers guarantee 3.1 (input validation): a generated input,
 # valid or invalid, that makes the server answer 5xx, with the request that does
-# it. Two checks were dropped (owner decisions 2026-11-04):
-# response_schema_conformance judges the responses against the specification, a
-# documentation question; negative_data_rejection reported, on Forgejo, every
-# endpoint without parameters answering 200 to a nameless extra header and query
-# parameter (`-H '0: ' '/api/v1/version?=false'`), which an HTTP server may
-# ignore, and its other findings could not be told apart from those.
+# it. Two checks are not run: response_schema_conformance judges the responses
+# against the specification, a documentation question; negative_data_rejection
+# reports, on Forgejo, every endpoint without parameters answering 200 to a
+# nameless extra header and query parameter (`-H '0: ' '/api/v1/version?=false'`),
+# which an HTTP server may ignore, and its other findings cannot be told apart
+# from those.
 _CHECKS: str = "not_a_server_error"
 
 # Exit codes of a completed run: 0 (all passed), 1 (failures found). Anything
@@ -67,7 +64,7 @@ _MS_PER_SECOND: int = 1000
 _DEFAULT_REQUEST_TIMEOUT_SECONDS: int = 5
 # Schemathesis's warning for an operation none of whose generated requests got
 # past a 4xx (on Forgejo, a credential it makes up answered 401): such an
-# operation was never reached, so it proves nothing (2026-11-04: 371 of 469).
+# operation was never reached, so it proves nothing.
 _ONLY_4XX: re.Pattern[str] = re.compile(r"`([A-Z]+ [^`]+)` returned only 4xx responses")
 # A schema source that is a URL, not a local file (shown as it is).
 _URL_PREFIXES: tuple[str, ...] = ("http://", "https://")
@@ -76,8 +73,7 @@ _URL_PREFIXES: tuple[str, ...] = ("http://", "https://")
 _REDACTED_VALUE: str = "[REDACTED]"
 # How much of Schemathesis's output an error quotes, from its end.
 _OUTPUT_TAIL_CHARS: int = 600
-# Valid and invalid data: the default ('positive') generates valid data only, so
-# the negative_data_rejection check never had an invalid request to judge.
+# Valid and invalid data: the default ('positive') generates valid data only.
 _DATA_GENERATION_METHOD: str = "all"
 
 
@@ -267,8 +263,8 @@ def _parse_junit(path: str) -> tuple[list[dict[str, str]], list[str], int]:
 
     Each <testcase name="METHOD /path"> with a <failure> child is one failing
     operation; its failure message is kept whole: it holds each failing test
-    case with the command that reproduces it, the proof of the finding (until
-    2026-11-04 it was cut at 500 characters, which dropped it). One with an <error> or a
+    case with the command that reproduces it, the proof of the finding, so it
+    is not cut. One with an <error> or a
     <skipped> child was not checked at all, and is listed apart so that it never
     counts as a pass.
 

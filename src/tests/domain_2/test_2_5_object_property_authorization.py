@@ -8,14 +8,15 @@ Authorization, BOPLA, OWASP API3:2023).
 Two sub-tests, on a disposable object owned by user_a (created through a
 configured resource, as in test 2.2):
 
-    no_sensitive_field  the object's response carries no field whose name is
-                        sensitive (`password`, `hash`, `secret`, `token`,
+    no_sensitive_field  the object's response carries no sensitive field that
+                        holds a value: a sensitive name (`password`, `hash`, `secret`, `token`,
                         `apikey`, `privatekey`, `ssn`, `creditcard`, `cvv`, ...:
                         the list is _SENSITIVE_NAMES). A sensitive field in
                         the response is excessive data exposure, whatever the
-                        role (ASVS v5.0.0-14.2.6). Role-differential filtering is
-                        covered here: a field a user must not see is caught by
-                        its name, with no need to label an "admin-only" field.
+                        role (ASVS v5.0.0-15.3.1). Filtering by role is not
+                        compared: one user reads the object, and a field is
+                        judged by its name and its value (_discloses: a null,
+                        empty, boolean or masked value discloses nothing).
     mass_assignment     an object created with extra ownership fields in the
                         body (`role`, `owner`, `user_id`, ...), each carrying
                         one string sentinel unlikely to appear by chance, must
@@ -112,7 +113,7 @@ _MASK_CHARACTERS: frozenset[str] = frozenset("*xX#\u2022")
 # Markers whose value may be a number (a card number, an SSN, a CVV); any other
 # sensitive name counts only with a string value. A boolean, an object or a list
 # under a sensitive name (`has_password: true`, `secret_scanning: {...}`) is not
-# a value of it (until 2026-11-16 each was a finding).
+# a value of it.
 _NUMERIC_MARKERS: frozenset[str] = frozenset({"ssn", "creditcard", "cardnumber", "cvv"})
 # Suffixes that name something about a credential, not the credential.
 _ABOUT_SUFFIXES: tuple[str, ...] = ("_at", "_type", "_count", "_enabled", "_policy", "_expires")
@@ -140,12 +141,17 @@ _MASS_FIELDS: dict[str, object] = {
     "userId": _MASS_SENTINEL,
     "created_by": _MASS_SENTINEL,
     "author": _MASS_SENTINEL,
+    # Ownership and tenancy keys of multi-tenant APIs: binding one moves the
+    # object to another account, organisation or tenant.
+    "owner_id": _MASS_SENTINEL,
+    "account_id": _MASS_SENTINEL,
+    "tenant_id": _MASS_SENTINEL,
+    "org_id": _MASS_SENTINEL,
 }
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 source 2026-11-16: 15.3.1 (only the required subset
-    # of fields returned), 15.3.3 (mass assignment), 8.2.3 (field-level access).
-    # 14.2.6 (L3, minimising sensitive data) was cited until then.
+    # Read on the ASVS v5.0.0 source: 15.3.1 (only the required subset of fields
+    # returned), 15.3.3 (mass assignment), 8.2.3 (field-level access).
     Reference(standard=Standard.OWASP_API_TOP10, id="API3:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-15.3.1"),
     Reference(standard=Standard.ASVS, id="v5.0.0-15.3.3"),
@@ -231,7 +237,7 @@ _ORACLE: tuple[OracleCase, ...] = (
 
 # A read back that is refused or missing: the object's fields cannot be seen. An
 # answer that says nothing (unavailable, rate limited, failing, silent) is named
-# by the shared rule instead (until 2026-11-16 it was OBJECT_NOT_READABLE too).
+# by the shared rule instead.
 _NOT_READ: str = "OBJECT_NOT_READABLE"
 
 
@@ -338,8 +344,7 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
                 # The plain create works and the one with the injected fields is
                 # refused as invalid: unknown properties rejected, or a bound
                 # field given a value of the wrong type (the sentinels are
-                # strings): which one is not told (until 2026-11-16
-                # OBJECT_NOT_CREATED).
+                # strings): which one is not told.
                 self._judge(
                     record, store, _SUB_MASS, Outcome.NOT_VERIFIABLE, "INJECTED_CREATE_REFUSED"
                 )
@@ -424,7 +429,7 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
             self._record(_SUB_MASS, Outcome.NOT_VERIFIABLE, "FIELDS_NOT_INJECTED")
             return
         # A key the configured body already sets is the operator's, not an
-        # injection (until 2026-11-16 the sentinel replaced it).
+        # injection: the sentinel does not replace it.
         configured = definition.create.json_body()
         injected = {k: v for k, v in _MASS_FIELDS.items() if not _has_key(configured, k)}
         owned = create_owned_object(
@@ -442,9 +447,10 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
                 self._judge(record, store, _SUB_MASS, Outcome.NOT_VERIFIABLE, reason)
                 return
             body = _json(response)
-            if not _exposed_fields(body):
-                # The representation shows none of the injected properties:
-                # whether they were bound cannot be seen.
+            if not _exposed_fields(body) & set(injected):
+                # The representation shows none of the injected properties (a
+                # key the configured body sets is not one): whether they were
+                # bound cannot be seen.
                 self._judge(record, store, _SUB_MASS, Outcome.NOT_VERIFIABLE, "FIELDS_NOT_EXPOSED")
                 return
             reflected = sorted(_reflected_fields(body) & set(injected))
@@ -467,7 +473,7 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
                             "consumer may set (an allowlist), never the whole body."
                         ),
                         # FIRM: whether the client may set the field is not read
-                        # from the specification (until 2026-11-16 CERTAIN).
+                        # from the specification.
                         confidence=Confidence.FIRM,
                     ),
                 )

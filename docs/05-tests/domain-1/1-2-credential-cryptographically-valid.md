@@ -33,17 +33,26 @@ A PASS promises that the key-free forgeries tried were refused. It promises noth
 expired (`1.3`) or been revoked (`1.4`), and it cannot speak to the attacks that need key material the target does
 not give us (below).
 
+**How it is violated.**
+
+- **Unsigned tokens accepted.** A token with `alg: none` and no signature is accepted (CVE-2015-9235); a check that
+  compares the exact string `none` lets `None` or `NONE` through to a library that ignores case. Anyone writes a
+  token with any claims.
+- **Payload not verified.** The token's claims are read without checking the signature: a token whose payload was
+  changed keeps working, so a caller changes what the token says about them.
+- **Signature not required.** A token whose signature segment is empty is accepted, as an implicit `alg: none`:
+  anyone can write a token with any claims.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `unsigned_rejected` | "unsigned tokens accepted (`alg: none`)", with `none` written as `none`, `None`, `NONE` and `nOnE` in turn until one is accepted (a check that compares the exact string `none` lets the others through to a library that ignores case) |
-| `tampered_rejected` | "payload not verified": a claim added (`apiguard_tampered`), the original signature kept; the identity is left as it is, so a refusal can only be the signature check |
-| `stripped_rejected` | "signature stripping" |
-| `algorithm_confusion` | "algorithm confusion (RS256 to HS256)": needs the public key, and this test neither fetches one nor implements the attack, so the case is always reported `NEEDS_KEY_MATERIAL` |
-| left out | key rotation, `kid` mismatch: need a JWKS with the signing key, which no target gives us |
+| `unsigned_rejected` | **Unsigned tokens accepted**: `alg` written `none`, `None`, `NONE` and `nOnE` in turn until one is accepted, with an empty signature |
+| `tampered_rejected` | **Payload not verified**: a claim added (`apiguard_tampered`), the original signature kept; the identity is left as it is, so a refusal can only be the signature check |
+| `stripped_rejected` | **Signature not required**: the genuine token with its signature segment emptied |
+| `algorithm_confusion` | no way of section 1: always `NOT_VERIFIABLE/NEEDS_KEY_MATERIAL` on a JWT with a working anchor, so that the attack not tried is named (section 5) |
 
 ### 2.2 Preconditions and reference responses
 
@@ -54,7 +63,7 @@ that "the degraded token was refused" is read against "the genuine one is accept
 ### 2.3 Probes
 
 Three variants of the genuine token, each built with no key (`src/core/jwt_tokens.py`): the algorithm set to
-`none` with an empty signature; a claim changed with the original signature kept; the signature segment emptied.
+`none` with an empty signature; a claim added with the original signature kept; the signature segment emptied.
 Each is sent to the anchor, in the same place and with the same scheme as the genuine credential. The
 algorithm-confusion and re-signing cases are not sent: they need the public or the signing key.
 
@@ -128,7 +137,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 25 of 25 produced cases gave the declared outcome; 4 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 25 of 25 produced cases gave the declared outcome; 4 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -138,25 +147,25 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `unsigned_rejected/NOT_VERIFIABLE/NOT_A_REFUSAL` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the first two requests to crAPI and answers every later one 404 | OK |
 | `unsigned_rejected/NOT_VERIFIABLE/NO_WORKING_ANCHOR` | crapi-kong: the run reads a local copy of crAPI's specification with every operation marked security: [], so no documented read is a candidate anchor | OK |
 | `unsigned_rejected/NOT_APPLICABLE/NOT_A_JWT` | forgejo-kong: the lab as built: Forgejo's API token is opaque (sha1), not three base64url segments | OK |
-| `unsigned_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP | - |
+| `unsigned_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP | - |
 | `tampered_rejected/VIOLATION/ACCEPTED_TAMPERED_PAYLOAD/CERTAIN` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ answering 200 (same body) to any request with an Authorization header and 401 to one without: the tampered token gets the genuine token's answer | OK |
 | `tampered_rejected/VIOLATION/ACCEPTED_TAMPERED_PAYLOAD/FIRM` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the first two requests to crAPI and answers every later one 200 with a JSON body of another shape | OK |
 | `tampered_rejected/ENFORCED/REFUSED` | crapi-kong: the lab as built: crAPI refuses the token with a claim added and the original signature (401) | OK |
 | `tampered_rejected/NOT_VERIFIABLE/NOT_A_REFUSAL` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the first two requests to crAPI and answers every later one 404 | OK |
 | `tampered_rejected/NOT_VERIFIABLE/NO_WORKING_ANCHOR` | crapi-kong: the run reads a local copy of crAPI's specification with every operation marked security: [] | OK |
 | `tampered_rejected/NOT_APPLICABLE/NOT_A_JWT` | forgejo-kong: the lab as built: Forgejo's API token is opaque | OK |
-| `tampered_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP | - |
+| `tampered_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP | - |
 | `stripped_rejected/VIOLATION/ACCEPTED_STRIPPED_SIGNATURE/CERTAIN` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ answering 200 (same body) to any request with an Authorization header and 401 to one without: the token with its signature emptied gets the genuine token's answer | OK |
 | `stripped_rejected/VIOLATION/ACCEPTED_STRIPPED_SIGNATURE/FIRM` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the first two requests to crAPI and answers every later one 200 with a JSON body of another shape | OK |
 | `stripped_rejected/ENFORCED/REFUSED` | crapi-kong: the lab as built: crAPI refuses the token with its signature emptied (401) | OK |
 | `stripped_rejected/NOT_VERIFIABLE/NOT_A_REFUSAL` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the first two requests to crAPI and answers every later one 404 | OK |
 | `stripped_rejected/NOT_VERIFIABLE/NO_WORKING_ANCHOR` | crapi-kong: the run reads a local copy of crAPI's specification with every operation marked security: [] | OK |
 | `stripped_rejected/NOT_APPLICABLE/NOT_A_JWT` | forgejo-kong: the lab as built: Forgejo's API token is opaque | OK |
-| `stripped_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP | - |
+| `stripped_rejected/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP | - |
 | `algorithm_confusion/NOT_VERIFIABLE/NEEDS_KEY_MATERIAL` | crapi-kong: the lab as built: crAPI issues a JWT and the anchor GET /workshop/api/mechanic/ works; the attack is not tried | OK |
 | `algorithm_confusion/NOT_VERIFIABLE/NO_WORKING_ANCHOR` | crapi-kong: the run reads a local copy of crAPI's specification with every operation marked security: [] | OK |
 | `algorithm_confusion/NOT_APPLICABLE/NOT_A_JWT` | forgejo-kong: the lab as built: Forgejo's API token is opaque | OK |
-| `algorithm_confusion/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; measured 2026-11-15 with `auth_type: basic`: `NOT_A_JWT`, SKIP | - |
+| `algorithm_confusion/NOT_VERIFIABLE/NO_TOKEN_VALUE` | not producible (code): every auth method stores a value for a configured role, `basic` included (`base64(username:password)` in src/tests/helpers/auth_static.py), and without the role the engine skips the test for its need; with `auth_type: basic` the test records `NOT_A_JWT`, SKIP | - |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | crapi-kong: a temporary route GET ~/workshop/api/mechanic/$ whose counter passes the genuine token and the request without a credential to crAPI and answers the degraded tokens 503 | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | crapi-kong: the same counter route answering the degraded tokens 429 | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | crapi-kong: the same counter route answering the degraded tokens 500 | OK |
@@ -174,13 +183,26 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only the key-free forgeries are tried. Algorithm confusion, a token re-signed with a chosen claim, `kid` and key
-  rotation need key material, and are reported `NEEDS_KEY_MATERIAL` rather than passed. **This is a limit of the
+- Only the key-free forgeries are tried. Algorithm confusion is reported `NEEDS_KEY_MATERIAL` rather than passed,
+  and a token re-signed with a chosen claim is named in a note; `kid` and key rotation are not tried and not
+  reported. **This is a limit of the
   test, not always of the target**: a signing key is never exposed, but a public key often is (a JWKS). The test does not fetch a JWKS and does not implement those attacks, by the decision in
   section 12.
 - A target that issues an opaque token is not examined here (its validation is the server's business).
 - The anchor is a documented read; an API with no protected documented read cannot be tested this way.
-- One anchor is used, the first documented read the genuine token is accepted on: behind one gateway each service may verify tokens itself (crAPI has three), and the others are not tried.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Algorithm confusion.** The server validates an RS256 token with its public key and also accepts HS256, so a
+  token signed with the public key as an HMAC secret passes: not tried, because it needs the public key, which this
+  test neither fetches nor uses (`algorithm_confusion` records `NEEDS_KEY_MATERIAL`).
+- **Retired key still accepted.** After a key rotation the verifier keeps trusting the old key, so a token signed
+  with a compromised or retired key stays valid: not tried, because it needs a token signed by the old key.
+- **Key ID not bound to the signature.** The verifier selects a key by the token's `kid` without checking the
+  signature was made with it, or trusts a key the token points to: not tried, because it needs the issuer's signing
+  keys.
+- **Forgery accepted by another service.** Behind one gateway each service may verify tokens itself: a forgery
+  accepted by a service other than the anchor's is not seen, because one anchor is used.
 
 ## 6. Sources
 
@@ -198,8 +220,10 @@ degraded token is about the degradation and not about a public endpoint. No conf
 
 ## 8. Outcomes
 
-SKIP when every sub-test is `NOT_APPLICABLE` (the credential is opaque: Forgejo). Otherwise FAIL on any accepted
-forgery, PASS when all were refused, with `algorithm_confusion` INCONCLUSIVE where no key is exposed.
+SKIP when every sub-test is `NOT_APPLICABLE` (the credential is opaque: Forgejo). INCONCLUSIVE when no anchor is
+found (`NO_WORKING_ANCHOR`) or no token value is stored for the role (`NO_TOKEN_VALUE`). Otherwise FAIL on any
+accepted forgery, PASS when all were refused; the PASS is partial, because `algorithm_confusion` is always
+NOT_VERIFIABLE (`NEEDS_KEY_MATERIAL`).
 
 ## 9. Findings
 
@@ -223,7 +247,7 @@ answer. crAPI's identity service validates the JWT itself.
 ## 12. Configuration
 
 None. Covering the key-based attacks would need the operator to supply a signing key or a JWKS (a new input);
-that input is not planned, so those cases stay `NEEDS_KEY_MATERIAL`.
+that input is not planned, so algorithm confusion stays `NEEDS_KEY_MATERIAL`.
 
 ## 13. Remediation
 

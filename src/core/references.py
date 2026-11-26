@@ -4,7 +4,7 @@ src/core/references.py
 Reference responses: what the target itself says, at run time, against which a
 response is judged.
 
-Two kinds, one object per run (ReferenceResponses, created by the engine and
+Three kinds, one object per run (ReferenceResponses, created by the engine and
 reached through TestContext.references):
 
     calibration       what "does not exist here" looks like: two requests to
@@ -38,8 +38,7 @@ only when it is reliable: its two probes got the
 same fingerprint, and neither was rate limited, unanswered or refused by an
 unavailable upstream; otherwise every comparison with it is UNRELIABLE. The
 random names start with a fixed neutral prefix that no route is expected to
-match (a Kong route "/api" also matches "/apiguard..."; the spike of
-2026-10-20).
+match (a Kong route "/api" also matches "/apiguard...").
 
 response_facts() puts the status and the references together: the category
 a test judges (the status's, with one correction, below) and whether the

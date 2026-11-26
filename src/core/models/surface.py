@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field, field_validator
 from src.core.models.enums import SpecDialect
 
 # ---------------------------------------------------------------------------
-# ParameterInfo — single declared parameter of an API operation
+# ParameterInfo: single declared parameter of an API operation
 # ---------------------------------------------------------------------------
 
 
@@ -51,7 +51,7 @@ class ParameterInfo(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# EndpointRecord — single HTTP operation (path + method pair)
+# EndpointRecord: single HTTP operation (path + method pair)
 # ---------------------------------------------------------------------------
 
 
@@ -64,7 +64,7 @@ class AuthDeclaration(StrEnum):
     that does not inherits the document's. The two are not worth the same to a
     test: the first is a statement about that operation, the second is a
     default that may never have been thought about (test 1.1 sets the
-    confidence of its findings from it; measured 2026-10-22: crAPI declares
+    confidence of its findings from it; on the labs, crAPI declares
     per operation, Forgejo declares only globally for all 473 of them).
 
     OPERATION -- the operation declares `security` itself.
@@ -187,7 +187,7 @@ class SecuritySchemeRecord(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# AttackSurface — OpenAPI-derived map of the target's exposed endpoints
+# AttackSurface: OpenAPI-derived map of the target's exposed endpoints
 # ---------------------------------------------------------------------------
 
 

@@ -30,16 +30,21 @@ server when it is revoked (a deleted token, a logout), so the act meant to end i
 
 A PASS promises that a credential revoked through the login's own mechanism was refused afterwards. It promises
 nothing about a credential that is merely invalid (`1.2`) or expired (`1.3`), and nothing about revocation by a
-password change, which is a separate target-specific flow not covered here.
+password change, which is not tested.
+
+**How it is violated.**
+
+- **Revocation acknowledged but not enforced.** The API answers the deletion of a token or a logout with success,
+  but the credential keeps working: the user believes the session ended, and a stolen token keeps its access. A
+  stateless JWT whose declared logout or delete request does nothing at the verifier is this case.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.4) |
+| Sub-test | What it verifies |
 |---|---|
-| `rejected_after_revocation` | "token after logout": create a credential, revoke it, reuse it, expect a refusal |
-| left out | "token after password change" (a target-specific reset/OTP flow); "idempotent logout" (concurrency, not a revocation-enforcement question) |
+| `rejected_after_revocation` | **Revocation acknowledged but not enforced**: a credential created through the configured login, accepted at the anchor, revoked by the login resource's delete request (confirmed `2xx`), sent again at once |
 
 ### 2.2 Preconditions and reference responses
 
@@ -88,7 +93,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 10 of 10 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 10 of 10 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -115,17 +120,29 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only revocation by the login's own mechanism (deletion, logout) is tested; revocation by a password change is a
-  target-specific flow left to a configured path, not hard-coded.
+- Only revocation by the login's own mechanism (deletion, logout) is tested; revocation by a password change is not
+  tested.
 - A stateless JWT with no revocation endpoint is SKIP, not a finding: the guarantee is about what revocation does,
   and there is no revocation to exercise.
-- Concurrency (idempotent logout) is not tested: it is not a revocation-enforcement question.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **No revocation mechanism.** The API validates only signature and expiry and offers no way to revoke a token, so
+  after a compromise the token stays valid until its `exp`: the test SKIPs (`Need.REVOCABLE_LOGIN` not met), since
+  there is no revocation to exercise.
+- **Credential survives a password change.** Changing the password does not invalidate the tokens issued before
+  it, so the change a user makes after a compromise does not lock the attacker out: no configuration describes a
+  password change, and revocation is only the login resource's delete request.
+- **Race condition in replication.** The revocation reaches one node of the store before the others, and in the
+  window a request to a node not yet updated is accepted: the credential is reused once, right after the
+  revocation, against one entry point, so a lagging replica would be hit only by chance.
+- **Concurrent revocations lost.** Simultaneous revocations of the same token race in the store and leave it valid:
+  no concurrent revocation is sent.
 
 ## 6. Sources
 
 - OWASP API2:2023 Broken Authentication: https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/
 - RFC 7009 (OAuth 2.0 Token Revocation): https://www.rfc-editor.org/rfc/rfc7009.html
-- RFC 7519 section 4.1.7 (the `jti` claim): https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1.7
 - OWASP ASVS v5.0.0-7.4.1 (termination disallows further use): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md
 - CWE-613 Insufficient Session Expiration: https://cwe.mitre.org/data/definitions/613.html
 
@@ -138,7 +155,8 @@ about a public endpoint. No configuration parameter: the protected endpoint is d
 
 ## 8. Outcomes
 
-SKIP when the login cannot revoke a credential or no placement is configured. Otherwise FAIL when the revoked
+SKIP when the login cannot revoke a credential or no placement is configured. INCONCLUSIVE when no anchor is
+found, the revocation is not confirmed, or the reuse gets no refusal or acceptance. Otherwise FAIL when the revoked
 credential is accepted, PASS when it is refused.
 
 ## 9. Findings
@@ -163,7 +181,7 @@ reuse request.
 
 ## 12. Configuration
 
-None. The old `protected_endpoint` parameter is gone: the anchor is derived.
+None: the anchor is derived.
 
 ## 13. Remediation
 

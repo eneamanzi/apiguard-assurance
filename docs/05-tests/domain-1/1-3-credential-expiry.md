@@ -33,16 +33,22 @@ A PASS of the claim checks promises that the token declares an expiry and that i
 does not promise that an expired token is actually refused: minting one needs the signing key, which the target
 does not give us, so that case is reported `NEEDS_KEY_MATERIAL`.
 
+**How it is violated.**
+
+- **No expiry declared.** The issued token carries no `exp`: only state kept at the server can end it, and without
+  such state a stolen token is usable for good.
+- **Excessive lifetime.** The issued token is valid for days: a token stolen from a log, a browser or a proxy keeps
+  working for the whole span, long after the session that obtained it.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.3) |
+| Sub-test | What it verifies |
 |---|---|
-| `expiry_declared` | the token carries an `exp` claim (RFC 7519); without one it never expires |
-| `lifetime_bounded` | the span `exp - iat` is not excessive (the "5-15 minutes" concern; reported as a measured value, not a fixed line) |
-| `expired_rejected` | "expired token → 401": needs a token with a past `exp`, hence the signing key |
-| left out | clock-skew leeway, future `exp`, negative `exp`: each needs a re-signed token (the key) |
+| `expiry_declared` | **No expiry declared**: whether the token carries an `exp` (TENTATIVE when it does not); an `exp` that is not a NumericDate is reported `NOT_VERIFIABLE`, not judged |
+| `lifetime_bounded` | **Excessive lifetime**: `exp` minus `iat`, or minus the login's time when there is no `iat`, over 24 hours (TENTATIVE) |
+| `expired_rejected` | no way of section 1: always `NOT_VERIFIABLE/NEEDS_KEY_MATERIAL` on a JWT, so that the check not made is named (section 5) |
 
 ### 2.2 Preconditions and reference responses
 
@@ -50,7 +56,8 @@ None: the evidence is the claims of a token already obtained.
 
 ### 2.3 Probes
 
-None. The token's `exp` and `iat` are read. An expired token is not minted (it needs the key); the reference time
+None. The token's `exp` and `iat` are read and, without `iat`, the time of the login that returned it (the login
+artefact). An expired token is not minted (it needs the key); the reference time
 for any later such check is logged in a note.
 
 ## 3. Oracle
@@ -93,7 +100,7 @@ for any later such check is logged in a note.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 13 of 13 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 13 of 13 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -123,13 +130,22 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Whether an expired token is actually refused is not tried: it needs the signing key, reported
-  `NEEDS_KEY_MATERIAL`.
 - The lifetime bound is a heuristic reported at TENTATIVE confidence, because the token's purpose (access or
   refresh) cannot be read from it.
 - An opaque token is not examined: its lifetime is managed at the server, out of view.
-- An opaque token's `expires_in` (RFC 6749 section 5.1) is not read: an opaque token is `NOT_A_JWT`.
-- A configured static token whose `exp` has passed is not sent to check that it is refused.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **`exp` ignored.** The API decodes the token but does not check its expiry, so a token stolen months ago stays
+  usable: not tried, because an expired token signed by the issuer needs the signing key (`expired_rejected`
+  records `NEEDS_KEY_MATERIAL`), and a configured static token whose `exp` has passed is not sent either.
+- **Clock skew exploit.** The validator's clock is behind the issuer's, so an expired token is accepted for the
+  difference: not tried, because it needs a token signed with a chosen `exp`.
+- **Degenerate expiry mishandled.** An `exp` of `0`, a negative number or a value that is not a number makes the
+  validator fail open: not tried, because such a token must be signed by the issuer to reach the expiry check.
+- **Opaque token with an excessive lifetime.** An opaque token valid for days widens the window after a theft as a
+  JWT does: its lifetime is not read (an opaque token is `NOT_A_JWT`, and the login's `expires_in`, RFC 6749
+  section 5.1, is not read).
 
 ## 6. Sources
 
@@ -140,13 +156,13 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 7. Inputs
 
-The role's valid JWT (the `USER_ACCOUNT` need). The test reads its `exp` and `iat` claims; it sends no request of
-its own. No configuration parameter.
+The role's valid JWT (the `USER_ACCOUNT` need). The test reads its `exp` and `iat` claims and, without `iat`, the
+time of the login that returned it (the login artefact, pinned as evidence); it sends no request of its own. No configuration parameter.
 
 ## 8. Outcomes
 
 SKIP when every sub-test is `NOT_APPLICABLE` (opaque token). Otherwise FAIL on a missing or excessive expiry, with
-`expired_rejected` INCONCLUSIVE (`NEEDS_KEY_MATERIAL`) where no key is supplied.
+`expired_rejected` always NOT_VERIFIABLE (`NEEDS_KEY_MATERIAL`).
 
 ## 9. Findings
 

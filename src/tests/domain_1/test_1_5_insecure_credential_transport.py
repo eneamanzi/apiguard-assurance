@@ -8,16 +8,17 @@ gateway must do so that it is never carried in cleartext, each the subject of
 one sub-test:
 
     credential_forced_onto_tls  a plain-HTTP request to a documented API path
-                                is refused (nothing answers on HTTP); any
-                                answer is a VIOLATION, because the request with
-                                its credential crossed the cleartext channel. A
-                                redirect to HTTPS is one too (TRANSPARENT_REDIRECT):
-                                ASVS v5.0.0-4.1.2 lets only browser-facing
-                                endpoints redirect, since an API client that
-                                wrongly uses HTTP is then never told and keeps
-                                sending its credential in cleartext (owner
-                                decision 2026-11-04; until then a
-                                301/308 to https was ENFORCED). The path is derived from the
+                                is refused; any answer that serves or
+                                processes the request is a VIOLATION, because
+                                the request with its credential crossed the
+                                cleartext channel, while a `426` or a `4xx`
+                                unlike the HTTPS answer is a refusal
+                                (ENFORCED). A redirect to HTTPS is a violation
+                                too (TRANSPARENT_REDIRECT): ASVS v5.0.0-4.1.2
+                                lets only browser-facing endpoints redirect,
+                                since an API client that wrongly uses HTTP is
+                                then never told and keeps sending its
+                                credential in cleartext. The path is derived from the
                                 specification (where a credential actually
                                 travels), not `/`: a gateway redirects to HTTPS
                                 only on a path it has a route for, and answers
@@ -104,7 +105,7 @@ _HTTPS_DEFAULT_PORT: int = 443
 _ROOT_PATH: str = "/"
 
 # The lower bound of an acceptable HSTS floor (one day); the default is one year
-# (ASVS v5.0.0-3.4.1; NIST SP 800-52r2, cited until 2026-11-16, says nothing of HSTS).
+# (ASVS v5.0.0-3.4.1; NIST SP 800-52r2 says nothing of HSTS, so it is not cited).
 _HSTS_MIN_FLOOR_SECONDS: int = 86_400
 # 426 Upgrade Required (RFC 9110 section 15.5.22): Kong's answer to plain HTTP on a
 # route that accepts only HTTPS.
@@ -112,12 +113,12 @@ _UPGRADE_REQUIRED: int = 426
 _HSTS_DEFAULT_MAX_AGE_SECONDS: int = 31_536_000
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 sources 2026-10-22: RFC 9110 section 4.2.2 (an
+    # Read on the ASVS v5.0.0 sources: RFC 9110 section 4.2.2 (an
     # `https` URI is a different origin, so a downgrade crosses a security
     # boundary); ASVS 3.4.1 (Strict-Transport-Security on all responses, max-age
     # at least one year, subdomains for L2+); 12.2.1 (TLS on all connectivity to
     # external HTTP services, no fallback to cleartext).
-    # Both categories, each on its own ground (read on the source 2026-10-28):
+    # Both categories, each on its own ground (read on the source):
     # API2:2023 for the credential this test exposes, API8:2023 for the
     # configuration that exposes it, whose list names "Transport Layer Security
     # (TLS) is missing" and "security directives are not sent to clients".
@@ -127,12 +128,12 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.RFC, id="6797", section="6.1"),
     Reference(standard=Standard.ASVS, id="v5.0.0-3.4.1"),
     Reference(standard=Standard.ASVS, id="v5.0.0-12.2.1"),
-    # 4.1.2 (read on the source 2026-11-04): only user-facing endpoints
+    # 4.1.2 (read on the source): only user-facing endpoints
     # redirect from HTTP to HTTPS; other endpoints implement no transparent
     # redirect, so that a client sending cleartext requests is not hidden.
     Reference(standard=Standard.ASVS, id="v5.0.0-4.1.2"),
 )
-# Each finding cites its own (until 2026-11-16 every one cited all of them).
+# Each finding cites its own references, not all of them.
 _REFS_HTTP: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API2:2023"),
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
@@ -444,12 +445,14 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
         Send a plain-HTTP GET to a documented path and judge the answer.
 
         Args:
-            target:     The run's target (unused beyond base_url, kept for symmetry).
+            target:     Unused.
             client:     The run's HTTP client.
             store:      The test's evidence store.
             cfg:        The test's parameters.
             base_url:   The HTTPS base URL (to derive the HTTP origin).
             probe_path: The documented path to send over HTTP.
+            https:      The HTTPS answer to the same path, the reference for a
+                        4xx; None without one.
         """
         del target
         if not cfg.http_url and urlsplit(base_url).port not in (None, _HTTPS_DEFAULT_PORT):
@@ -461,8 +464,8 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
             return
         origin = self._http_origin(cfg, base_url)
         # The base URL's own path goes before the documented path, as the
-        # HTTPS requests have it (until 2026-11-16 it was dropped: an unrouted
-        # path was asked in cleartext).
+        # HTTPS requests have it (without it, an unrouted path would be asked
+        # in cleartext).
         probe_path = urlsplit(base_url).path.rstrip("/") + probe_path
         try:
             response, record = client.request(
@@ -498,8 +501,7 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
         """
         Judge a plain-HTTP response (ASVS v5.0.0-4.1.2): a redirect hides the
         mistake from the client, an answer serves it; an error refusing the
-        protocol tells it (owner, 2026-11-16: until then every answer was a
-        violation, Kong's `426 Please use HTTPS protocol` included).
+        protocol tells it (Kong's `426 Please use HTTPS protocol`).
 
         Args:
             headers:    The response headers (for the Location of a redirect).
@@ -507,6 +509,8 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
             store:      The test's evidence store.
             origin:     The HTTP origin probed (for the finding text).
             probe_path: The path probed (for the finding text).
+            https:      The HTTPS answer to the same path, the reference for a
+                        `4xx` over HTTP; None when there is none.
         """
         status = record.response_status_code
         category = category_of(record)
@@ -537,8 +541,8 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
         client_error = status is not None and 400 <= status < 500
         # The HTTPS answer is only a comparison here: one that says nothing (a 503,
         # a 429, ...) compares with nothing, whatever this sub-test decides about
-        # the HTTP answer (decisive_answers; until 2026-11-17 an HTTPS 503 made a
-        # 400 over HTTP read as a refusal of the protocol).
+        # the HTTP answer (decisive_answers): an HTTPS 503 must not make a 400
+        # over HTTP read as a refusal of the protocol.
         compared = https is not None and category_of(https) not in UNINFORMATIVE_CATEGORIES
         if client_error and status != _UPGRADE_REQUIRED and not compared:
             # No HTTPS answer to compare the 4xx with (none, or a 503 or 429):
@@ -622,8 +626,8 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
             return None
         uninformative = self._uninformative(record, _SUB_HSTS)
         if uninformative is not None:
-            # The gateway's own 503 or 429 may lack the header the API sets
-            # (until 2026-11-16 judged as HSTS_MISSING, CERTAIN).
+            # The gateway's own 503 or 429 may lack the header the API sets:
+            # not judged as HSTS_MISSING.
             self._judge(record, store, _SUB_HSTS, Outcome.NOT_VERIFIABLE, uninformative)
             return record
         value = _header(response.headers, _HSTS_HEADER)

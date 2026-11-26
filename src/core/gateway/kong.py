@@ -89,11 +89,11 @@ _KONG_TARGET_STATES: dict[str, TargetState] = {
 # a Kong policy always has a replay window.
 _SIGNING_PLUGINS: frozenset[str] = frozenset({"hmac-auth"})
 # The bundled plugins that send request logs over the network (Kong 3.9.0,
-# kong/constants.lua, read 2026-11-04). file-log writes a file and syslog the
+# kong/constants.lua). file-log writes a file and syslog the
 # syslog of the gateway's own host: not a separate system (ASVS v5.0.0-16.4.3).
 _LOG_SHIPPING_PLUGINS: frozenset[str] = frozenset({"http-log", "tcp-log", "udp-log", "loggly"})
-# What their record carries (kong/pdk/log.lua, serialize, 3.9.3, read in the
-# lab's container 2026-11-17): every request header, with authorization and
+# What their record carries (kong/pdk/log.lua, serialize, 3.9.3, in the lab's
+# container): every request header, with authorization and
 # proxy-authorization replaced by "REDACTED", and the query string, both as
 # `querystring` and inside `uri` and `url` (the request URI as received).
 _LOG_RECORD_CARRIES: tuple[str, ...] = (
@@ -128,11 +128,10 @@ _SIGNING_FIELD_HEADERS: str = "enforce_headers"
 # here, its name together with its fields (docs/04-architecture/05-design-decisions.md, D8).
 #
 # The one plugin recognised is dream11/kong-circuit-breaker, whose plugin name
-# is `circuit-breaker` (https://github.com/dream11/kong-circuit-breaker, read
-# 2026-10-28). Its own field names come first in each tuple: without them the
-# concept answered "not stated" for a threshold the plugin does state, and the
-# note of test 4.3 printed "threshold None". The other names stay for a plugin
-# that uses them.
+# is `circuit-breaker` (https://github.com/dream11/kong-circuit-breaker). Its
+# own field names come first in each tuple, so that a threshold the plugin
+# states is read as stated, not as "not stated". The other names stay for a
+# plugin that uses them.
 _BREAKER_PLUGINS: tuple[str, ...] = ("circuit-breaker",)
 _BREAKER_THRESHOLD_FIELDS: tuple[str, ...] = (
     "failure_percent_threshold",
@@ -150,7 +149,7 @@ _BREAKER_OPEN_FIELDS: tuple[str, ...] = (
 _GLOBAL_SCOPE_NAME: str = "global"
 
 # Rate limits: Kong's own rate-limiting plugin
-# (https://developer.konghq.com/plugins/rate-limiting/reference/, read 2026-11-15).
+# (https://developer.konghq.com/plugins/rate-limiting/reference/).
 # Each field is a number of requests per period; the periods are calendar
 # periods (kong/tools/timestamp.lua 3.9.0: the current time floored to the
 # second, minute, hour, day, month, year), so a month and a year take their
@@ -176,7 +175,7 @@ _RATE_REFUSAL_DEFAULT: int = 429
 _RATE_SYNC_REALTIME: float = -1.0
 # Body-size limits: Kong's own request-size-limiting plugin, its limit in the
 # unit of size_unit (megabytes by default), with the factors of its handler
-# (kong/plugins/request-size-limiting/handler.lua 3.9.0, read 2026-11-15).
+# (kong/plugins/request-size-limiting/handler.lua 3.9.0).
 _BODY_SIZE_PLUGINS: frozenset[str] = frozenset({"request-size-limiting"})
 _BODY_SIZE_UNIT_DEFAULT: str = "megabytes"
 _BODY_SIZE_UNIT_BYTES: dict[str, int] = {
@@ -223,8 +222,8 @@ def _route_path(path: str) -> RoutePath:
     if path.startswith(_KONG_REGEX_PREFIX):
         # Kong anchors the expression at the start of the path and accepts the
         # PCRE named group "(?<name>", which Python writes "(?P<name>"
-        # (kong/router/transform.lua 3.9.3); until 2026-11-16 the value was
-        # given as written, and a named group did not compile.
+        # (kong/router/transform.lua 3.9.3); the group is rewritten so that the
+        # expression compiles in Python.
         expression = _PCRE_NAMED_GROUP.sub("(?P<", path.removeprefix(_KONG_REGEX_PREFIX))
         if not expression.startswith("^"):
             expression = "^" + expression
@@ -256,7 +255,7 @@ class KongGatewayAdapter(BaseGatewayAdapter):
     def secret_reference_prefixes(self) -> tuple[str, ...]:
         """Kong vault references, by their start."""
         # "{vault://env/my-secret-postgres-password}"
-        # (developer.konghq.com/gateway/secrets-management, read 2026-11-05).
+        # (developer.konghq.com/gateway/secrets-management).
         return ("{vault://",)
 
     # ------------------------------------------------------------------
@@ -317,8 +316,8 @@ class KongGatewayAdapter(BaseGatewayAdapter):
         Services that point straight at a host (no Upstream), as UNKNOWN.
 
         A Service whose `host` is not an Upstream's name is a backend Kong routes
-        to without health checks (until 2026-11-16 it was left out, so test 0.4
-        never tried the most common Kong setup).
+        to without health checks (the most common Kong setup), so test 0.4 tries
+        it too.
         """
         items: list[TargetHealth] = []
         upstreams = self._fetch_paginated(_PATH_UPSTREAMS)
@@ -364,7 +363,7 @@ class KongGatewayAdapter(BaseGatewayAdapter):
                 methods=tuple(route.get("methods") or ()),
                 backend=service_names.get(str((route.get("service") or {}).get("id"))),
                 # Kong keeps the routes of a disabled Service out of its router
-                # (kong/runloop/handler.lua 3.9.3); until 2026-11-16 always True.
+                # (kong/runloop/handler.lua 3.9.3), so such a route is disabled.
                 enabled=(
                     services.get(str((route.get("service") or {}).get("id")), {}).get("enabled")
                     is not False
@@ -381,8 +380,8 @@ class KongGatewayAdapter(BaseGatewayAdapter):
 
         Kong OSS has no breaker plugin; third-party ones are recognised by
         name (_BREAKER_PLUGINS, in priority order). Every instance is
-        reported, enabled or not: keeping only the first of each name read a
-        disabled one in front of an enabled one as no breaker.
+        reported, enabled or not, so that a disabled instance listed before
+        an enabled one of the same name does not hide it.
         """
         plugins = self._fetch_paginated(_PATH_PLUGINS)
         items: list[CircuitBreaker] = []
@@ -451,7 +450,7 @@ class KongGatewayAdapter(BaseGatewayAdapter):
 
         One bound to a consumer or a consumer group logs that client's requests
         only, and _plugin_scope would report it GLOBAL: it is left out, as for
-        the limits (until 2026-11-16 it made test 5.1 pass).
+        the limits, so that it does not make test 5.1 pass.
         """
         items: list[LogShipper] = []
         hidden = self._hidden_keys()
@@ -837,9 +836,8 @@ def _resolved_addresses(target: dict[str, Any]) -> tuple[str, ...]:
 
     Kong's /upstreams/{name}/health gives each target as written
     ("forgejo:3000") and, under data.addresses, the IP and port it resolved it
-    to (measured on the Forgejo lab 2026-11-04: 172.22.0.3, 3000), which test 0.4
-    asks when the name does not resolve where the tool runs (owner decision
-    2026-11-04).
+    to (on the Forgejo lab: 172.22.0.3, 3000), which test 0.4 asks when the name
+    does not resolve where the tool runs.
 
     Args:
         target: One entry of the health endpoint's data.

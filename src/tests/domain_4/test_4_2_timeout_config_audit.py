@@ -123,10 +123,10 @@ _CONFIDENCE: Confidence = Confidence.CERTAIN
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API4:2023"),
     Reference(standard=Standard.NIST_SP, id="800-204A", section="4.3"),
-    # ASVS v5.0.0 13.2.6 (read 2026-11-16): connections to separate services
+    # ASVS v5.0.0 13.2.6: connections to separate services
     # follow their documented configuration, connection timeouts among it.
-    # 16.5.2 (operate securely when external access fails) was cited until then:
-    # it is about circuit breakers and degradation (test 4.3).
+    # 16.5.2 (operate securely when external access fails) is about circuit
+    # breakers and degradation (test 4.3), not cited here.
     Reference(standard=Standard.ASVS, id="v5.0.0-13.2.6"),
 )
 

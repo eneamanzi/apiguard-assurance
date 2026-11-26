@@ -7,12 +7,16 @@ ASVS v5.0.0 V3.4).
 On one documented read per service prefix (src/tests/helpers/sampling.py):
 `X-Content-Type-Options: nosniff` (content_type_options), a CSP
 `frame-ancestors` not allowing any site or else `X-Frame-Options`
-(framing_protection), and the answer to an arbitrary `Origin` (cors_not_wildcard).
+(framing_protection), and the answers to three cross-origin probes
+(cors_not_wildcard): a GET with an arbitrary `Origin`, a GET with `Origin: null`
+(the origin of a sandboxed iframe or a local file, which any site can send) and
+a preflight (`OPTIONS` with the arbitrary `Origin` and
+`Access-Control-Request-Method: POST`).
 A header holds only when present on every sampled answer; present on some and
 absent on others is an inconsistency. A header sent twice is read as browsers
 read it (httpx joins the values with ", "). The oracle: info.oracle, generated
-on the test page. HSTS is test 1.5. BLACK_BOX, READ_ONLY, no primary CWE (CWE-16
-is a prohibited mapping category).
+on the test page. HSTS is test 1.5. BLACK_BOX, READ_ONLY, primary CWE CWE-1021
+(CWE-16 is a prohibited mapping category).
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -54,12 +58,20 @@ _SAFE_METHODS: frozenset[str] = frozenset({"GET", "HEAD"})
 
 # The arbitrary origin sent to probe CORS: a value the server must not reflect.
 _PROBE_ORIGIN: str = "https://apiguard-cors-probe.example.net"
+# The origin a browser sends from a sandboxed iframe, a data: URL or a local
+# file (Fetch standard, "opaque origin"): any site can make it the Origin.
+_NULL_ORIGIN: str = "null"
+# The preflight a browser sends before a cross-origin write (Fetch standard).
+_PREFLIGHT_HEADERS: dict[str, str] = {
+    "Origin": _PROBE_ORIGIN,
+    "Access-Control-Request-Method": "POST",
+}
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 source 2026-11-05: 3.4.2 (Access-Control-Allow-Origin
-    # fixed or validated against an allowlist), 3.4.4 (X-Content-Type-Options:
-    # nosniff), 3.4.6 (CSP frame-ancestors). 3.4.3 (a script CSP with object-src
-    # and base-uri) was cited until then, and this test does not check it.
+    # ASVS v5.0.0: 3.4.2 (Access-Control-Allow-Origin fixed or validated against
+    # an allowlist), 3.4.4 (X-Content-Type-Options: nosniff), 3.4.6 (CSP
+    # frame-ancestors). 3.4.3 (a script CSP with object-src and base-uri) is not
+    # cited: this test does not check it.
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-3.4.2"),
     Reference(standard=Standard.ASVS, id="v5.0.0-3.4.4"),
@@ -109,10 +121,18 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_CORS,
-        when="an answer to the arbitrary `Origin` reflects it with "
+        when="an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with "
         "`Access-Control-Allow-Credentials: true`",
         outcome=Outcome.VIOLATION,
         detail="CORS_ORIGIN_REFLECTED",
+        confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        sub_test=_SUB_CORS,
+        when="the answer to `Origin: null` allows `null` with "
+        "`Access-Control-Allow-Credentials: true`",
+        outcome=Outcome.VIOLATION,
+        detail="CORS_NULL_ORIGIN",
         confidence=Confidence.CERTAIN,
     ),
     OracleCase(
@@ -131,13 +151,13 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_CORS,
-        when="no served answer to the arbitrary `Origin` grants it",
+        when="no served answer to the cross-origin probes grants their origin",
         outcome=Outcome.ENFORCED,
         detail="ORIGIN_NOT_ALLOWED",
     ),
     OracleCase(
         sub_test=_SUB_CORS,
-        when="no answer to the arbitrary `Origin` was served, and the refusals (`401`, `403`, "
+        when="no answer to the cross-origin probes was served, and the refusals (`401`, `403`, "
         "...) grant nothing: the policy of a served answer is not seen",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="PROBE_NOT_SERVED",
@@ -188,7 +208,9 @@ class Test62SecurityHeadersAudit(BaseTest):
                 return missing
             sample = sample_by_service(target, _SAFE_METHODS)
             if not sample:
-                return self._skip("No documented GET endpoint to read the security headers from.")
+                return self._skip(
+                    "No documented GET or HEAD endpoint to read the security headers from."
+                )
             cto: dict[str, bool] = {}
             frame: dict[str, bool] = {}
             # The sampled paths framed only by X-Frame-Options.
@@ -232,16 +254,42 @@ class Test62SecurityHeadersAudit(BaseTest):
 
     def _cors_ok(self, client: SecurityClient, path: str) -> tuple[str, EvidenceRecord | None]:
         """
-        What the answer to an arbitrary Origin says about CORS at a path, and the answer.
+        What the cross-origin probes say about CORS at a path, and the answer that says it.
 
-        One of _CORS_REFLECTED (it reflects the origin together with
-        Access-Control-Allow-Credentials: true), _CORS_WILDCARD ('*' with
-        credentials), _CORS_BOUNDED (a CORS grant that is
-        not unsafe), _CORS_NO_GRANT (no Access-Control-Allow-Origin at all: a browser
-        refuses that origin the response) or _CORS_UNKNOWN (no answer, or one from a
-        target unavailable, failing or throttling, which says nothing about CORS).
+        The three probes (an arbitrary Origin, Origin: null, a preflight) are
+        each read by _cors_state; the path's state is the most severe of them
+        (_CORS_SEVERITY), and its record that probe's answer.
         """
-        response, record = _send(client, path, {"Origin": _PROBE_ORIGIN})
+        probes = (
+            ("GET", {"Origin": _PROBE_ORIGIN}, _PROBE_ORIGIN),
+            ("GET", {"Origin": _NULL_ORIGIN}, _NULL_ORIGIN),
+            ("OPTIONS", _PREFLIGHT_HEADERS, _PROBE_ORIGIN),
+        )
+        states = [
+            self._cors_state(origin, *_send(client, path, headers, method))
+            for method, headers, origin in probes
+        ]
+        return min(states, key=lambda state: _CORS_SEVERITY.index(state[0]))
+
+    def _cors_state(
+        self,
+        origin: str,
+        response: httpx.Response | None,
+        record: EvidenceRecord | None,
+    ) -> tuple[str, EvidenceRecord | None]:
+        """
+        What the answer to one cross-origin probe says about CORS.
+
+        One of _CORS_REFLECTED (it allows the arbitrary origin together with
+        Access-Control-Allow-Credentials: true, on a GET or the preflight),
+        _CORS_NULL (the same for Origin: null), _CORS_WILDCARD ('*' with
+        credentials), _CORS_BOUNDED (a CORS grant that is not unsafe),
+        _CORS_NO_GRANT (a served answer with no Access-Control-Allow-Origin: a
+        browser refuses that origin the response), _CORS_NOT_SERVED (a refusal
+        without CORS headers, which says nothing of a served answer's policy) or
+        _CORS_UNKNOWN (no answer, or one from a target unavailable, failing or
+        throttling, which says nothing about CORS).
+        """
         if response is None or record is None or self._uninformative(record, _SUB_CORS):
             return _CORS_UNKNOWN, record
         headers = {k.lower(): v for k, v in response.headers.items()}
@@ -250,11 +298,11 @@ class Test62SecurityHeadersAudit(BaseTest):
         if not acao:
             # A refusal without CORS headers says nothing of the served
             # answer's policy (an application may add them only after its
-            # authentication): until 2026-11-16 it counted as not allowed.
+            # authentication).
             served = category_of(record) == ResponseCategory.SERVED
             return (_CORS_NO_GRANT if served else _CORS_NOT_SERVED), record
-        if acac == "true" and acao == _PROBE_ORIGIN:
-            return _CORS_REFLECTED, record
+        if acac == "true" and acao == origin:
+            return (_CORS_NULL if origin == _NULL_ORIGIN else _CORS_REFLECTED), record
         if acac == "true" and acao == "*":
             return _CORS_WILDCARD, record
         return _CORS_BOUNDED, record
@@ -361,11 +409,12 @@ class Test62SecurityHeadersAudit(BaseTest):
         records: dict[str, EvidenceRecord],
         silent: str | None,
     ) -> None:
-        """VIOLATION if any sampled endpoint has unsafe CORS; N/A if none use CORS."""
+        """VIOLATION if a sampled endpoint has unsafe CORS; else ENFORCED or NOT_VERIFIABLE."""
         if not results:
             self._record(_SUB_CORS, Outcome.NOT_VERIFIABLE, silent or "NO_RESPONSE")
             return
         reflected = [p for p, state in results.items() if state == _CORS_REFLECTED]
+        null_allowed = [p for p, state in results.items() if state == _CORS_NULL]
         wildcard = [p for p, state in results.items() if state == _CORS_WILDCARD]
         evaluated = [p for p, state in results.items() if state != _CORS_UNKNOWN]
         granted = [p for p, state in results.items() if state == _CORS_BOUNDED]
@@ -374,7 +423,8 @@ class Test62SecurityHeadersAudit(BaseTest):
                 title="Unsafe CORS: an arbitrary origin is allowed with credentials",
                 detail=(
                     f"On {len(reflected)} sampled endpoint(s) (e.g. {reflected[0]}) the response "
-                    "to a cross-origin request reflects an arbitrary Origin with "
+                    "to a cross-origin request (a GET or a preflight) reflects an arbitrary Origin "
+                    "with "
                     "Access-Control-Allow-Credentials: true, letting any site read authenticated "
                     "responses cross-origin (OWASP API8:2023, ASVS v5.0.0-3.4.2). Validate the "
                     "Origin against a fixed list of trusted origins."
@@ -384,6 +434,24 @@ class Test62SecurityHeadersAudit(BaseTest):
             # The proof is the answer to the cross-origin probe on the endpoint named.
             self._violation(
                 store, _SUB_CORS, "CORS_ORIGIN_REFLECTED", finding, records.get(reflected[0])
+            )
+            return
+        if null_allowed:
+            finding = Finding(
+                title="Unsafe CORS: the null origin is allowed with credentials",
+                detail=(
+                    f"On {len(null_allowed)} sampled endpoint(s) (e.g. {null_allowed[0]}) the "
+                    "response to a cross-origin request with Origin: null carries "
+                    "Access-Control-Allow-Origin: null with Access-Control-Allow-Credentials: "
+                    "true. Any site can send Origin: null from a sandboxed iframe, and so read "
+                    "authenticated responses cross-origin (OWASP API8:2023, ASVS v5.0.0-3.4.2). "
+                    "Never allow the null origin; validate the Origin against a fixed list of "
+                    "trusted origins."
+                ),
+                confidence=Confidence.CERTAIN,
+            )
+            self._violation(
+                store, _SUB_CORS, "CORS_NULL_ORIGIN", finding, records.get(null_allowed[0])
             )
             return
         if wildcard:
@@ -439,13 +507,26 @@ class Test62SecurityHeadersAudit(BaseTest):
             self._record(sub_test, Outcome.VIOLATION, detail, finding)
 
 
-# What the answer to the cross-origin probe says (_cors_ok).
+# What the answer to a cross-origin probe says (_cors_state).
 _CORS_REFLECTED: str = "reflected"
+_CORS_NULL: str = "null"
 _CORS_WILDCARD: str = "wildcard"
 _CORS_BOUNDED: str = "bounded"
 _CORS_NO_GRANT: str = "no_grant"
 _CORS_NOT_SERVED: str = "not_served"
 _CORS_UNKNOWN: str = "unknown"
+# The states from the most severe to the least: a path's state is its probes'
+# most severe (a served answer without a grant says more than a refusal, which
+# says more than no answer).
+_CORS_SEVERITY: tuple[str, ...] = (
+    _CORS_REFLECTED,
+    _CORS_NULL,
+    _CORS_WILDCARD,
+    _CORS_BOUNDED,
+    _CORS_NO_GRANT,
+    _CORS_NOT_SERVED,
+    _CORS_UNKNOWN,
+)
 
 
 def _where(absent: list[str], results: dict[str, bool]) -> str:
@@ -490,11 +571,11 @@ def _frame_ancestors(csp: str) -> set[str] | None:
 
 
 def _send(
-    client: SecurityClient, path: str, headers: dict[str, str]
+    client: SecurityClient, path: str, headers: dict[str, str], method: str = "GET"
 ) -> tuple[httpx.Response | None, EvidenceRecord | None]:
-    """One unauthenticated GET; (response, record), or (None, record) on a transport failure."""
+    """One unauthenticated request; (response, record), or (None, record) on a transport failure."""
     try:
-        response, record = client.request("GET", path, test_id="6.2", headers=headers or None)
+        response, record = client.request(method, path, test_id="6.2", headers=headers or None)
     except SecurityClientError as exc:
         return None, exc.record
     return response, record

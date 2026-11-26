@@ -15,13 +15,10 @@ hard-coded to one target: `Need.REVOCABLE_LOGIN` is met only when the login
 resource has a delete request (src/tests/helpers/auth_base.py). A target whose
 login cannot revoke a credential (crAPI issues a stateless JWT with no logout)
 does not meet the need and the engine records the test SKIP before it runs;
-revocation by a password change is a separate, target-specific flow and is not
-part of this test (its own review may add it where the configuration describes
-it).
+revocation by a password change is not part of this test.
 
-Rebuilt from the test on `main`, on the new base: the anchor is derived, not a
-configured endpoint, and the oracle rests on the credential having worked
-before revocation.
+The anchor is derived, not a configured endpoint, and the oracle rests on the
+credential having worked before revocation.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -64,7 +61,7 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.RFC, id="7009"),
     Reference(standard=Standard.ASVS, id="v5.0.0-7.4.1"),
 )
-# RFC 7519 section 4.1.7 (`jti`) was cited until 2026-11-16: the test never reads it.
+# RFC 7519 section 4.1.7 (`jti`) is not cited: the test never reads it.
 
 # A refusal of the revoked credential (RFC 6750 section 3.1: 400 or 401).
 _REFUSING: frozenset[ResponseCategory] = frozenset(
@@ -175,8 +172,7 @@ class Test14CredentialRevocation(BaseTest):
                 )
             except AuthenticationSetupError as exc:
                 # A creation the target did not evaluate (unavailable, throttled)
-                # says nothing; any other failure is a setup error (until
-                # 2026-11-16 both were ERROR).
+                # says nothing; any other failure is a setup error.
                 cause = exc.__cause__
                 record = cause.record if isinstance(cause, ResourceSetupError) else None
                 reason = self._uninformative(record, _SUB_REVOKED) if record else None
@@ -224,7 +220,8 @@ class Test14CredentialRevocation(BaseTest):
         Args:
             client:  The run's HTTP client.
             store:   The evidence store.
-            anchor:  The operation the credential was accepted on before revocation.
+            proof:   The anchor the credential was accepted on before
+                     revocation, and the record of the confirmed revocation.
             headers: The headers carrying the revoked credential.
             params:  The query parameters carrying it, if any.
         """

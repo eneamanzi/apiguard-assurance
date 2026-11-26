@@ -202,7 +202,7 @@ class TargetContext(BaseModel):
         description=(
             "TLS context of the connection to base_url, built at startup from target.tls "
             "(src/core/tls.py): the run's SecurityClient is built with it. No test opens a "
-            "connection of its own (until 2026-10, test 1.5 used httpx directly)."
+            "connection of its own."
         ),
     )
 

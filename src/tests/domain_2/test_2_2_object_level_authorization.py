@@ -16,16 +16,18 @@ the object's read answers a forged credential: otherwise user_b's credential
 may simply not have been accepted.
 
     cross_user_read    user_b reads user_a's object -> expect non-2xx;
-    cross_user_modify  user_b PATCH/PUT user_a's object -> non-2xx, confirmed by
-                       a user_a read afterwards (the object was not changed);
+    cross_user_modify  user_b PATCH/PUT user_a's object (an empty body) -> non-2xx;
+                       an accepted write is FIRM (accepted, not shown changed),
+                       and user_a's read afterwards is kept, not judged;
     cross_user_delete  user_b DELETE user_a's object -> non-2xx.
 
 The object's own by-id operations are the documented ones whose path parameters
-are all identifiers the resource read from the create response
-(src/tests/helpers/owned_object.py). The object is created and deleted by the
-test (effect CHANGES_DATA); it is user_a's, created and destroyed within the
-run, so the destructive cross-user probes act on a disposable object, never on a
-shared or pre-existing one.
+are all identifiers the resource read from the create response, and that use
+the most of them, in the path or the query (src/tests/helpers/owned_object.py);
+the modify and the delete probed are the first of these, shortest path first.
+The object is created and deleted by the test (effect CHANGES_DATA); it is
+user_a's, created and destroyed within the run, so the destructive cross-user
+probes act on a disposable object, never on a shared or pre-existing one.
 
 Mass assignment and excessive data (object property level) are test 2.5; this
 test is about the object as a whole (rule 10).
@@ -92,7 +94,7 @@ _REFUSALS: frozenset[ResponseCategory] = frozenset(
 )
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 source 2026-10-22: 8.2.2 (data-specific access
+    # Read on the ASVS v5.0.0 source: 8.2.2 (data-specific access
     # restricted to consumers with explicit permissions: IDOR/BOLA).
     Reference(standard=Standard.OWASP_API_TOP10, id="API1:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-8.2.2"),
@@ -309,8 +311,8 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
             owned = create_owned_object(target, context, client, name, ROLE_USER_A, self.info.id)
         except (ResourceSetupError, SecurityClientError) as exc:
             # A creation without an answer, or one the target did not evaluate,
-            # is named by the shared rule; any other is OBJECT_NOT_CREATED (until
-            # 2026-11-16 a transport failure ended the whole test in ERROR).
+            # is named by the shared rule; any other is OBJECT_NOT_CREATED (a
+            # transport failure does not end the whole test in ERROR).
             log.warning("test_2_2_object_not_created", resource=name, error=str(exc))
             record = exc.record
             reason = self._uninformative(record, _SUB_READ) if record is not None else None
@@ -408,7 +410,7 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
             return None
         record = _send(client, method, path, user_b, self.info.id)
         # CERTAIN when user_b got the owner's answer (same shape): a 200 carrying
-        # an error envelope is served too (until 2026-11-16 always CERTAIN).
+        # an error envelope is served too, and is FIRM.
         same = record is not None and fingerprint_of(record) == fingerprint_of(owner)
         outcome = self._judge_cross(
             record,
@@ -455,8 +457,8 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
             owner = _send(client, method, path, user_a, self.info.id)
             silent = self._uninformative(owner, _SUB_READ)
             if silent is not None:
-                # Unavailable or throttled is not "not served here" (until
-                # 2026-11-16 NOT_APPLICABLE, which hid unverified reads).
+                # Unavailable or throttled is not "not served here": NOT_APPLICABLE
+                # would hide an unverified read.
                 if owner is not None:
                     self._step(owner)
                 self._record(_SUB_READ, Outcome.NOT_VERIFIABLE, silent)
@@ -529,8 +531,10 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         """
         user_b deletes user_a's object; a 2xx is BOLA. Runs last (it may remove the object).
 
-        After a 2xx, user_a reads the object: gone (404) proves the deletion
-        (CERTAIN); otherwise the 2xx is only an accepted request (FIRM).
+        After a 2xx, user_a reads the object: gone (404) after it was served to
+        user_a before proves the deletion (CERTAIN); still served to user_a is
+        NOT_VERIFIABLE (DELETE_NOT_APPLIED: nothing was deleted); otherwise the
+        2xx is only an accepted request (FIRM).
         """
         if not deletes:
             self._record(_SUB_DELETE, Outcome.NOT_APPLICABLE, "NO_DELETE_OPERATION")
@@ -549,8 +553,7 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
                     confidence = Confidence.CERTAIN
                 elif category_of(after) == ResponseCategory.SERVED:
                     # Still there for its owner: an ownership-scoped delete
-                    # answering 2xx having deleted nothing (until 2026-11-16 a
-                    # FIRM BOLA_DELETE).
+                    # answering 2xx having deleted nothing, not a BOLA_DELETE.
                     self._judge(
                         record, store, _SUB_DELETE, Outcome.NOT_VERIFIABLE, "DELETE_NOT_APPLIED"
                     )

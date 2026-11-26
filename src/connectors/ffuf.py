@@ -13,10 +13,10 @@ Responsibility (connector layer):
 One run per base URL:
     ffuf's calibration (-ac) learns what "not found" looks like with random
     words in place of FUZZ, once per run. The services behind one gateway
-    answer an unknown path differently (crAPI, 2026-10-21: identity 401 with
-    49 bytes, community 404 with 19, workshop 404 with 179), so a single run
-    over several base paths keeps hundreds of false candidates (627 of 836);
-    one run per base path calibrates each.
+    answer an unknown path differently (crAPI: identity 401 with 49 bytes,
+    community 404 with 19, workshop 404 with 179), so a single run over
+    several base paths keeps hundreds of false candidates; one run per base
+    path calibrates each.
 
 Requests: unauthenticated GET only. ffuf never verifies TLS certificates
 (InsecureSkipVerify in pkg/runner/simple.go of v2.3.0, no option to change
@@ -39,7 +39,10 @@ raw_output contract (ConnectorRawOutput keys):
     command_json  the same;
     results       every result of every job, with "base_url" added;
     all_count     len(results);
-    base_urls     the base URL of every job, in order (also those with no result).
+    base_urls     the base URL of every job searched to the end, in order (also
+                  those with no result);
+    unfinished_base_urls  the base URLs not searched to the end within the
+                  time limit: the one cut short and every later one.
 
 Hardcoded flags (architectural invariants):
     -ac              ffuf's own calibration, per run.
@@ -156,8 +159,9 @@ class FfufConnector(BaseSubprocessConnector):
         Run ffuf once per job and return every response it kept.
 
         The time limit is shared by the jobs: each runs with ffuf's -maxtime
-        set to what is left; when nothing is left, the search stops with a
-        timeout.
+        set to what is left. A job that reaches it, and every later one, is
+        listed in raw_output["unfinished_base_urls"], not raised: the jobs
+        finished before keep their results.
 
         Args:
             jobs:                The base URLs and their words (FfufJob).
@@ -171,7 +175,8 @@ class FfufConnector(BaseSubprocessConnector):
 
         Raises:
             ExternalToolError: ffuf not found, a run failed or produced no
-                               readable output, or the time limit was reached.
+                               readable output, or ffuf overran its -maxtime
+                               by more than the grace period.
         """
         binary_cmd = self._resolve_binary_path()
         if binary_cmd is None:
@@ -191,8 +196,8 @@ class FfufConnector(BaseSubprocessConnector):
         results: list[dict[str, Any]] = []
         commands: list[str] = []
         # The base paths not searched to the end within the time limit: the
-        # test records them not verifiable and judges the others (until
-        # 2026-11-16 the whole run ended in ERROR, the finished ones lost).
+        # test records them not verifiable and judges the others, so the
+        # finished ones are not lost.
         unfinished: list[str] = []
         deadline = time.monotonic() + timeout_seconds
         start_ms = int(time.monotonic() * 1000)

@@ -10,13 +10,6 @@ in src/tests/data/ rather than inside helper modules that contain logic.
 Sibling data module in this package:
     ssrf_payloads.py    -- SSRF target URLs and encoding variants, for test 7.2
 
-Three names stood in this list and are gone (2026-10-28): `injection_payloads.py`
-never existed, while `auth_payloads.py` and `shadow_wordlists.py` were removed
-with their contents, which no test read any more (test 1.1 keeps its own
-malformed credential values, 1.2 builds its JWT variants, and the shadow-API
-paths come from the specification, the gateway's routes and, for ffuf, SecLists
-with src/core/sensitive_paths.py).
-
 Dependency rule
 ---------------
 This module imports only from stdlib.  It must never import from src.core,
@@ -28,11 +21,6 @@ Consumers
     src/tests/helpers/response_inspector.py
         -- imports STACK_TRACE_PATTERNS and uses it in contains_stack_trace(),
            for test 6.1.
-
-SENSITIVE_FIELD_NAMES lived here until 2026-10-28 and was removed with its only
-consumer, response_inspector.contains_sensitive_fields(), which no test called:
-the sensitive field names the tool really applies are test 2.5's own list, in
-src/tests/domain_2/test_2_5_object_property_authorization.py.
 """
 
 from __future__ import annotations
@@ -43,10 +31,10 @@ from __future__ import annotations
 
 # Substrings that indicate a server-side exception was included in the response.
 # Methodology reference: guarantee 6.1 -- error handling and information disclosure
-# (docs/06-knowledge/03-guarantees.md, Section 6.1).
+# (docs/05-tests/domain-6/6-1-information-disclosure.md).
 #
 # The oracle for test 6.1 states that response bodies must not contain class
-# names, file paths, or exception messages.  Each string here is a case-
+# names, file paths, database errors or exception messages.  Each string here is a case-
 # insensitive substring match applied by contains_stack_trace() in
 # response_inspector.py.
 STACK_TRACE_PATTERNS: tuple[str, ...] = (
@@ -79,6 +67,24 @@ STACK_TRACE_PATTERNS: tuple[str, ...] = (
     "Stack trace:",
     "PHP Fatal error",
     "PHP Warning",
+    # Database errors: literal messages from sqlmap's DBMS error list
+    # (https://github.com/sqlmapproject/sqlmap/blob/master/data/xml/errors.xml),
+    # only those no ordinary text contains.
+    # MySQL, MariaDB
+    "check the manual that corresponds to your",
+    # PostgreSQL
+    "syntax error at or near",
+    "PSQLException",
+    # Microsoft SQL Server
+    "Unclosed quotation mark after the character string",
+    "System.Data.SqlClient.SqlException",
+    # Oracle
+    "quoted string not properly terminated",
+    "SQL command not properly ended",
+    # SQLite
+    "SQLITE_ERROR",
+    "SQLite3::SQLException",
+    "sqlite3.OperationalError",
     # Generic
     "NullPointerException",
     "IndexOutOfBoundsException",

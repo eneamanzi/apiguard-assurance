@@ -3,7 +3,7 @@ src/core/evidence.py
 
 EvidenceStore: streaming per-test evidence recorder with unbounded capacity.
 
-Architecture (v2.0 — streaming JSONL):
+Architecture (v2.0: streaming JSONL):
     The previous implementation used a bounded in-memory deque (maxlen=100).
     That design had a structural flaw: high-volume tests such as Test 1.1
     (authentication enforcement across all protected endpoints) can produce

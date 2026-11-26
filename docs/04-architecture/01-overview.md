@@ -93,8 +93,9 @@ Phase 7 does not run after an interruption. Exit codes:
 - **Filters:** native and external tests by `min_priority` and `strategies`; external tests also by tool
   enablement. `test_ids` replaces the priority and strategy filters (not tool enablement).
 - **Scheduling:** native and external tests are merged into one dependency map; `DAGScheduler` uses
-  `graphlib.TopologicalSorter`, sorts test IDs inside each batch lexicographically, drops the edges to tests
-  not in the run, and detects stalls. In Phase 5 the engine skips a test whose prerequisite is not met
+  `graphlib.TopologicalSorter` and, among the tests ready to run, takes the lowest declared effect first
+  (`READ_ONLY`, `CHANGES_DATA`, `STRESSES_TARGET`), then the test ID, so the order is the same on every run; it
+  drops the edges to tests not in the run, and detects stalls. In Phase 5 the engine skips a test whose prerequisite is not met
   ([dependencies between tests](03-assessment-model.md#dependencies-between-tests)).
 
 ## Module structure and dependencies

@@ -40,13 +40,14 @@ Rules:
         its note the documented versions. On Forgejo (/api/v1 only) /api/v2; on
         crAPI /identity/api/v1 and v3, /identity/api/auth/v1 and v5,
         /community/api/v1 and v3. Used to look for an undocumented version that
-        still answers (test 0.1).
+        still answers (test 0.1) and to probe an undocumented version of a
+        documented operation (test 2.4).
 
     privileged_endpoints (HEURISTIC) -- the documented operations whose path has
         an `admin` or `management` segment, one fact per operation (method and
         path). A privileged function is usually recognisable from its path; test
-        2.1 probes these with an ordinary user's credential (BFLA), and the
-        configuration adds or corrects. On Forgejo `/api/v1/admin/...`, on crAPI
+        2.1 probes these with an ordinary user's credential (BFLA); nothing
+        adds to the list. On Forgejo `/api/v1/admin/...`, on crAPI
         `/workshop/api/management/...` and `/identity/api/v2/admin/...`.
 
 Dependency rule: imports only from the standard library, structlog and

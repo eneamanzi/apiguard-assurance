@@ -27,25 +27,33 @@
 
 A privileged function (an admin or management operation) refuses an ordinary authenticated user. A PASS promises
 that every privileged operation the tool probed turned user_a away. The threat is Broken Function Level Authorization
-(OWASP API5:2023): the interface hides the admin action, but the API does not check the role, so a direct request
-succeeds. ASVS v5.0.0-8.3.1 (enforce authorization at a trusted service layer). It does not cover guarantee 2.3
-(destructive operations need privilege), which has no test: a destructive method is never sent.
+(OWASP API5:2023); ASVS v5.0.0-8.3.1 asks that authorization be enforced at a trusted service layer. It does not
+cover guarantee 2.3 (destructive operations need privilege), which has no test: a destructive method is never sent.
+
+**How it is violated.**
+
+- **Client-side control.** The interface hides an administration function from ordinary users, but the API does not
+  check the role: an ordinary user who calls the operation directly (listing every account, reading management
+  data) is served it.
+- **Inconsistency between safe methods.** One documented safe method of a privileged path carries the role check
+  and another does not (a gateway rule written for `GET` lets `HEAD` through): the attacker changes the method to
+  bypass the check.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 2.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `privileged_function_refuses_user` | "admin endpoint with a user token: expect 403, not 200", for every privileged operation |
-| `method_not_confused` | "HTTP method confusion": the safe methods of one privileged path agree for user_a |
-| left out | role hierarchy beyond user/admin (no moderator tier on the labs); OAuth scope escalation (no granular scopes); destructive-method probing on derived endpoints (rule 5: surfaced as `DESTRUCTIVE_NOT_PROBED`, not sent) |
+| `privileged_function_refuses_user` | **Client-side control**: user_a's answer to the safe methods (GET, HEAD) of every operation whose path has an `admin` or `management` segment, a refusal checked against a forged credential and, when configured, the admin account |
+| `method_not_confused` | **Inconsistency between safe methods**: whether the decided outcomes of the documented protected safe methods of one privileged path agree |
 
 ### 2.2 Preconditions and reference responses
 
 user_a is required (GREY_BOX). The admin account is an optional need: when present, the admin positive control proves
-the operation exists and is genuinely privileged, so a refusal is about the role (CERTAIN) and a `404` is not
-mistaken for enforcement. Without admin, the verdict rests on the path's shape and the spec's `security` (FIRM).
+the operation exists and answers the admin, so a refusal is about the role and a `404` is not mistaken for
+enforcement; that the operation is privileged rests on the path's name. Without admin, the verdict rests on the path's shape and on the operation being protected: the spec's
+`security`, or an anonymous request it refuses. A violation is FIRM either way.
 
 A refusal is evidence only if user_a's credential was accepted, and nothing else in the run proves that (a static
 token is stored as configured, and may have expired). So when user_a is refused, the same safe request is sent with a
@@ -68,7 +76,7 @@ resolved from `path_seed`. A destructive method on a derived candidate is not se
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | user_a is served (`2xx`) a privileged operation the specification protects, or that refuses an anonymous request | `VIOLATION/BFLA` | FIRM |
-| user_a is served an operation that is public: declared so, and served anonymously too | `NOT_APPLICABLE/PUBLIC_ENDPOINT` | - |
+| user_a is served an operation that is public: declared so, and not refused (`401`, `403`) anonymously | `NOT_APPLICABLE/PUBLIC_ENDPOINT` | - |
 | user_a is refused (`401`, `403`) unlike the forged credential, and the admin account (when configured) is served | `ENFORCED/REFUSED` | - |
 | user_a gets `404` while the admin account is served | `ENFORCED/REFUSED_HIDDEN` | - |
 | user_a and the admin account are both refused: a scope or a precondition, not the role | `NOT_VERIFIABLE/ADMIN_REFUSED_TOO` | - |
@@ -111,14 +119,14 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 21 of 21 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 21 of 21 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `privileged_function_refuses_user/VIOLATION/BFLA/FIRM` | crapi-kong: the lab as built: GET /workshop/api/management/users/all answers 200 to user_a | OK |
 | `privileged_function_refuses_user/NOT_APPLICABLE/PUBLIC_ENDPOINT` | crapi-kong: the run reads a local copy of crAPI's specification where GET /workshop/api/management/users/all is replaced by an operation with security [] (public), and a temporary route answers it 200 to user_a and to an anonymous request (crAPI itself refuses the anonymous one) | OK |
 | `privileged_function_refuses_user/ENFORCED/REFUSED` | forgejo-kong: the lab as built: the /api/v1/admin reads refuse user_a 403, the forged credential gets 401, and the admin token (scope read:admin) is served | OK |
-| `privileged_function_refuses_user/ENFORCED/REFUSED_HIDDEN` | forgejo-kong: a temporary route /api/v1/admin whose pre-function turns Forgejo's 403 into 404 in its header_filter phase; the admin token (read:admin, as the lab is built since 2026-11-15) is served, user_a gets 404 and the forged credential 401 | OK |
+| `privileged_function_refuses_user/ENFORCED/REFUSED_HIDDEN` | forgejo-kong: a temporary route /api/v1/admin whose pre-function turns Forgejo's 403 into 404 in its header_filter phase; the admin token (read:admin, as the lab is built) is served, user_a gets 404 and the forged credential 401 | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/ADMIN_REFUSED_TOO` | forgejo-kong: the lab as built: one /api/v1/admin read refuses user_a and the admin token alike | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | crapi-kong: user_a given a static token crAPI does not accept: user_a and the forged credential both get 401 "Invalid JWT Token!" on GET /workshop/api/management/users/all | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/ENDPOINT_NOT_CONFIRMED` | forgejo-kong: the lab as built: the /api/v1/admin/quota reads answer 404 to user_a and to the admin token as well | OK |
@@ -149,20 +157,30 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Destructive privileged methods are never probed (rule 5); they are reported as not verified
-  (`DESTRUCTIVE_NOT_PROBED`), and no configuration can authorise them.
 - The privileged operations come only from the specification, by the names of their paths (`admin`,
   `management`): an administrator function under another name is not probed, and no configuration adds it.
-- Role hierarchy beyond user/admin and OAuth scope escalation are out of scope (no lab exercises them).
-- A privileged operation whose resource must exist first stays not verifiable when neither admin nor the seed
-  supplies it.
+- A privileged operation whose resource must exist first stays not verifiable (`ENDPOINT_NOT_CONFIRMED`) when
+  `path_seed` does not supply it: the admin control reads the same path and gets `404` too.
 - A catch-all `2xx` on a privileged path is not compared with a random path: it would read as a BFLA.
-- Only documented safe methods are sent: a privileged `GET` matched by a rule on `GET` only is not probed with `HEAD`.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Unchecked privileged write.** The same missing role check on an operation that changes data (an ordinary user's
+  `DELETE /api/users/123` succeeds): a destructive method is never sent (rule 5), so each documented one is reported
+  `DESTRUCTIVE_NOT_PROBED`, and no configuration can authorise it.
+- **Inconsistency involving a write method.** `GET` and `DELETE` on a privileged path require the role but `PATCH`
+  forgets it: not checked, because no write method is sent.
+- **Undocumented safe method.** A gateway rule written for `GET` lets `HEAD` through on a path that documents only
+  `GET`: only the methods the specification documents are sent.
+- **Role hierarchy escalation.** An intermediate role (a moderator) reaches the functions of a higher one: the test
+  knows two roles, user_a and the optional admin.
+- **Scope escalation.** A token whose scope does not include a privileged function is served it: the test does not
+  know the scope each operation requires (guarantee 2.3, which no test covers).
 
 ## 6. Sources
 
 - OWASP API5:2023 Broken Function Level Authorization: https://owasp.org/API-Security/editions/2023/en/0xa5-broken-function-level-authorization/
-- OWASP ASVS v5.0.0-8.1.1, v5.0.0-8.3.1 (Authorization): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md
+- OWASP ASVS v5.0.0-8.2.1 (function-level access), v5.0.0-8.3.1 (enforced at a trusted service layer): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md
 - NIST SP 800-53 Rev.5 AC-3 (access enforcement): https://csrc.nist.gov/projects/cprt/catalog#/cprt/framework/version/SP_800_53_5_1_1/home
 - CWE-285 Improper Authorization: https://cwe.mitre.org/data/definitions/285.html
 
@@ -175,8 +193,10 @@ control.
 
 ## 8. Outcomes
 
-SKIP without user_a or an attack surface. Otherwise FAIL on a BFLA or method confusion, PASS when every probed
-privileged operation refused user_a (partial when operations stayed not verifiable).
+SKIP without user_a or an attack surface, and when no documented path has an admin or management segment. Otherwise
+FAIL on a BFLA or method confusion, PASS when every probed privileged operation refused user_a (partial when
+operations stayed not verifiable, or when no path has two protected safe methods: `SINGLE_SAFE_METHOD`),
+INCONCLUSIVE when every probe stayed not verifiable.
 
 ## 9. Findings
 
@@ -187,7 +207,8 @@ privileged operation refused user_a (partial when operations stayed not verifiab
 
 <!-- [[[end]]] -->
 
-`evidence_ref` user_a's answer; `supporting_refs` the admin positive control when it ran.
+BFLA: `evidence_ref` user_a's answer; `supporting_refs` the admin positive control when it ran. METHOD_CONFUSION: no
+`evidence_ref`, the finding rests on several answers; each method's answer is in the transaction log.
 
 ## 10. Effects on the target
 

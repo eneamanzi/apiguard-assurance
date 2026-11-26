@@ -187,7 +187,7 @@ the accounts a test declares, and a test whose role comes from its parameters (0
 back both a discovery test and an injection test (it is in the codebase, not wired to a test now). A connector can
 be checked on its own (is the output parsed correctly?) without a security oracle.
 
-**Evidence.** Empirical: a connector returns every result and the test decides — ext.1.5.testssl partitions
+**Evidence.** Empirical: a connector returns every result and the test decides: ext.1.5.testssl partitions
 testssl.sh's findings into FAIL, notes and ignored by severity; ext.0.1.ffuf treats the paths that answered as its
 results.
 
@@ -265,9 +265,8 @@ that probes every documented operation, sends a method that writes to `random_si
 (`src/core/references.py`) instead: every parameter gets a random value, so the request cannot address an object
 that exists. Tests 6.1 and 4.4 do resolve a write path with the seed, but each excludes DELETE and sends a body
 built to be refused (malformed JSON, a body above the size limit); the other tests that write act on an object they
-created themselves, through a prepared resource. A `PATH_PARAM_FALLBACK_SAFE_DELETE` constant (`"apiguard-probe"`)
-was declared in the resolver for a DELETE probe until 2026-10-28: no caller ever passed it, so it described a
-protection that was not in force, and it was removed in favour of the random sibling, which is stronger.
+created themselves, through a prepared resource. The resolver has no safe fallback value for a DELETE probe: the
+random sibling is stronger, since it cannot address an existing object.
 
 **Evidence.** Empirical: test 1.1 on Forgejo with and without `path_seed`.
 

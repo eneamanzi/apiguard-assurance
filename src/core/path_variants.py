@@ -6,9 +6,8 @@ control attached to the path does not recognise them (a
 technique, not a guarantee, so it is written once here and applied by the test
 whose control is decided on the path: 1.1, to authentication).
 
-The client sends each variant as written (src/core/client.py): until
-2026-11-15 httpx removed the dot segments and dropped a leading "//" before
-sending, so those three variants left as the canonical path.
+The client sends each variant as written (src/core/client.py), dot segments
+and a leading "//" included: httpx would otherwise remove them before sending.
 
 Each variant is a way of writing the same resource that a router may accept:
 an upper-case segment, a trailing slash, a doubled separator, a dot segment, a
@@ -17,7 +16,7 @@ gateway or the application normalises the path before applying its policy, the
 variant reaches the same operation and the same control; where it does not, the
 control can be missed while the operation still answers.
 
-What the labs answer to these variants, measured 2026-10-22 on the three labs:
+What the three labs answer to these variants:
 no variant was served without a credential. Kong normalises the dot segments
 and routes them to the endpoint, which asks for a credential as the canonical
 path does; APISIX does not, so the application answers "not found"; on crAPI
@@ -35,7 +34,7 @@ Sources of the list:
     RFC 9110 section 4.2.3                  the comparison of URIs;
     OWASP WSTG-v42-ATHZ-01                  directory traversal and path
                                             bypass variants;
-    measured on the labs, 2026-10-14        double encoding and "../" seen on
+    measured on the labs                    double encoding and "../" seen on
                                             the labs; ';' in the path.
 
 Dependency rule: imports only from the standard library. No test logic: the

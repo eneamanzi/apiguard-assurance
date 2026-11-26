@@ -35,14 +35,23 @@ A PASS promises that every deprecated operation the test could reach is handled 
 operations the specification does not mark deprecated (an undocumented older version is test `0.1`'s question) and
 nothing about what an operation returns.
 
+**How it is violated.**
+
+- **Deprecation not announced.** The specification marks the operation deprecated, but it is still served and its
+  responses carry neither a `Deprecation` nor a `Sunset` header: callers keep depending on it, unaware, and nothing
+  marks when it may stop.
+- **Deprecation without a deadline.** The response announces the deprecation (`Deprecation`) but carries no
+  `Sunset`: the operation has no end date, so in practice it is never switched off.
+- **Sunset header without enforcement.** The response declares a `Sunset` date that has passed, and the operation
+  still works: a "zombie API" nobody maintains, still exposed.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 0.3) |
+| Sub-test | What it verifies |
 |---|---|
-| `deprecated_operations` | all three methodology sub-tests, judged per operation: "deprecated endpoint accessibility", "Sunset header presence", "post-sunset enforcement" |
-| left out | the differential sub-tests (two versions of one operation): test `2.4`'s question. An operation the server flags as deprecated while the specification does not: it is this guarantee's question, but finding it needs a probe of the whole documented surface, which this test does not make (see the limitations) |
+| `deprecated_operations` | **Deprecation not announced**, **Deprecation without a deadline**, **Sunset header without enforcement**: each operation marked `deprecated: true` whose method is safe (`GET`, `HEAD`) and whose path can be filled is asked, its answer compared with a random sibling's, and the `Deprecation` and `Sunset` headers of an answer that is its own read |
 
 ### 2.2 Preconditions and reference responses
 
@@ -54,7 +63,7 @@ nothing about what an operation returns.
 
 1. every deprecated operation whose method is safe (`GET`, `HEAD`) and whose path can be filled: one request
    without a credential;
-2. the same request with the `user_a` credential when the first was refused (401, 403);
+2. the same request with the `user_a` credential, when one is configured and the first was refused (401, 403);
 3. a deprecated operation whose method writes is **not** sent: the test is `READ_ONLY`. Those operations are counted
    `WRITE_METHOD_NOT_PROBED` and named in a note.
 
@@ -67,14 +76,14 @@ nothing about what an operation returns.
 | `410 Gone` | `ENFORCED/SWITCHED_OFF` | - |
 | `405` or `501`: the method is no longer available on the path | `ENFORCED/METHOD_SWITCHED_OFF` | - |
 | served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with neither `Deprecation` nor `Sunset` | `VIOLATION/DEPRECATED_WITHOUT_SUNSET` | FIRM |
-| served unlike a random sibling, with `Deprecation` and no `Sunset` | `VIOLATION/DEPRECATION_WITHOUT_SUNSET` | FIRM |
-| served unlike a random sibling, with a `Sunset` date that has passed | `VIOLATION/PAST_SUNSET_STILL_SERVED` | FIRM |
-| served unlike a random sibling, with a `Sunset` date in the future | `ENFORCED/SUNSET_DECLARED` | - |
-| served unlike a random sibling, with a `Sunset` that is not an HTTP-date | `NOT_VERIFIABLE/SUNSET_NOT_A_DATE` | - |
+| served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with `Deprecation` and no `Sunset` | `VIOLATION/DEPRECATION_WITHOUT_SUNSET` | FIRM |
+| served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date that has passed | `VIOLATION/PAST_SUNSET_STILL_SERVED` | FIRM |
+| served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date in the future | `ENFORCED/SUNSET_DECLARED` | - |
+| served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` that is not an HTTP-date | `NOT_VERIFIABLE/SUNSET_NOT_A_DATE` | - |
 | a path without parameters answers like a random sibling: the operation is gone | `NOT_APPLICABLE/NOT_SERVED` | - |
 | a path with parameters answers like a random object: the operation gone, or the seeded object not found | `NOT_VERIFIABLE/OBJECT_OR_OPERATION_ABSENT` | - |
 | refused (`401`, `403`) without a credential and with user_a's, or without and no user_a account | `NOT_VERIFIABLE/REFUSED_BEFORE_ANSWER` | - |
-| a redirect, a `404` unlike a random sibling, or an answer of no class | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
+| a redirect, a `404` unlike a random sibling, or a rare status never decisive alone (1xx, `304`, `408`, `418`, ...) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
 | the calibration of the operation's siblings is unreliable | `NOT_VERIFIABLE/CALIBRATION_UNRELIABLE` | - |
 | the operation's method writes: not sent | `NOT_VERIFIABLE/WRITE_METHOD_NOT_PROBED` | - |
 | a path parameter has no value in `path_seed` | `NOT_VERIFIABLE/PATH_NOT_FILLABLE` | - |
@@ -100,7 +109,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 18 of 18 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 18 of 18 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -135,13 +144,23 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only operations the specification marks `deprecated: true` are examined. An operation deprecated in fact but not
-  in the document is invisible here, and so is the mirror case (the server sends `Deprecation` while the
-  specification does not mark it): finding that needs a probe of the whole documented surface.
-- A deprecated operation whose method writes is not probed.
 - A parametric path needs a value in `path_seed` for each of its parameters.
-- No primary CWE: the catalogue holds no entry describing an API operation still served after being deprecated
- . The guarantee rests on the standards above.
+- No primary CWE: the catalogue holds no entry describing an API operation still served after being deprecated.
+  The guarantee rests on the standards above.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Deprecated in fact, not in the specification.** An operation deprecated in practice but not marked
+  `deprecated: true`, or one the server flags with `Deprecation` while the specification does not, is invisible here:
+  only marked operations are examined, and finding the others needs a probe of the whole documented surface.
+- **Deprecated write operation still served.** A deprecated operation whose method writes is never sent (the test is
+  `READ_ONLY`): it is counted `WRITE_METHOD_NOT_PROBED` and named in a note, to be checked by hand.
+- **Vulnerability not back-ported.** A flaw fixed in the successor stays in the deprecated operation: no test
+  compares a deprecated operation with its successor, and test `ext.3.1.schemathesis` excludes deprecated operations
+  from its run (`--exclude-deprecated`).
+- **Deprecated endpoint watched like any other.** A deprecated operation still active gets the same rate limits and
+  logging as current ones: comparing them needs the gateway's per-route configuration and its logs, and no test does
+  it.
 
 ## 6. Sources
 
@@ -175,8 +194,10 @@ no deprecated functionality is served, and that question belongs to test `0.1`.
 
 ## 10. Effects on the target
 
-`READ_ONLY`: one request per deprecated read-only operation, two when the first was refused. An operation whose
-method writes is never sent.
+`READ_ONLY`: one request per deprecated read-only operation, a second with `user_a` when one is configured and the
+first was refused, and, for an answer that is neither `410`, `405`/`501`, a refusal, uninformative, a redirect nor of
+no class, two calibration requests on random siblings (when no other test measured them). An operation whose method
+writes is never sent.
 
 ## 11. Per gateway
 

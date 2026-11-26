@@ -14,8 +14,8 @@ sub_tests:
       variant: kong-5-1-http-log
 
     - id: VIOLATION/LOGS_NOT_SHIPPED/FIRM
-      situation: no such plugin enabled (one bound to a single consumer does not count), among configuration values
-        that were read
+      situation: no such plugin enabled (one bound to a single consumer does not count), and the configuration values
+        were read and are not empty (or the adapter has none)
       expected:
         outcome: VIOLATION
         detail: LOGS_NOT_SHIPPED

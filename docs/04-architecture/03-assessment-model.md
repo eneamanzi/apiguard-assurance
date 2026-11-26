@@ -10,7 +10,7 @@ How the tool organises, selects and judges its checks. Per-test details: [`tests
 ## Guarantees, domains, tests
 
 The methodology defines the security guarantees and the 8 domains they are grouped in
-([framework](../06-knowledge/02-methodology.md), [catalogue](../06-knowledge/03-guarantees.md)); this page does not
+([framework](../06-knowledge/02-methodology.md); each guarantee on its [test page](../05-tests/README.md)); this page does not
 repeat them. A test verifies one guarantee:
 
 - native test `X.Y` = guarantee `Y` of domain `X`, implemented in Python (`BaseTest`);
@@ -38,7 +38,7 @@ API; which test needs which is in [test portability](../03-reference/06-compatib
 from the declarations. The tests by strategy and priority are in the table under [Priorities](#priorities).
 
 **The strategy is what a test needs at least, not a boundary on what it uses.** A test also uses what the configuration gives it as an optional need: five BLACK_BOX tests
-(0.1, 0.2, 4.1, 4.4, 6.4) read the gateway's Admin API when a gateway is configured, three (0.3, 4.1, 4.4) send
+(0.1, 0.2, 4.1, 4.4, 6.4) and one GREY_BOX test (1.7, its rate limits) read the gateway's Admin API when a gateway is configured, three (0.3, 4.1, 4.4) send
 user_a's credential when a `401` or `403` hides what they look for, and 2.1 (GREY_BOX) uses the admin account when it
 is given. So `execution.strategies: [BLACK_BOX]` selects tests, and does not keep a run away from the Admin API or
 the accounts: to do that, leave the `gateway` section or the credentials out of the configuration.
@@ -88,7 +88,7 @@ Configured in `execution` ([`reference/configuration.md`](../03-reference/01-con
 A test declares what it needs from the configuration, as required (`TestInfo.needs`) or as useful when present
 (`TestInfo.optional_needs`), plus its parameters marked needed to run. When a required need is missing the engine
 records the test as SKIP before running it, with the reason (`src/core/test_needs.py`), and warns about it before
-the first test; an optional need that is missing only makes the sub-tests that use it record `NOT_APPLICABLE`. The
+the first test; an optional need that is missing only affects the sub-tests that use it: without the gateway they record `NOT_APPLICABLE` (nothing to probe), without an optional account `NOT_VERIFIABLE` where a refusal hides the answer. The
 strategy says who the tester is; the needs say what the configuration must hold.
 
 The needs, and the tests that depend on each one, are generated from the declarations into

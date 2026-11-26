@@ -1,9 +1,8 @@
 """
 src/tests/domain_2/test_2_1_function_level_authorization.py
 
-Test 2.1: guarantee "only authorised users reach privileged functions"
-. Broken Function Level Authorization
-(BFLA), OWASP API5:2023.
+Test 2.1: guarantee "only authorised users reach privileged functions". Broken
+Function Level Authorization (BFLA), OWASP API5:2023.
 
 A privileged function (an admin or management operation) must refuse an
 ordinary user. The test probes every privileged operation with the user_a
@@ -12,11 +11,9 @@ unprivileged user reached a function meant for an administrator).
 
 What counts as privileged is derived from the specification only (the Phase-2
 rule `privileged_endpoints`: a path with an `admin` or `management` segment); no
-configuration adds to the list (until 2026-11-04 the docs promised one;
-the owner decided that day to state the limit instead). The old test took the list from the
-configuration and counted a `404` as enforced, which passed a wrong path; here a
-`404` is enforced only when the admin positive control proves the operation
-exists, otherwise it is NOT_VERIFIABLE.
+configuration adds to the list. A `404` is enforced only when the admin positive
+control proves the operation exists, otherwise it is NOT_VERIFIABLE: counted as
+enforced, a `404` would pass a wrong path.
 
 A refusal counts only when it differs from what the same request answers with
 a forged credential (a random value placed as the run's credential is):
@@ -31,9 +28,8 @@ is visible rather than hidden.
 Sub-tests:
 
     privileged_function_refuses_user  each privileged operation refuses user_a;
-    method_not_confused               the methods of one privileged path agree
-                                      (and the destructive ones not probed are
-                                      named).
+    method_not_confused               the safe methods of one privileged path
+                                      agree.
 
 The admin account is an optional need: when the configuration provides it, the
 admin positive control proves the operation exists and answers the admin, so a
@@ -98,8 +94,8 @@ _CONTROL_REFUSALS: frozenset[ResponseCategory] = _REFUSED | {ResponseCategory.NO
 
 _REFERENCES: tuple[Reference, ...] = (
     # Read on the ASVS v5.0.0 source: 8.2.1 (function-level access), 8.3.1
-    # (enforced at the server). 8.1.1, cited until 2026-11-16, asks for the
-    # policy's documentation, which a probe cannot see.
+    # (enforced at the server). 8.1.1 is not cited: it asks for the policy's
+    # documentation, which a probe cannot see.
     Reference(standard=Standard.OWASP_API_TOP10, id="API5:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-8.2.1"),
     Reference(standard=Standard.ASVS, id="v5.0.0-8.3.1"),
@@ -117,8 +113,8 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_REFUSES,
-        when="user_a is served an operation that is public: declared so, and served anonymously "
-        "too",
+        when="user_a is served an operation that is public: declared so, and not refused "
+        "(`401`, `403`) anonymously",
         outcome=Outcome.NOT_APPLICABLE,
         detail="PUBLIC_ENDPOINT",
     ),
@@ -384,8 +380,8 @@ class Test21FunctionLevelAuthorization(BaseTest):
         if category in _REFUSED:
             if _admin_control(context, method, concrete_path, admin) is False:
                 # The admin account is refused too: a scope or a precondition
-                # refuses everyone, not the role (until 2026-11-16 REFUSED; the
-                # Forgejo labs passed so while the admin token lacked read:admin).
+                # refuses everyone, not the role (an admin token without the
+                # read:admin scope would otherwise pass as REFUSED).
                 self._judge(
                     record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, "ADMIN_REFUSED_TOO"
                 )
@@ -473,8 +469,7 @@ class Test21FunctionLevelAuthorization(BaseTest):
             ),
             # FIRM either way: the admin control proves the operation exists and
             # admin may use it, not that it is privileged, which rests on the
-            # path's name. The control is cited when it ran
-            # .
+            # path's name. The control is cited when it ran.
             confidence=Confidence.FIRM,
         )
         self._judge(
@@ -504,8 +499,8 @@ class Test21FunctionLevelAuthorization(BaseTest):
             self._judge(record, store, _SUB_REFUSES, Outcome.ENFORCED, "REFUSED_HIDDEN")
             return False
         # No admin control, or admin also got non-2xx: the 404 may be a missing
-        # path or an unresolved parameter, not a refusal. Not verifiable (this is
-        # the old test's false PASS, now avoided).
+        # path or an unresolved parameter, not a refusal. Not verifiable (counted
+        # as enforced, it would be a false PASS).
         self._judge(record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, "ENDPOINT_NOT_CONFIRMED")
         return None
 
@@ -583,7 +578,7 @@ def _refused_anonymously(client: SecurityClient, method: str, path: str, test_id
 
     A specification without `security` marks nothing protected; an operation
     that refuses an anonymous request while serving user_a is protected in
-    practice (until 2026-11-16 it was PUBLIC_ENDPOINT).
+    practice, not PUBLIC_ENDPOINT.
     """
     record = _send(client, method, path, RequestAuthParts(), test_id)
     return record is not None and category_of(record) in _REFUSED

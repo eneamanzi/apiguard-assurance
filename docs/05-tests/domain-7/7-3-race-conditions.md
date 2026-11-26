@@ -27,17 +27,26 @@
 
 An operation that must take effect at most once (redeem a single-use coupon, submit one order, apply a referral,
 withdraw a balance) serializes concurrent attempts. A PASS promises that firing the operation many times at the same
-instant took effect no more than its allowed maximum. The threat (CWE-362, TOCTOU): a check-then-act that is not
+instant was accepted no more than its allowed maximum. The threat (CWE-362, TOCTOU): a check-then-act that is not
 atomic lets simultaneous requests all pass the check and all act, so the one-only effect happens several times.
+ASVS v5.0.0-15.4.2 (safe concurrency), 2.3.4 (limited resources cannot be double-booked).
+
+**How it is violated.**
+
+- **Single-use benefit redeemed several times.** A coupon, a referral bonus or a gift card meant to be applied once
+  is applied by several simultaneous requests before any of them marks it as used.
+- **Race condition on inventory.** A product has stock 1 and two orders arrive at once: without synchronisation both
+  read stock 1 and both deduct it, and the product is oversold.
+- **Withdrawal race.** An account holds 100; two withdrawals of 100 arrive at once and both pass the balance check:
+  the balance goes negative.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 7.3) |
+| Sub-test | What it verifies |
 |---|---|
-| `concurrent_requests_safe` | "fire N identical requests concurrently; a once-only operation must let at most one take effect" |
-| left out | idempotency-key honouring (needs a declared key semantics); ordering/consistency across different operations |
+| `concurrent_requests_safe` | **Single-use benefit redeemed several times**, **Race condition on inventory** and **Withdrawal race**, on the operation configured: `concurrency` identical requests by one role, released together, and more than `max_successful` accepted (`2xx`); acceptances are counted, the stock or balance is not read |
 
 ### 2.2 Preconditions and reference responses
 
@@ -81,12 +90,12 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 7 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `concurrent_requests_safe/ENFORCED/CONCURRENCY_SERIALIZED` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous applications 200 and every other one 400 'Coupon code is already claimed by you' | OK |
-| `concurrent_requests_safe/VIOLATION/RACE_DOUBLE_EFFECT/FIRM` | crapi-kong: the lab as built, freshly reset: the coupon APIGUARD-RACE is created and its 15 simultaneous applications as user_a are all accepted (200) | DIFFERENT |
+| `concurrent_requests_safe/VIOLATION/RACE_DOUBLE_EFFECT/FIRM` | crapi-kong: the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200) | OK |
 | `concurrent_requests_safe/NOT_VERIFIABLE/OPERATION_FAILED` | crapi-kong: a temporary route on POST /workshop/api/shop/apply_coupon answers every application 400 'Coupon code is already claimed by you' (the answer crAPI gives once user_a has claimed the coupon) | OK |
 | `concurrent_requests_safe/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | crapi-kong: a route POST ~/community/api/v2/coupon/new-coupon$ on community-service answers 403 itself, so the prepared resource coupon is not created | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 503 | OK |
@@ -106,13 +115,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The barrier releases the threads together, but each still opens its own connection (TCP and TLS) when it sends:
-  the requests reach the server within the time of a handshake, not at one instant, and a race narrower than that
-  can be missed. Opening the connections beforehand would mean extra requests to the target.
+- The barrier releases the threads together; each thread uses an idle pooled connection if one is left from the
+  preparation (the login, the resource), else opens its own (TCP and TLS) when it sends: the requests reach the
+  server within the time of a handshake, not at one instant, and a race narrower than that can be missed. Opening the connections beforehand would mean extra requests to the target.
 - The oracle counts `2xx` acceptances, not effects: an operation that answers `2xx` to a duplicate it does not apply
   (idempotent at the data layer) looks like a race and is reported `RACE_DOUBLE_EFFECT`. That is why the finding is
-  FIRM and asks to confirm the effect on the target's own state (this line said the opposite).
+  FIRM and asks to confirm the effect on the target's own state.
 - Thread-level concurrency reaches the server closely but not with a hardware guarantee of simultaneity.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Race across accounts.** A check keyed per account (one redemption per user) holds, but two accounts racing on
+  a shared resource (the last item in stock) both succeed: the burst is sent by one role only.
+- **Double payment charge.** A request times out, the client retries, and both are processed: the retry is
+  sequential, and preventing it is an idempotency key whose semantics the target would have to declare; the test
+  sends no key and no retry.
 
 ## 6. Sources
 
@@ -133,7 +150,7 @@ legitimately makes N objects from N requests is not a race and must not be confi
 
 ## 8. Outcomes
 
-SKIP without `race_operation`. FAIL when too many concurrent requests take effect; PASS when the operation is
+SKIP without `race_operation`. FAIL when more than `max_successful` concurrent requests are accepted (`2xx`); PASS when the operation is
 serialized.
 
 ## 9. Findings

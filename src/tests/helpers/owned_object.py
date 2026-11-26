@@ -63,8 +63,7 @@ def object_operations(
     resolved from the values (falling back to `path_seed` for a parameter the
     values do not hold). The most is counted over every method, not only the ones
     asked for: without a documented read of `/repos/{owner}/{repo}`, a read of
-    `/packages/{owner}` is still not the object's (until 2026-11-17 it was taken
-    for it).
+    `/packages/{owner}` is still not the object's.
 
     Args:
         target:  The run's target (surface, path seed).
@@ -147,8 +146,8 @@ def not_deleted_note(left: list[str]) -> list[InfoNote]:
             title=f"{len(left)} object(s) created and left on the target",
             detail=(
                 "The test created these objects and could not delete them (their resource has no "
-                f"delete request, or the delete failed): {', '.join(left)}. Remove them by hand if "
-                "they matter (on a lab, its reset does)."
+                "delete request, or the delete got no answer; the teardown retries it): "
+                f"{', '.join(left)}. Remove them by hand if they matter (on a lab, its reset does)."
             ),
         )
     ]

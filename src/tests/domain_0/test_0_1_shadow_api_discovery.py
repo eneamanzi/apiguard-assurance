@@ -20,9 +20,9 @@ What a method means is never assumed: each answer is compared with what the
 same method gives on random paths under the same parent (the calibration of
 src/core/references.py). A path answering an undeclared method exactly as an
 unknown path does does not serve it; a path answering differently treats that
-method specially, which is the evidence the sub-test needs. Measured on the
-labs (2026-10-21): Forgejo answers 405 to a method token it does not know and
-404 to an undeclared POST on a path it serves with GET, so comparing those two
+method specially, which is the evidence the sub-test needs. Forgejo, for
+example, answers 405 to a method token it does not know and 404 to an
+undeclared POST on a path it serves with GET, so comparing those two
 answers would report every such path; comparing like with like does not.
 On a path with parameters the random siblings are the same route as the probe,
 so the comparison says nothing: there only a 2xx (the method was executed) or a
@@ -33,18 +33,20 @@ and an ignored one can answer alike.
 Where the target refuses an unauthenticated request before it looks at the
 method (crAPI's identity service answers 401 to any path and any method, as
 its calibration shows), the two answers are identical and say nothing: the
-case is NOT_VERIFIABLE, not enforced (2026-10-22: 47 of 202 judgements on
-crAPI were counted as enforced before this rule).
+case is NOT_VERIFIABLE, not enforced.
 
-Safety of the method probes (owner, 2026-10-21: more discovery is better, with
-cleanup):
+Safety of the method probes (more discovery, with cleanup):
 
     - a path with parameters is probed on random values of the declared type
       (random_sibling_path), never on the operator's resources, so a handled
       write finds no object to act on;
     - a path without parameters is probed with an empty JSON body;
-    - anything a probe creates (2xx with a Location) is deleted at once; what
-      cannot be deleted is stated in the result (rule 7).
+    - of a write judged a violation, what it surely created (the object a
+      Location names, or the random path a PUT on a path with parameters wrote
+      to) is deleted at once, and any other such write is named in the result
+      (rule 7); a write served like its random siblings (SERVED_LIKE_UNKNOWN),
+      and the calibration's writes on random siblings, are neither undone nor
+      named.
 
 Dependency rule: imports from stdlib, structlog, pydantic and src.core, plus
 src.tests.base and src.tests.helpers. The name of the derivation rule is a
@@ -141,8 +143,7 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.ASVS, id="v5.0.0-4.1.4"),
     Reference(standard=Standard.WSTG, id="WSTG-v42-CONF-06"),
 )
-# ASVS v5.0.0 13.4.4 (read 2026-11-16): TRACE not supported in production. The
-# TRACE finding cited 4.1.4 until then.
+# ASVS v5.0.0 13.4.4: TRACE not supported in production.
 _REFS_TRACE: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-13.4.4"),
@@ -451,14 +452,19 @@ class Test01ShadowApiDiscovery(BaseTest):
 
     def _trace(self, target: TargetContext, client: SecurityClient, store: EvidenceStore) -> None:
         """
-        Ask TRACE once per service and judge the echo (module docstring, _TRACE).
+        Ask TRACE on one documented GET per service prefix and judge the echo.
+
+        The paths come from sample_by_service: one per service prefix (the
+        shortest GET paths, up to 8, when no prefix is derived), their
+        parameters filled from path_seed. The method probes never use
+        path_seed (_concrete_path); TRACE changes nothing.
 
         A 405 or 501 refuses it; an answer that does not send the request back
         does not echo it; a 2xx that echoes the request line is the
         misconfiguration, CERTAIN; a 2xx without the echo is not interpreted.
 
         Args:
-            target: The run's target (one documented GET per service).
+            target: The run's target (surface, derived facts, path_seed).
             client: The HTTP client.
             store:  The evidence store.
         """
@@ -478,7 +484,7 @@ class Test01ShadowApiDiscovery(BaseTest):
             elif category in _REFUSING:
                 # Refused before the method was looked at (an authentication):
                 # Cross-Site Tracing runs with the victim's credentials, so this
-                # says nothing (until 2026-11-16 it was TRACE_NOT_SERVED).
+                # says nothing.
                 self._judge(
                     record, store, _SUB_METHODS, Outcome.NOT_VERIFIABLE, "REFUSED_BEFORE_METHOD"
                 )
@@ -614,8 +620,7 @@ class Test01ShadowApiDiscovery(BaseTest):
         if not served and category in _REFUSING:
             # A 401 or 403 unlike the siblings: an authentication bound to this
             # path (a route of its own) refuses any method before dispatch, so
-            # it does not show the method is known (until 2026-11-16 a FIRM
-            # UNDECLARED_METHOD_KNOWN).
+            # it does not show the method is known.
             self._judge(
                 record, store, _SUB_METHODS, Outcome.NOT_VERIFIABLE, "REFUSED_BEFORE_METHOD"
             )
@@ -738,10 +743,8 @@ class Test01ShadowApiDiscovery(BaseTest):
         path of any documented method otherwise, preferring one without
         parameters and then the shortest. A method with a body is sent with an
         empty one: the question is whether the version directory answers, and
-        an empty body creates nothing. Probing GET only left crAPI's
-        /identity/api/auth/ group (every path a POST) unverifiable, which is
-        where the methodology's own case lives (an older version of check-otp
-        without the controls of the newer one).
+        an empty body creates nothing. A group documenting only POST (crAPI's
+        /identity/api/auth/) is probed with its POST.
 
         Args:
             target:  The run's target (derived facts, surface).
@@ -770,8 +773,7 @@ class Test01ShadowApiDiscovery(BaseTest):
             path = f"{base}/{version}{suffix}"
             concrete = self._concrete_path(path, endpoint)
             # Calibrated on a random version in place of this one: its siblings
-            # must leave the candidate version (until 2026-11-16 the last
-            # segment was replaced, inside the version itself).
+            # leave the candidate version, not a segment inside it.
             unknown = f"{base}/{{version}}{concrete[len(base) + 1 + len(version) :]}"
             self._probe_version(
                 concrete, unknown, endpoint.method, fact.value, context, client, store
@@ -887,8 +889,8 @@ class Test01ShadowApiDiscovery(BaseTest):
             return
         if category in (ResponseCategory.NOT_FOUND, *_REFUSING):
             # Not found or refused, unlike an unknown version: the version may
-            # exist without this path, or a router refuse it; a 404 alone was
-            # VERSION_ABSENT until 2026-11-16.
+            # exist without this path, or a router refuse it, so a 404 alone
+            # does not show the version absent.
             self._judge(record, store, _SUB_VERSIONS, Outcome.NOT_VERIFIABLE, "VERSION_UNCLEAR")
             return
         self._judge(
@@ -901,7 +903,7 @@ class Test01ShadowApiDiscovery(BaseTest):
                 title=f"Undocumented API version answers: {method} {path}",
                 detail=(
                     f"{method} {path} (no credential) answered {record.response_status_code} "
-                    f"({category.value}), unlike random paths under the same parent: the version "
+                    f"({category.value}), unlike the same path under a random version: the version "
                     f"directory {candidate} is not documented, while its neighbours are. An old "
                     "version left active lacks the controls added later; remove it or document "
                     "it. Whether two versions enforce the same controls is judged by test 2.4."
@@ -936,13 +938,13 @@ class Test01ShadowApiDiscovery(BaseTest):
             self._record(_SUB_ROUTES, Outcome.NOT_APPLICABLE, "ROUTES_NOT_SUPPORTED")
             return []
         if answer.status != ConceptStatus.READ:
-            # The shared rule (until 2026-11-16 ROUTES_NOT_READABLE).
+            # The shared rule of a concept not accessible.
             self._record(_SUB_ROUTES, Outcome.NOT_VERIFIABLE, CONCEPT_NOT_ACCESSIBLE)
             return []
         surface = target.attack_surface
         # At the gateway a documented path follows the base URL's path (an
-        # OpenAPI 3 server prefix is not in the surface's paths; until
-        # 2026-11-16 it was left out, and every route looked undocumented).
+        # OpenAPI 3 server prefix is not in the surface's paths; without it
+        # every route would look undocumented).
         prefix = urlsplit(target.endpoint_base_url()).path.rstrip("/")
         documented = sorted(
             {prefix + e.path for e in surface.endpoints} if surface is not None else set()

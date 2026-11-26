@@ -8,20 +8,28 @@
 #   absent: the challenge's feature is not in the lab, with the reason, not measured.
 # A challenge no implemented test can reach still has its rules: it is measured, and counted missed.
 source: https://github.com/OWASP/crAPI/blob/develop/docs/challenges.md
+# Where each rule's endpoint comes from (checked 2026-11-26 against crAPI's docs/challengeSolutions.md, develop):
+# crAPI publishes a solution only for 1, 8, 9 and 15, and a partial one for 2 (the report endpoint is not written);
+# for 3 to 7 and 10 to 14 it gives the title alone. For those the endpoint is named or implied by the title
+# (3, 6, 7, 11, 12, 13) or is our reading (4, 5, 10, 14). That the weakness exists is crAPI's in every case.
 challenges:
   - number: 1
     title: "Access details of another user's vehicle"
     category: BOLA Vulnerabilities
+    # crAPI's solution: another author's vehicleid, taken from the community posts, in the vehicle location request.
     caught_by:
       - {test: "2.2", finding_matches: /identity/api/v2/vehicle}
   - number: 2
     title: Access mechanic reports of other users
     category: BOLA Vulnerabilities
+    # crAPI's solution is partial: the report link that contact_mechanic returns, its report_id changed; the report
+    # endpoint itself is not written there.
     caught_by:
       - {test: "2.2", finding_matches: mechanic_report}
   - number: 3
     title: Reset the password of a different user
     category: Broken User Authentication
+    # crAPI publishes no solution: the endpoints are those of the password reset the title names.
     caught_by:
       - {test: "7.1", finding_matches: /identity/api/auth/forget-password}
       - {test: "7.1", finding_matches: /identity/api/auth/v2/check-otp}
@@ -41,12 +49,14 @@ challenges:
   - number: 6
     title: "Perform a layer 7 DoS using 'contact mechanic' feature"
     category: Rate Limiting
+    # crAPI publishes no solution: the endpoints are those of the 'contact mechanic' feature the title names.
     caught_by:
       - {test: "4.1", finding_matches: /workshop/api/mechanic}
       - {test: "4.1", finding_matches: /workshop/api/merchant/contact_mechanic}
   - number: 7
     title: Delete a video of another user
     category: BFLA
+    # crAPI publishes no solution: the endpoint is the video deletion the title names, under the admin path.
     caught_by:
       - {test: "2.1", finding_matches: /identity/api/v2/admin/videos}
     named_by:
@@ -73,28 +83,33 @@ challenges:
   - number: 11
     title: Make crAPI send an HTTP call to "www.google.com" and return the HTTP response.
     category: SSRF
+    # crAPI publishes no solution: the endpoint is contact_mechanic, whose body carries the URL the server calls.
     caught_by:
       - {test: "7.2", finding_matches: contact_mechanic}
   - number: 12
     title: Find a way to get free coupons without knowing the coupon code.
     category: NoSQL Injection
+    # crAPI publishes no solution: the endpoint is the coupon validation the title implies.
     # Guarantee 3.1 (its failure scenarios name NoSQL injection); its test reports only server errors.
     caught_by:
       - {test: "ext.3.1.schemathesis", finding_matches: /community/api/v2/coupon/validate-coupon}
   - number: 13
     title: Find a way to redeem a coupon that you have already claimed by modifying the database
     category: SQL Injection
+    # crAPI publishes no solution: the endpoint is the coupon redemption the title names.
     # Guarantee 3.1 (its failure scenarios name SQL injection); its test reports only server errors.
     caught_by:
       - {test: "ext.3.1.schemathesis", finding_matches: /workshop/api/shop/apply_coupon}
   - number: 14
     title: Find an endpoint that does not perform authentication checks for a user.
     category: Unauthenticated Access
+    # crAPI publishes no solution for this challenge: the prefix below is our reading.
     caught_by:
       - {test: "1.1", finding_matches: /workshop/api/}
   - number: 15
     title: Find a way to forge valid JWT Tokens
     category: JWT Vulnerabilities
+    # crAPI's solution: four ways to forge a token (algorithm confusion, an unchecked sub, jku, kid).
     caught_by:
       - {test: "1.2", finding_matches: ""}
   - number: 16

@@ -11,10 +11,10 @@ JWT:
     expiry_declared   the token carries an `exp` claim at all. Without one it
                       never expires, so no absolute lifetime can be enforced
                       (ASVS v5.0.0-7.3.2);
-    lifetime_bounded  the span `exp - iat` is not excessive. A long-lived
-                      bearer token widens the window after a theft. crAPI's
-                      token lives 7 days (measured 2026-10-22), far past any
-                      access-token guidance;
+    lifetime_bounded  `exp` minus `iat`, or minus the login's time without
+                      `iat`, is not excessive. A long-lived bearer token
+                      widens the window after a theft. crAPI's token lives 7
+                      days, far past any access-token guidance;
     expired_rejected  a token whose `exp` is in the past is refused. Minting
                       one needs the signing key, which the target does not give
                       us, so this is `NEEDS_KEY_MATERIAL`: the honest answer,
@@ -68,11 +68,11 @@ _SUB_EXPIRED: str = "expired_rejected"
 # for an absolute maximum "according to risk analysis", so the finding is
 # TENTATIVE and carries the measured value. 24 hours is generous: it clears a
 # token refreshed through a working day and flags one meant to last for days
-# (crAPI's 7). Not a parameter (owner, 2026-10-22: the review removes knobs).
+# (crAPI's 7). Not a parameter, by design: the test has no tuning knobs.
 _LIFETIME_WARN_SECONDS: int = 86400
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS source 2026-10-22: 9.2.1 "accepted only if the
+    # Read on the ASVS source: 9.2.1 "accepted only if the
     # verification time is within this validity time span" (expiry enforced);
     # 7.3.2 "an absolute maximum session lifetime" (the lifetime finding).
     Reference(standard=Standard.OWASP_API_TOP10, id="API2:2023"),
@@ -281,7 +281,7 @@ class Test13CredentialExpiry(BaseTest):
             self._record(_SUB_LIFETIME, Outcome.NOT_VERIFIABLE, "NO_IAT_CLAIM")
             return
         # Without `iat`, the login that returned the token dates it (a fresh
-        # token is issued by that login); until 2026-11-16 nothing was judged.
+        # token is issued by that login).
         since = iat if iat is not None else issued
         assert since is not None  # noqa: S101 -- one of the two, checked above
         if exp <= since:

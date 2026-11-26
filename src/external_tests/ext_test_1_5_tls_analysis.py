@@ -11,30 +11,37 @@ job, and testssl.sh does it: we launch it, point it at the gateway's HTTPS
 listener, and judge its findings (rule 11). We do
 not reimplement the handshake.
 
-One tool, not two (owner, 2026-10-22): testssl.sh is installed by
+One tool, not two: testssl.sh is installed by
 install_tools.sh and is the most comprehensive on protocols, ciphers and
 CVE-tagged weaknesses, so it is the single TLS analysis tool for this
 guarantee.
 
-Oracle (sub-test tls_configuration):
+Oracle (sub-test tls_configuration, `_ORACLE`):
 
-    HIGH / CRITICAL finding (weak protocol, weak cipher, known CVE,       VIOLATION/<id>   FIRM
-      untrusted certificate chain)
-    a HIGH/CRITICAL finding that the certificate's revocation cannot      NOT_VERIFIABLE/  -
-      be checked (no OCSP/CRL): reported, not failed -- the normal        CERT_REVOCATION_
-      state of an internal private-CA gateway, not a cleartext risk       NOT_CHECKABLE
-    WARN / MEDIUM finding                                                 a note
-    no HIGH/CRITICAL finding                                              ENFORCED/        -
-                                                                          NO_TLS_WEAKNESS
-    the scan could not connect / timed out                                ERROR (base handles it)
+    SSLv2, SSLv3, TLS 1.0 or TLS 1.1 offered (testssl.sh      VIOLATION/DEPRECATED_PROTOCOL  CERTAIN
+      rates TLS 1.0/1.1 LOW, below the severities judged)
+    HIGH / CRITICAL finding (weak cipher, known CVE,          VIOLATION/TLS_WEAKNESS         FIRM
+      untrusted certificate chain), not about revocation
+    a HIGH/CRITICAL finding that the certificate's            NOT_VERIFIABLE/                     -
+      revocation cannot be checked (no OCSP/CRL): reported,     CERT_REVOCATION_NOT_CHECKABLE
+      not failed (the normal state of an internal private-CA
+      gateway, not a cleartext risk)
+    WARN / MEDIUM finding                                     a note
+    no weakness, and a FATAL entry says the scan did not      NOT_VERIFIABLE/SCAN_INCOMPLETE      -
+      finish
+    no weakness and no deprecated protocol in a finished      ENFORCED/NO_TLS_WEAKNESS            -
+      scan
+    the scan could not connect / timed out                    ERROR (base handles it)
 
 The severity class is the oracle (rule 11: the tool's own judgement of the
 target). testssl.sh rates what it finds instead of naming checks, so HIGH and
-CRITICAL fail and WARN and MEDIUM become notes; the finding's id is read only to
-recognise the certificate-revocation case, which is reported and not failed. The
-severity is printed in the finding's text as well. A finding's confidence is
-FIRM: the tool observed the weakness on the target, and we did not re-derive it
-ourselves.
+CRITICAL fail and WARN and MEDIUM become notes. The finding's id is read to
+recognise an offered deprecated protocol, the certificate-revocation case
+(reported, not failed), the tool's own scan problems and the
+`security_headers` summary (test 6.2's question, left out). The severity is
+printed in the finding's text as well. A TLS_WEAKNESS finding is FIRM: the tool
+observed the weakness on the target, and we did not re-derive it ourselves; a
+deprecated protocol is CERTAIN, a handshake that succeeded.
 
 Dependency rule:
     Imports from: stdlib, structlog, src.connectors, src.core,
@@ -92,10 +99,10 @@ _OTHER_TESTS_IDS: frozenset[str] = frozenset({"security_headers"})
 # A HIGH/CRITICAL finding whose id says the certificate's revocation status
 # could not be checked (no OCSP/CRL). On an internal gateway with a private CA
 # this is the normal state, not a cleartext-interception risk, so it is reported
-# NOT_VERIFIABLE with a note instead of failing the test (owner, 2026-10-22).
+# NOT_VERIFIABLE with a note instead of failing the test.
 _REVOCATION_MARKERS: tuple[str, ...] = ("revocation",)
 
-# API8:2023, not API2:2023 (2026-10-28): this test carries no credential and
+# API8:2023, not API2:2023: this test carries no credential and
 # judges the gateway's TLS stack (protocol versions, cipher suites, forward
 # secrecy, the certificate chain). Read on the source, API8 lists "Transport
 # Layer Security (TLS) is missing" and "appropriate security hardening is
@@ -106,7 +113,7 @@ _REVOCATION_MARKERS: tuple[str, ...] = ("revocation",)
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.NIST_SP, id="800-52r2"),
-    # ASVS v5.0.0 (read 2026-11-16): 12.1.1 only TLS 1.2 and 1.3, 12.1.2 the
+    # ASVS v5.0.0 (read on the source): 12.1.1 only TLS 1.2 and 1.3, 12.1.2 the
     # recommended cipher suites, 12.2.2 publicly trusted certificates; RFC 8996
     # deprecates TLS 1.0 and 1.1 (MUST NOT be used).
     Reference(standard=Standard.ASVS, id="v5.0.0-12.1.1"),
@@ -116,7 +123,7 @@ _REFERENCES: tuple[Reference, ...] = (
 )
 # The protocol versions no longer allowed, as testssl.sh names them. It rates an
 # offered TLS 1.0 or 1.1 LOW ("offered (deprecated)"), below the severities
-# judged: a gateway offering them passed until 2026-11-16.
+# judged, so an offered deprecated protocol is judged by its id instead.
 _DEPRECATED_PROTOCOLS: frozenset[str] = frozenset({"SSLv2", "SSLv3", "TLS1", "TLS1_1"})
 _OFFERED: str = "offered"
 
@@ -228,9 +235,6 @@ class ExtTest15TlsAnalysis(ExternalToolTest):
     ) -> TestResult:
         """
         SKIP a plain-HTTP base URL: there is no TLS to scan (test 1.5 judges plain HTTP).
-
-        Until 2026-11-16 testssl.sh was run on it, exited 245 and the test ended
-        in ERROR.
         """
         if urlsplit(target.endpoint_base_url()).scheme != _HTTPS:
             return self._skip(

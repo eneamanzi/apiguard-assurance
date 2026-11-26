@@ -37,8 +37,7 @@ sub_tests:
       variant: kong-route-zqxv-unstable
 
     - id: NOT_VERIFIABLE/CATCH_ALL_ROUTE
-      situation: an enabled route covers every path (a `/` prefix, a regex matching a random root path, or no path
-        at all)
+      situation: an enabled route covers every path (a `/` prefix, or a regex matching a random root path)
       expected:
         outcome: NOT_VERIFIABLE
         detail: CATCH_ALL_ROUTE

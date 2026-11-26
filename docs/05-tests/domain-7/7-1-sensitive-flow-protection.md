@@ -28,20 +28,22 @@
 A high-value business flow (OTP request, coupon redemption, sign-up, password reset) resists automated abuse: the
 server throws an anti-automation control in the way (a CAPTCHA or human-verification challenge, or an aggressive
 throttle). A PASS promises a burst of submissions met such a control. The threat (OWASP API6:2023): a script drives
-the flow at machine speed for mass sign-up, OTP flooding or coupon draining.
+the flow at machine speed for mass sign-up, OTP flooding or coupon draining. Distinct from infrastructure rate
+limiting (test `4.1`): a bot can stay within generic limits and still abuse one flow.
+
+**How it is violated.**
+
+- **No anti-automation control on the flow.** The flow accepts submission after submission with no throttle and no
+  challenge: a script tests stolen cards on a payment flow, creates accounts in bulk on a sign-up flow, or floods a
+  victim's phone or inbox through an OTP or password-reset flow.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 7.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `anti_automation_present` | "a sensitive flow must not be drivable by a script: a CAPTCHA / challenge or an aggressive throttle must appear" |
-| left out | the *kind* of control (CAPTCHA vs device check vs step-up) is not distinguished; proof-of-work and risk scoring are not probed |
-
-**Boundary (rule 10):** infrastructure rate limiting on any endpoint is **4.1**; this is the business-flow control on
-a *declared* sensitive flow, where even a modest automated rate is abuse and the control may be a CAPTCHA, not only a
-`429`. Login brute force / enumeration is **1.7**.
+| `anti_automation_present` | **No anti-automation control on the flow**: the configured flow, submitted `burst_size` times identically, meets a `429` or a challenge (a CAPTCHA in the body, a WAF challenge header); a flow that refuses a repeated submission (a sign-up refusing a duplicate account) gives `REFUSED_AFTER_SERVED` |
 
 ### 2.2 Preconditions and reference responses
 
@@ -86,7 +88,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -111,10 +113,25 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The burst is small and sequential: a control that triggers only after many attempts, or a per-hour cap, may be
-  missed.
+- The burst is small and sequential: a control that triggers only after more than `burst_size` attempts, or a
+  per-hour cap, is not seen, and the test reports no control.
 - The kind of control is inferred from the status and body keywords; an unusual challenge body may read as no
   control.
+- Every submission of the burst carries the same body: a flow that refuses a repeated submission (a sign-up refusing
+  a duplicate account, a payment refusing a reused card) answers it as a business refusal, and the test ends
+  `NOT_VERIFIABLE/REFUSED_AFTER_SERVED`.
+- An acceptance (`2xx`) is not proof the flow ran each time: the finding says so.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Slow automation.** A bot that stays under the flow's control (one card a minute) still abuses it: the test
+  sees whether a control appears within a short burst, not whether its threshold suits the flow's value.
+- **CAPTCHA not verified.** The flow asks for a CAPTCHA token but the server does not verify it with the provider:
+  the burst sends no token, valid or forged, so the presence of a challenge counts, not its verification.
+- **Unverified accounts usable.** Accounts work before their email address is confirmed: it needs an account
+  created and a login attempted before confirmation, a flow the test does not drive.
+- **Repeated sign-ups from one device.** No device or behavioural tracking: the burst repeats one identical
+  submission, it does not vary identities or carry device signals.
 
 ## 6. Sources
 
@@ -129,7 +146,8 @@ for an anonymous flow, the common case). `burst_size` (default 12) bounds the bu
 
 ## 8. Outcomes
 
-SKIP without `sensitive_flow`. FAIL when no control appears; PASS when a throttle or a challenge is met.
+SKIP without `sensitive_flow`. FAIL when every submission was accepted (`2xx`) with no control; INCONCLUSIVE when
+the flow refused or could not serve the burst; PASS when a throttle or a challenge is met.
 
 ## 9. Findings
 
@@ -143,8 +161,8 @@ SKIP without `sensitive_flow`. FAIL when no control appears; PASS when a throttl
 
 ## 10. Effects on the target
 
-`CHANGES_DATA`: a small burst of the real flow (e.g. password-reset requests trigger OTP mail). No object is created
-by the test itself.
+`CHANGES_DATA`: a small burst of the real flow (e.g. password-reset requests trigger OTP mail). The test creates no
+object of its own; each accepted submission has the flow's effect (an account, a redemption), not removed.
 
 ## 11. Per gateway
 

@@ -67,8 +67,8 @@ def login_can_revoke(
 
 # The role whose credential each account need means. The engine obtains it
 # before running a test that declares the need, required or optional, so that a
-# declared need is provided and no test logs in for itself (group B,
-# 2026-10-22). A need that is not about an account is absent here.
+# declared need is provided and no test logs in for itself. A need that is not
+# about an account is absent here.
 NEED_ROLES: dict[Need, str] = {
     Need.USER_ACCOUNT: ROLE_USER_A,
     Need.SECOND_USER_ACCOUNT: ROLE_USER_B,

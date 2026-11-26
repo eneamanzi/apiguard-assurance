@@ -166,7 +166,7 @@ def create_resource(
 
     # The JSON body is needed only for a value read from it: a login answering
     # with a session cookie alone (204, no body) reads its credential from the
-    # cookie (`cookie:<name>`, since 2026-11-16).
+    # cookie (`cookie:<name>`).
     from_body = any(not p.startswith(COOKIE_VALUE_PREFIX) for p in resource.values.values())
     body = _json_object(response, resource, name) if from_body else {}
     cookies = _set_cookies(response)

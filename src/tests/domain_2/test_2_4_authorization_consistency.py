@@ -1,8 +1,8 @@
 """
 src/tests/domain_2/test_2_4_authorization_consistency.py
 
-Test 2.4: guarantee "authorization is consistent across equivalent endpoints"
-. OWASP API8:2023.
+Test 2.4: guarantee "authorization is consistent across equivalent endpoints".
+OWASP API8:2023.
 
 An older or alternative version of an operation must enforce the same
 authorization as the documented one. The classic failure is a versioning drift:
@@ -12,9 +12,10 @@ version of the password-reset flow).
 
 The equivalent endpoints are the version siblings derived in Phase 2
 (`version_siblings`): the undocumented API versions next to the documented ones.
-For each documented operation that requires authentication, the test sends the
-**same request without a credential** to both the documented path and its
-sibling, and compares: the documented one must refuse; if the sibling serves it,
+For each documented safe operation, the test sends the **same request without
+a credential** to both the documented path and its sibling, and compares: the
+documented one must refuse (one it serves is public, not judged); if the
+sibling serves it,
 the sibling dropped the check. The violation is proven by contrast (the
 documented operation refuses the very same unauthenticated request), so it does
 not rest on the heuristic alone.
@@ -84,9 +85,9 @@ _REFUSED: frozenset[ResponseCategory] = frozenset(
 
 _REFERENCES: tuple[Reference, ...] = (
     # API9:2023 (Improper Inventory Management): an older version still deployed
-    # without the current version's controls. ASVS v5.0.0 6.3.4 (read
-    # 2026-11-16): no undocumented pathway, the controls enforced consistently;
-    # 8.1.1, cited until then, asks for the policy's documentation.
+    # without the current version's controls. ASVS v5.0.0 6.3.4: no
+    # undocumented pathway, the controls enforced consistently; 8.1.1 is not
+    # cited: it asks for the policy's documentation.
     Reference(standard=Standard.OWASP_API_TOP10, id="API9:2023"),
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-6.3.4"),
@@ -189,7 +190,7 @@ class Test24AuthorizationConsistency(BaseTest):
         store: EvidenceStore,
     ) -> TestResult:
         """
-        Compare each protected operation with its version siblings, no credential.
+        Compare each documented safe operation with its version siblings, no credential.
 
         Args:
             target:  The run's target (surface, derived knowledge, path seed).
@@ -208,7 +209,7 @@ class Test24AuthorizationConsistency(BaseTest):
             groups = self._sibling_pairs(target)
             if not groups:
                 self._record(_SUB, Outcome.NOT_APPLICABLE, "NO_VERSION_SIBLING")
-                return self._finish(message="No protected operation has a version sibling.")
+                return self._finish(message="No documented safe operation has a version sibling.")
             absent: list[str] = [
                 candidate
                 for candidate, pairs in groups.items()
@@ -238,11 +239,12 @@ class Test24AuthorizationConsistency(BaseTest):
     def _sibling_pairs(self, target: TargetContext) -> dict[str, list[tuple[str, str, str]]]:
         """
         The comparison pairs, grouped by version candidate so a whole absent
-        version is skipped with one probe.
+        version is skipped with a few probes (up to three pairs).
 
         For each version-sibling candidate (`/identity/api/v3`) and each
-        documented protected safe-method operation under the same base but a
-        different version, build the sibling path by swapping the version.
+        documented safe-method operation (protected or not by the
+        specification) under the same base but a different version, build the
+        sibling path by swapping the version.
 
         Args:
             target: The run's target (surface, derived facts).
@@ -256,7 +258,7 @@ class Test24AuthorizationConsistency(BaseTest):
             return {}
         # Every safe operation, protected or not by the specification: the test
         # measures that the documented one refuses an anonymous request (a
-        # specification without `security` hid every pair until 2026-11-16).
+        # specification without `security` would otherwise hide every pair).
         protected = [e for e in surface.endpoints if e.method.upper() in _SAFE_METHODS]
         groups: dict[str, list[tuple[str, str, str]]] = {}
         seen: set[tuple[str, str, str]] = set()
@@ -313,7 +315,7 @@ class Test24AuthorizationConsistency(BaseTest):
         # A sibling's 404 is evidence of an absent version only when the
         # documented operation, asked as well, does not answer 404 too: on
         # Forgejo the first three pairs are activitypub reads that answer 404 in
-        # v1, and an existing v2 was taken for an absent one (2026-11-14).
+        # v1, so an existing v2 would otherwise be taken for an absent one.
         informative = 0
         answered = False
         exhausted = True
@@ -345,8 +347,8 @@ class Test24AuthorizationConsistency(BaseTest):
             self._record(_SUB, Outcome.NOT_APPLICABLE, "VERSION_ABSENT")
             return True
         # What a random path right under this version answers, for each
-        # method (cached by the references; until 2026-11-16 one point, of the
-        # last method probed, served every pair).
+        # method (cached by the references): one point per method, not one for
+        # every pair.
         for method, documented, sibling in pairs:
             unknown = context.references.calibration(f"{candidate}/{RANDOM_SEGMENT}", method)
             self._compare(client, store, (method, documented, sibling), target, unknown)
@@ -364,12 +366,13 @@ class Test24AuthorizationConsistency(BaseTest):
         Send the unauthenticated request to the documented path and its sibling.
 
         Args:
-            client:     The run's HTTP client.
-            store:      The test's evidence store.
-            method:     The safe method.
-            documented: The documented (template) path.
-            sibling:    The sibling (template) path.
-            target:     The run's target (path seed).
+            client:  The run's HTTP client.
+            store:   The test's evidence store.
+            pair:    (method, documented path, sibling path): the safe method
+                     and the two template paths.
+            target:  The run's target (path seed).
+            unknown: The calibration point of a random path right under the
+                     sibling's version, for this method.
         """
         method, documented, sibling = pair
         doc_record = _send(
@@ -390,7 +393,7 @@ class Test24AuthorizationConsistency(BaseTest):
                 self._record(_SUB, Outcome.NOT_APPLICABLE, "DOCUMENTED_NOT_PROTECTED")
             else:
                 # A 404, a 5xx, a 429: whether it is protected is not known
-                # (rule 4; it was "not protected" until 2026-11-04).
+                # (rule 4), so not "not protected".
                 self._record(_SUB, Outcome.NOT_VERIFIABLE, "DOCUMENTED_NOT_JUDGEABLE")
             return
         self._step(doc_record)
@@ -410,7 +413,7 @@ class Test24AuthorizationConsistency(BaseTest):
             elif fingerprint_of(sib_record) == unknown.fingerprint:
                 # A random path under the version is served the same (a
                 # catch-all, a single-page app behind `/`): not the operation
-                # (until 2026-11-16 a CERTAIN violation).
+                # and not a violation.
                 self._judge(
                     sib_record,
                     store,
@@ -440,7 +443,12 @@ class Test24AuthorizationConsistency(BaseTest):
                         "authorization to every version, or retire the undocumented one."
                     ),
                     confidence=confidence,
+                    # The documented operation's refusal is half of the proof.
+                    supporting_refs=[doc_record.record_id],
                 ),
+                # CERTAIN rests on the random path under the version, answered
+                # differently: its calibration is cited too.
+                reference_responses=(unknown,) if confidence == Confidence.CERTAIN else (),
             )
             return
         if category == ResponseCategory.NOT_FOUND:

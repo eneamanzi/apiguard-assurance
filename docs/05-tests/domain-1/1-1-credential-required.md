@@ -33,15 +33,36 @@ the credential is genuine beyond being present and well formed (a forged credent
 `1.3`, a revoked one `1.4`), nothing about **which** credential should be accepted (test `2.1`), and nothing about
 a path the gateway has no route for (test `0.2`).
 
+**How it is violated.**
+
+- **Complete bypass.** The operation does not check for a credential: a request with none is served, so anyone
+  reads or changes what the operation holds.
+- **Undeclared public operation.** The specification declares security only for the whole document and does not
+  mark a public operation with `security: []`: an operation that answers without a credential cannot be told from a
+  missing control, and clients, generated gateway policies and reviewers rely on a protection it does not have.
+- **Empty or malformed credential accepted.** The control checks that a credential is present, not what it holds:
+  an empty value, the word `null` or an arbitrary string, where the target expects a credential, is served, so any
+  string authenticates.
+- **Header name in another case.** The control looks the credential header up by its exact spelling: the name in
+  lower or upper case carrying an invalid value is not checked, while the application, which reads header names
+  case-insensitively (RFC 9110), serves the request.
+- **Unprotected path normalisation.** The control matches the path as written while the router normalises it: a
+  request to another spelling of a protected path (`/api/USERS`, `/api/users/`, `//api/users`, `/api/./users`,
+  `/api/x/../users`, `/api%2fusers`, `/api%252fusers`, `/api/users;x=1`) reaches the operation without a
+  credential (CWE-288).
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `no_credential` | "no token": every documented protected operation, not a sample |
-| `malformed_credential` | "empty and malformed token" and "header case variations" |
-| `path_variants` | "path normalisation", from the shared list (`src/core/path_variants.py`) |
+| `no_credential` | **Complete bypass** and **Undeclared public operation**: one request with no credential to every documented operation a security requirement applies to, writes included on random parameter values; FIRM when the operation declares its own requirement, TENTATIVE when only the document's default applies |
+| `malformed_credential` | **Empty or malformed credential accepted** and **Header name in another case**: an empty value, `null` and an arbitrary string in the credential's own placement (header, query parameter or cookie), and the header name in lower and in upper case (header placement only), on the sample |
+| `path_variants` | **Unprotected path normalisation**: the eight variants of `src/core/path_variants.py` (upper-case last segment, trailing slash, double slash, `/./`, `/x/../`, `%2f`, `%252f`, `;param`), without a credential, on the sample |
+
+The sample of `malformed_credential` and `path_variants` is one operation with a safe method (`GET`, `HEAD`,
+`OPTIONS`) per first path segment, among those proven to refuse a request without a credential.
 
 ### 2.2 Preconditions and reference responses
 
@@ -60,13 +81,13 @@ anonymous request (24 such operations on Forgejo + Kong).
 2. **a write is sent on a path whose parameters are random values of the declared type**, never on the operator's
    resources, so that a write which gets through finds no object of theirs to act on. What it creates (a `2xx` with
    a `Location`) is deleted at once; what cannot be deleted is named in a note;
-3. on a sample of the operations proven to require a credential: five credentials that cannot be valid and the
-   eight path variants. **A credential that cannot be valid is sent where and how the target expects a credential**
+3. on a sample of the operations proven to require a credential: five credentials that cannot be valid and up
+   to eight path variants. **A credential that cannot be valid is sent where and how the target expects a credential**
    (`credential_placement`, resolved from the configuration and the specification): nothing after the prefix,
    `null`, an arbitrary string, and the last of those with the header's name in lower and in upper case. A value
    sent under another scheme would be refused for being the wrong scheme and would prove nothing about whether the
-   content is checked: Forgejo expects `Authorization: token <value>`, so a `Bearer` probe never reaches its check
-  . A placement in a query parameter sends the three values there and has no header name
+   content is checked: Forgejo expects `Authorization: token <value>`, so a `Bearer` probe never reaches its check.
+   A placement in a query parameter sends the three values there and has no header name
    to vary, so three cases instead of five; one in a cookie sends them in the `Cookie` header. Where
    no placement is configured, the fallback is `Authorization` with `Bearer`. The sample is one operation per first path segment, which is what
    separates the services behind one gateway, and only operations whose method changes nothing: these sub-tests
@@ -131,7 +152,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 37 of 37 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 37 of 37 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -185,36 +206,49 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- A parametric operation whose answer is the same as a random sibling's cannot be judged: 251 of Forgejo's
-  judgements, mostly writes, which are deliberately sent on random values.
-- A write is judged only where the control runs before the application looks the object up; where the lookup comes
-  first the answer is "no such object" and says nothing.
+- A parametric operation whose answer is the same as a random sibling's cannot be judged: on Forgejo, mostly
+  writes, which are deliberately sent on random values.
 - A `400` to an unauthenticated request shows that validation runs before authentication, which NIST SP 800-228
   REC-API-14 advises against; the test counts it apart and does not call it a violation of this guarantee.
-- A redirect is not followed.
-- Whether the right role is required, not merely some credential, is test `2.1`'s question.
+- A mixed-case header name is not sent: a control that matches the name as written misses at least one of the
+  lower-case and upper-case spellings, which are sent.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Missing control behind an object lookup.** A write whose application looks the object up before the control
+  answers "no such object" to a random object, so a missing control there is not seen: writes are never sent on the
+  operator's objects.
+- **Redirect to the resource.** A request with no credential is redirected to where the resource is served; the
+  redirect is not followed, because it may as well lead to a login page (the control working), and is recorded
+  `REDIRECTED`.
+- **Bypass on an operation outside the sample.** An invalid credential or a path variant served by an operation
+  other than the one sampled for its first path segment, or by a write, is not seen: these sub-tests send several
+  requests on the operator's seeded paths, so only one safe operation per service is tried.
+- **Spellings outside the shared variants.** Another spelling of the path (an encoded dot segment, a case change in
+  a segment other than the last) is not sent: the variants are the shared list of `src/core/path_variants.py`.
 
 ## 6. Sources
 
 - OWASP API2:2023 Broken Authentication: https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/
 - OWASP ASVS v5.0.0-8.2.1, "function-level access is restricted to consumers with explicit permissions":
   https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md
-- OWASP ASVS v5.0.0-6.3.4, "no undocumented pathways ... security controls and authentication strength are enforced
-  consistently" (the path variants): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md
+- CWE-288 Authentication Bypass Using an Alternate Path or Channel (the path variants):
+  https://cwe.mitre.org/data/definitions/288.html
 - NIST SP 800-228 section 3.2.1 (REC-API-11, "the robust authentication and correct processing of authentication
   credentials"): https://doi.org/10.6028/NIST.SP.800-228
 - RFC 9110 section 5.1 (header names are case-insensitive): https://www.rfc-editor.org/rfc/rfc9110.html#section-5.1
 - CWE-306 Missing Authentication for Critical Function: https://cwe.mitre.org/data/definitions/306.html
 
 Two references that look close are not this test's: `ASVS v5.0.0-6.2.1` is the minimum length of a password, and
-`NIST SP 800-63B-4 section 3.2.2` is throttling, which is test `1.7`'s. Each reference of this page was read on its
-source.
+`NIST SP 800-63B-4 section 3.2.2` is throttling, which is test `1.7`'s.
 
 ## 7. Inputs
 
 - the documented operations and, per operation, whether a security requirement applies and **where it is declared**
   (`requires_auth`, `auth_declaration`);
 - `path_seed`, to fill the parameters of a read so that it reaches the control instead of a 404;
+- the credential placement (`credential_placement`, from the configuration and the specification), where the
+  malformed values are sent;
 - the shared path variants.
 
 No configuration parameter, and no credential of its own.
@@ -234,7 +268,7 @@ is rule 2 of the [assessment model](../../04-architecture/03-assessment-model.md
 
 <!-- [[[end]]] -->
 
-Each names the method and path; `evidence_ref` the answer, with the anchor's records as support where the finding rests on them.
+Each names the method and path; `evidence_ref` the answer to the probe; no supporting record.
 
 ## 10. Effects on the target
 

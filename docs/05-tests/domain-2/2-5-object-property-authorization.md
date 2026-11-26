@@ -27,21 +27,31 @@
 
 The API exposes only the properties a user may see, and accepts only the properties a user may set. A PASS promises
 that an object's response carried no sensitive field, and that an object created with extra privileged fields ignored
-them. The threat is Broken Object Property Level Authorization (OWASP API3:2023): excessive data exposure (a
-`passwordHash` in the response) and mass assignment (a client sets `role` or `owner` through the body). ASVS
-v5.0.0-14.2.6 (return only the minimum sensitive data), v5.0.0-8.2.3 (field-level access, the requirement ASVS
-writes for broken object property level authorization), CWE-915.
+them. The threat is Broken Object Property Level Authorization (OWASP API3:2023): filtering and binding happen server
+side, since an attacker reads the raw response and adds to a request fields the interface never sends. ASVS
+v5.0.0-15.3.1 (return only the required subset of an object's fields), v5.0.0-15.3.3 (protection against mass
+assignment), v5.0.0-8.2.3 (field-level access, the requirement ASVS writes for broken object property level
+authorization), CWE-915.
+
+**How it is violated.**
+
+- **Password hash in the response.** The object's response carries a `passwordHash` or a salt: even a hash should
+  not be exposed, since the attacker can try to crack it offline.
+- **Secret or payment data in the response.** The response carries an API key, an access token, a private key, a
+  card number or an SSN in clear, at the top level or in a nested object: the attacker reuses the secret or steals
+  the data.
+- **Mass assignment.** The server binds the whole request body to the object: a client that adds `role`, `owner` or
+  `user_id` to a create request sets a property it may not set, and grants itself a role or makes an object someone
+  else's.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 2.5) |
+| Sub-test | What it verifies |
 |---|---|
-| `no_sensitive_field` | "sensitive field presence: the response must not contain password, passwordHash, ssn, creditCard, apiKey" |
-| `mass_assignment` | "mass assignment protection: an object created passing a field that is not the token's is created ignoring the body's value" |
-| folded in | "role-based field filtering": a field a user must not see is caught by its name in `no_sensitive_field`, for any role; labelling an "admin-only non-sensitive" field generically is not reliable |
-| left out | nested-object filtering beyond the scan depth; UUID entropy (not an authorization question) |
+| `no_sensitive_field` | **Password hash in the response**, **Secret or payment data in the response**: the configured object's first documented read, judged by field name and value, three levels deep and the first five items of each list |
+| `mass_assignment` | **Mass assignment**: `role`, `owner`, `user_id`, `userId`, `created_by`, `author`, `owner_id`, `account_id`, `tenant_id`, `org_id` added to the create body with a string sentinel, the object read back |
 
 ### 2.2 Preconditions and reference responses
 
@@ -50,13 +60,15 @@ value. A short marker (`pwd`, `hash`, `ssn`, `cvv`, `salt`) must be a whole word
 `classname` does not); a longer one may be part of it, separators ignored (`passwordhash`, `accessToken`,
 `API-Key`). As for the value, a null, empty or masked one (mask characters with at most four in clear, as `XXXXXXXXXXXX0796`) discloses
 nothing. A mass assignment is judged by reading the object back and finding a unique sentinel, so the verdict rests on
-the response itself; it needs the read-back to show at least one of the injected field names.
+the response itself; it needs the read-back to show at least one of the probe's field names (`role`, `owner`, ...),
+at any scanned level.
 
 ### 2.3 Probes
 
 Create the object as user_a, read it, scan its field names for sensitive ones; create a second object injecting
 ownership fields (`role`, `owner`, `user_id`, ... each carrying that sentinel; a bound field is recognised by its own name in the read-back object), read it back, and see whether a
-sentinel was kept. Both objects are deleted when their resource has a delete request. An object whose resource has no delete request (a crAPI order), or whose delete fails, stays on the target and is named in a note of the result. CHANGES_DATA.
+sentinel was kept. Both objects are deleted when their resource has a delete request. An object whose resource has no delete request (a crAPI order), or whose delete gets no answer, is named in a note
+of the result; the delete registered at creation is retried at teardown (Phase 6). CHANGES_DATA.
 
 ## 3. Oracle
 
@@ -104,7 +116,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.5", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -138,20 +150,37 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 - Sensitive fields are judged by name (a heuristic): an oddly-named sensitive field is missed, a harmless field with
   a sensitive-looking name is a FIRM, not CERTAIN, finding.
-- Mass assignment probes a fixed set of common ownership field names with string sentinels; a boolean-only privileged
-  field, or a field name outside the set, is not caught (to avoid false positives).
+- Mass assignment shows that a field is bound, not that ownership moved: the injected value is a string sentinel, not
+  another user's identifier, and only the top level of the create body is extended, with the fields it does not set
+  already.
 - The scan descends three levels into the response and reads the first five items of each list; a deeper sensitive
   field, or one only in a later list item, is missed.
-- The object comes from `owned_object_resources` and always will: deriving a candidate object from the target was
-  designed and measured against the three labs and found none, because establishing ownership cannot
-  be made target-agnostic (the measurement and what it means are in
-  [test 2.2's limitations](2-2-object-level-authorization.md#5-limitations)). Without a configured resource this
+- The object comes from `owned_object_resources`: deriving a candidate object from the target finds none on the
+  three labs, because establishing ownership cannot be made target-agnostic (the measurement and what it means are
+  in [test 2.2's limitations](2-2-object-level-authorization.md#5-limitations)). Without a configured resource this
   test gives no verdict.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Sensitive field outside the configured object.** A password hash exposed only by the user's profile
+  (`/users/me`) or a user listing: only the configured object is read, and a profile is not a creatable object (on
+  the labs the objects are a crAPI order and a Forgejo repository).
+- **Role-based filtering missing.** A field only an administrator may see (an internal note, a risk score) is
+  returned to an ordinary user: no administrator read is compared with the user's, and an admin-only field that is
+  not secret by its name cannot be recognised generically.
+- **Nested object over-exposure.** An order embeds its `user` object whole, with email and phone: nested objects
+  are scanned, but personal data are not sensitive names, so only a nested secret is caught.
+- **Privileged field outside the probe.** A boolean-only privileged field (`is_admin: true`), or a field name
+  outside the probe's set, is bound: a boolean reflected in the response cannot be told from a legitimately true
+  one, so only string sentinels under a fixed set of names are sent.
+- **Mass assignment on an update.** A `PATCH` or `PUT` that binds a privileged field: only the create body is
+  extended.
 
 ## 6. Sources
 
 - OWASP API3:2023 Broken Object Property Level Authorization: https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/
-- OWASP ASVS v5.0.0-14.2.6 (minimum sensitive data), v5.0.0-8.2.3 (field-level access, BOPLA): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x23-V14-Data-Protection.md
+- OWASP ASVS v5.0.0-15.3.1 (only the required fields), v5.0.0-15.3.3 (mass assignment): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md
+- OWASP ASVS v5.0.0-8.2.3 (field-level access, BOPLA): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md
 - CWE-213 Exposure of Sensitive Information Due to Incompatible Policies: https://cwe.mitre.org/data/definitions/213.html
 - CWE-915 Improperly Controlled Modification of Dynamically-Determined Object Attributes (mass assignment): https://cwe.mitre.org/data/definitions/915.html
 
@@ -200,5 +229,5 @@ Section [`tests.domain_2.test_2_5`](../../03-reference/01-configuration.md#tests
 
 ## 13. Remediation
 
-Filter responses server-side to the fields the consumer may see (ASVS v5.0.0-14.2.6); bind only an allowlist of
+Filter responses server-side to the fields the consumer may see (ASVS v5.0.0-15.3.1); bind only an allowlist of
 request fields, never the whole body (mass assignment, CWE-915).

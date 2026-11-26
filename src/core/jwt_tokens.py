@@ -36,7 +36,7 @@ class JwtVariant(StrEnum):
 
     ALG_NONE          -- the header's algorithm set to `none` and the signature
                          emptied: the token claims to need no signature.
-    TAMPERED_PAYLOAD  -- a claim changed, the original signature kept: the
+    TAMPERED_PAYLOAD  -- a claim added, the original signature kept: the
                          payload no longer matches what was signed.
     STRIPPED_SIGNATURE -- the signature segment emptied: only header and payload
                          are sent.

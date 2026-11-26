@@ -74,13 +74,15 @@ Execution is sequential.
 
 - `X.Y`: native test for guarantee `Y` of domain `X` in the methodology.
 - `ext.X.Y.tool`: external-tool test for the same guarantee; several tools may cover one guarantee.
-- Guarantee numbers follow the methodology ([catalogue](../06-knowledge/03-guarantees.md)); a missing number is a
-  guarantee with no test, and its catalogue entry says which part of it other tests already cover.
+- Guarantee numbers follow the methodology ([framework](../06-knowledge/02-methodology.md)); a missing number is a
+  guarantee with no test, and its entry in
+  [Guarantees without a test](../06-knowledge/02-methodology.md#guarantees-without-a-test) says which part of it other
+  tests already cover.
 
 ## Page structure
 
 Each page has the same sections: summary table; first what the test checks and how, (1) Guarantee, (2) Test:
-(2.1) Sub-tests and coverage of the methodology, (2.2) Preconditions and reference responses, (2.3) Probes; then
+(2.1) Sub-tests and the failure scenarios they observe, (2.2) Preconditions and reference responses, (2.3) Probes; then
 (3) Oracle, (4) Validation, (5) Limitations, (6) Sources; then the details for running it, (7) Inputs, (8) Outcomes
 (the test status and the per-transaction `outcome`/`detail` in `transaction_log`), (9) Findings, (10) Effects on
 the target, (11) Per gateway, (12) Configuration, (13) Remediation.
@@ -97,4 +99,4 @@ why.
 
 - [`../reference/configuration.md`](../03-reference/01-configuration.md#tests) - per-test parameters
 - [`../reference/report-schema.md`](../03-reference/04-report-schema.md) - how results are serialised
-- [`../06-knowledge/03-guarantees.md`](../06-knowledge/03-guarantees.md) - the full methodology
+- [`../06-knowledge/02-methodology.md`](../06-knowledge/02-methodology.md) - the methodology framework

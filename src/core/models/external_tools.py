@@ -233,8 +233,8 @@ class SchemathesisConfig(BaseExternalToolConfig):
 
     schemathesis is a Python tool run as a subprocess (`schemathesis run`); it
     generates valid and invalid inputs from the OpenAPI specification and flags
-    server errors and schema non-conformance (test ext.3.1.schemathesis). It is
-    run unauthenticated (no credential injected). Install via the extra:
+    server errors (test ext.3.1.schemathesis). With user_a's credential (in a
+    header or a cookie) it runs reads only, otherwise unauthenticated. Install via the extra:
     `pip install "apiguard-assurance[schemathesis]"`.
     """
 
@@ -268,7 +268,7 @@ class SchemathesisConfig(BaseExternalToolConfig):
         le=300,
         description=(
             "How long Schemathesis waits for each generated request (`--request-timeout`); a "
-            "request slower than this counts as failed. Raise it for a slow API."
+            "request slower than this is set aside, not judged. Raise it for a slow API."
         ),
     )
 

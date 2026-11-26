@@ -17,18 +17,18 @@ Base paths (one ffuf run each): the root; the service prefixes derived in Phase 
 documented paths (/identity/api/v2, /api/v1). Words: SecLists
 common-api-endpoints-mazen160.txt and the sensitive-path catalogue
 (src/core/sensitive_paths.py) under every base path; the whole paths of SecLists
-api/api-endpoints.txt each under the longest base path it starts with (from the
+api/api-endpoints.txt each under the longest base path it starts with (the
 root otherwise), so that every ffuf run stays inside one service and its
 calibration holds (on Forgejo, api/v1/... tried from the root reach Forgejo
 through the gateway's /api route while ffuf calibrated on the gateway's own 404:
 212 answers kept); and the user's list (wordlist) under every base path.
 
 Before trusting the search, each base path is calibrated: what an unknown path
-answers there. A base path that refuses an unknown path (401, 403) instead of
-reporting it missing hides its paths from an unauthenticated search, and is
-recorded NOT_VERIFIABLE (crAPI's identity service, 2026-10-21: every path
-answers 401, so ffuf kept nothing and a PASS would have claimed more than was
-verified).
+answers there. A base path that refuses an unknown path (401, 403, or a
+redirect) instead of reporting it missing hides its paths from an
+unauthenticated search, and is recorded NOT_VERIFIABLE (crAPI's identity
+service answers 401 to every path, so ffuf keeps nothing and a PASS would claim
+more than was verified).
 
 Not judged (listed in a note): a path that matches a documented template
 (/repos/a/b for /repos/{owner}/{repo}), a parent of documented paths (/api), the
@@ -42,13 +42,15 @@ Oracle (sub-test undocumented_paths):
                                                   matches /api-docs, which Forgejo answers 404)
     answers like an unknown sibling               NOT_APPLICABLE/LIKE_UNKNOWN (a false
                                                   positive of the tool)
-    the base path refuses an unknown path          NOT_VERIFIABLE/SEARCH_BLIND (401, 403: an
-      instead of reporting it missing              unauthenticated search cannot tell an
-                                                  existing path from a missing one there)
+    the base path refuses an unknown path          NOT_VERIFIABLE/SEARCH_BLIND (401, 403, a
+      instead of reporting it missing              redirect: an unauthenticated search cannot
+                                                  tell an existing path from a missing one)
     calibration unstable                          NOT_VERIFIABLE/CALIBRATION_UNSTABLE
     unavailable, rate limited, no response        NOT_VERIFIABLE/<category>
     ffuf kept more than MAX_CANDIDATES_PER_BASE   NOT_VERIFIABLE/TOOL_CALIBRATION_FAILED
       answers on one base path                    (its own calibration did not hold)
+    a base path not searched to the end within    NOT_VERIFIABLE/SEARCH_INCOMPLETE
+      the time limit
     the search ended with no violation            ENFORCED/NO_UNDOCUMENTED_PATH
 
 Only this question: whether the path requires a credential (1.1), shows
@@ -122,8 +124,8 @@ _REFUSING: frozenset[ResponseCategory] = frozenset(
     {ResponseCategory.UNAUTHENTICATED, ResponseCategory.FORBIDDEN, ResponseCategory.REDIRECT}
 )
 # A redirect counts too: every unknown path sent to a login page (SSO, an
-# oauth2 proxy) hides the protected ones as a 401 does (until 2026-11-16 such a
-# base path was counted as searchable).
+# oauth2 proxy) hides the protected ones as a 401 does, so such a base path is
+# not searchable.
 
 _SUB_TEST: str = "undocumented_paths"
 
@@ -431,8 +433,8 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
         """
         Calibrate every base path searched and count those where a search can tell.
 
-        A base path that refuses an unknown path (401, 403) instead of
-        reporting it missing hides its paths from an unauthenticated search:
+        A base path that refuses an unknown path (401, 403, or a redirect)
+        instead of reporting it missing hides its paths from an unauthenticated search:
         it is recorded NOT_VERIFIABLE, so that the result says what was not
         verified instead of claiming a clean search.
 
@@ -503,8 +505,8 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
                     f"GET {path} (no credential) answered {record.response_status_code} "
                     f"({category.value}), unlike random paths under the same parent (calibration "
                     f"{point.pattern}); the specification documents no operation on this path. "
-                    "Document it or remove it; whether it requires a credential or exposes data "
-                    "is judged by tests 1.1 and 6.4."
+                    "Document it or remove it; whether it requires a credential or shows "
+                    "credentials is judged by tests 1.1 and 6.4."
                 ),
                 confidence=Confidence.FIRM,
             ),
@@ -525,7 +527,8 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
             detail=(
                 f"{result.tool_version or 'ffuf'}; SecLists {release}: {_WORDS_UNDER_BASE} and "
                 f"the {len(SENSITIVE_PATHS)} sensitive paths of the tool under every base path, "
-                f"{_PATHS_FROM_ROOT} from the root"
+                f"{_PATHS_FROM_ROOT} each under the longest base path it starts with (the "
+                "root otherwise)"
                 + (f"; the user's list {user_list}" if user_list else "")
                 + f"; {cfg.rate_limit_rps} requests per second, unauthenticated GET only."
             ),

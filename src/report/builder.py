@@ -642,7 +642,7 @@ def _build_all_rows(result_set: ResultSet) -> list[TestResultRow]:
             cwe_id=result.cwe_id,
             transaction_log=list(result.transaction_log),
             notes=list(result.notes),
-            # Domain-Centric Split fields — copied verbatim from TestResult.
+            # Domain-Centric Split fields: copied verbatim from TestResult.
             source=result.source,
             tool_name=result.tool_name,
             tool_artifact=result.tool_artifact,

@@ -291,7 +291,7 @@ class SigningPolicy(BaseModel):
     replay_unlimited: bool = Field(
         description=(
             "True when the gateway does not check the request's date at all, so a captured "
-            "signed request can be replayed at any time (e.g. APISIX with clock_skew 0)."
+            "signed request can be replayed at any time."
         )
     )
     required_signed_headers: tuple[str, ...] = Field(

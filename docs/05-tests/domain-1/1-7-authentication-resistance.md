@@ -21,7 +21,7 @@
 
 <!-- [[[end]]] -->
 
-**Same group:** tests `1.1` and `1.6`. New guarantee, not in the methodology's catalogue.
+**Same group:** tests `1.1` and `1.6`.
 
 ## 1. Guarantee
 
@@ -34,14 +34,22 @@ below, from the address this run came from. It promises nothing about the streng
 nothing about what the error message discloses beyond the existence of the account (test `6.1`), and nothing about
 the general request budget of the API (test `4.1`).
 
+**How it is violated.**
+
+- **Account enumeration.** A failed authentication for an existing account is answered differently from one for an
+  account that cannot exist, by the message, the status or the time taken: the difference tells an attacker which
+  accounts are real and worth attacking (CWE-204, CWE-208).
+- **Unlimited attempts.** Consecutive failed attempts from one caller are neither slowed nor blocked, so credential
+  stuffing and brute force run at full speed (CWE-307).
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Question |
+| Sub-test | What it verifies |
 |---|---|
-| `account_enumeration` | a failed authentication for an account that exists is answered differently from one for an account that cannot, by what it says or by how long it takes |
-| `repeated_attempts` | consecutive failed attempts are slowed, blocked or answered `429` |
+| `account_enumeration` | **Account enumeration**: by the masked body or the status (three readings per case that must agree; a `500` on every reading of one case is FIRM), and by the time taken (FIRM) |
+| `repeated_attempts` | **Unlimited attempts**: up to 101 failed attempts against the account that cannot exist, from this run's address; limited by a `429` or the refusal status a gateway limit declares (APISIX's `503`), blocked by three consecutive changed answers, slowed by two answers at least 3 times the baseline and 250 ms |
 
 ### 2.2 Preconditions and reference responses
 
@@ -114,7 +122,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.7", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -146,17 +154,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- **Account lockout is not probed.** It can only be measured by failing repeatedly against a real account, which
-  would lock the operator's own test account and break every later test. What is measured is therefore the limit
-  the endpoint applies per caller.
 - A target that limits only after more than 100 consecutive failures is reported as not limiting: 101 is the
   bound, borrowed from NIST SP 800-63B-4 section 3.2.2's per-account limit.
 - A block whose answer is different every time (a body with a request id and no change of status) is not
   recognised, and the series ends in `ATTEMPTS_NOT_LIMITED`: recognising it would also take noise for a block.
 - The timing oracle is a median of three readings over the network this run came from: on a loaded target or a
   distant one it is weaker, which is why it is FIRM and never CERTAIN.
-- Only the login the operator declares is probed. Another authentication endpoint (a password reset, a one-time
-  code) is not, unless it is the configured login.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **No per-account limit.** Failed attempts against one account, spread over many addresses, never lock or slow
+  that account, so a distributed guessing attack on a chosen account is not stopped: measuring it means failing
+  repeatedly against a real account, which would lock the operator's own test account and break every later test,
+  and a distributed attack needs many source addresses. What is measured is the limit per caller.
+- **Another authentication endpoint.** A password reset or a one-time code endpoint discloses an account or allows
+  unlimited guesses: only the login the operator declares is probed.
 
 ## 6. Sources
 
@@ -177,7 +189,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 The login request the operator already declares, as the create request of their login resource
 (`credentials.login_resource`): its method, path, body and authentication, with the placeholders `{username}` and
 `{password}`. This test fills those with values of its own instead of the role's account, so it needs no knowledge
-of the target's login and no parameter of its own. The role's account name comes from the configuration.
+of the target's login and no parameter of its own. The role's account name comes from the configuration. When a
+gateway is configured (optional), its rate limits are read for the refusal status each declares.
 
 ## 8. Outcomes
 
@@ -201,14 +214,15 @@ authenticates with a credential rather than with an account, or the role has no 
 `STRESSES_TARGET`: 6 failed attempts for the comparison and up to 101 more, all but three of them against an
 account that cannot exist. Those three carry a wrong password for **the operator's own account**, so on a target
 that locks an account after a few failures they can count towards that lockout; the 101 cannot, which is why they
-go to an account that does not exist. The run order puts this test last (rule 7). On a target that logs or alerts on failed
+go to an account that does not exist. The run order puts this test after the read-only and data-changing tests (rule 7). On a target that logs or alerts on failed
 authentication, this test will appear in those logs and may raise an alert; whether it does is guarantee 5.2, which
 no test of the tool can check from outside.
 
 ## 11. Per gateway
 
-Independent of the gateway: a rate limit may be applied by the gateway or by the application, and either shows up
-as a `429` or as a growing delay.
+Independent of the gateway: a rate limit may be applied by the gateway or by the application. A limit shows up as a
+`429`, the refusal status a gateway limit declares (read from the gateway when one is configured: APISIX's `503`),
+a block or a growing delay.
 
 ## 12. Configuration
 

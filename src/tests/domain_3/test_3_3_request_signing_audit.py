@@ -1,23 +1,28 @@
 """
 src/tests/domain_3/test_3_3_request_signing_audit.py
 
-Test 3.3: guarantee "data in transit is protected from tampering beyond TLS"
-. An HMAC request signature with a strong
-algorithm and replay protection.
+Test 3.3: guarantee "data in transit is protected from tampering beyond TLS".
+An HMAC request signature with a strong algorithm and replay protection.
 
 The test reads the gateway's signing policies through the adapter and audits
 every enabled one:
 
-    algorithm_strong  no algorithm weaker than SHA-256 (hmac-sha1, hmac-md5 are
-                      broken) -> a weak one is a VIOLATION;
-    replay_protected  a bounded replay window (<= the configured maximum) -> an
-                      unbounded or absent window is a VIOLATION.
+    algorithm_strong  the signature is required (no anonymous fallback) and no
+                      algorithm of forbidden_algorithms is allowed (by default
+                      hmac-md5; hmac-sha1 when the operator adds it) -> an
+                      optional signature or a forbidden algorithm is a VIOLATION;
+    replay_protected  a replay window within the configured maximum, checked on
+                      a date the signature must cover -> an unbounded or too
+                      large window, or one on an unsigned date, is a VIOLATION;
+    content_signed    the signature must cover the body (its digest) and the
+                      method and path -> a body or target it need not cover is
+                      a VIOLATION.
 
 Request signing is an advanced, optional control that most APIs do not use. Its
-**absence is not a failure**: no enabled policy -> NOT_APPLICABLE with a note
-(an architectural gap to assess against the threat model, per the methodology).
-WHITE_BOX (the gateway Admin API), READ_ONLY. Rebuilt on the new base from the
-test on `main`: every enabled policy is audited (not only the first), and the
+**absence is not a failure**: no enabled policy -> every sub-test
+NOT_APPLICABLE and the test SKIP, with a note (an architectural gap to assess
+against the threat model, per the methodology). WHITE_BOX (the gateway Admin
+API), READ_ONLY. Every enabled policy is audited (not only the first), and the
 oracle names the gateway concept, never a gateway's own plugin.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
@@ -52,15 +57,13 @@ log: structlog.BoundLogger = structlog.get_logger(__name__)
 _SUB_ALGO: str = "algorithm_strong"
 _SUB_REPLAY: str = "replay_protected"
 # What the signature must cover: the body (through its digest) and the target
-# (method and path); the guarantee's failure scenario is a changed body
-# (owner, 2026-11-16).
+# (method and path); the guarantee's failure scenario is a changed body.
 _SUB_CONTENT: str = "content_signed"
 
 # Default forbidden HMAC algorithm: HMAC-MD5, which RFC 6151 section 2.3 says not
 # to include in a new protocol design, though its known attacks "do not seem to
 # indicate a practical vulnerability". HMAC-SHA-1 is not forbidden by default:
-# RFC 6194 section 4, "HMAC-SHA-1 remains secure" (both read 2026-11-05; owner
-# decision that day). The operator can add it.
+# RFC 6194 section 4, "HMAC-SHA-1 remains secure". The operator can add it.
 _DEFAULT_FORBIDDEN: tuple[str, ...] = ("hmac-md5", "md5")
 
 # Default maximum replay window: the methodology's 5 minutes (no standard sets it).
@@ -69,8 +72,7 @@ _DEFAULT_MAX_REPLAY_SECONDS: int = 300
 _REFERENCES: tuple[Reference, ...] = (
     # NIST SP 800-107 Rev.1 (the security of HMAC applications) and RFC 6151
     # (HMAC-MD5 not to be used in new designs); ASVS v5.0.0 4.1.5 (per-message
-    # signatures) and 11.4.1 (no MD5 for any cryptographic purpose), read
-    # 2026-11-16.
+    # signatures) and 11.4.1 (no MD5 for any cryptographic purpose).
     Reference(standard=Standard.NIST_SP, id="800-107r1"),
     Reference(standard=Standard.RFC, id="6151", section="2.3"),
     Reference(standard=Standard.ASVS, id="v5.0.0-4.1.5"),
@@ -137,6 +139,12 @@ _ORACLE: tuple[OracleCase, ...] = (
         when="the gateway states no replay window",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="REPLAY_WINDOW_NOT_STATED",
+    ),
+    OracleCase(
+        sub_test=_SUB_REPLAY,
+        when="the gateway states a replay window, not whether the date it checks must be signed",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail="DATE_SIGNING_NOT_STATED",
     ),
     OracleCase(
         sub_test=_SUB_CONTENT,
@@ -270,8 +278,8 @@ class Test33RequestSigningAudit(BaseTest[Test33Params]):
         """Judge whether the signature is required, and its algorithms against the forbidden set."""
         if policy.optional:
             # Kong's `anonymous`, APISIX's `anonymous_consumer`: a request with
-            # no signature or a wrong one goes on as that consumer (until
-            # 2026-11-16 the policy read as enforced).
+            # no signature or a wrong one goes on as that consumer: the policy
+            # does not enforce the signature.
             self._record(
                 _SUB_ALGO,
                 Outcome.VIOLATION,
@@ -362,11 +370,16 @@ class Test33RequestSigningAudit(BaseTest[Test33Params]):
                 ),
             )
             return
+        if policy.date_signed is None:
+            # A window on a date nobody is required to sign bounds nothing
+            # (below): not stated is not verifiable, as for the window.
+            self._record(_SUB_REPLAY, Outcome.NOT_VERIFIABLE, "DATE_SIGNING_NOT_STATED")
+            return
         if policy.date_signed is False:
             # Kong accepts X-Date or Date and requires neither in the signature
             # unless enforce_headers lists both: a captured request re-sent with
-            # a fresh unsigned date passes the clock check (until 2026-11-16
-            # REPLAY_BOUNDED).
+            # a fresh unsigned date passes the clock check, so the window does
+            # not bound replay.
             self._record(
                 _SUB_REPLAY,
                 Outcome.VIOLATION,

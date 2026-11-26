@@ -10,23 +10,24 @@ presents three variants that a server keeping the guarantee refuses, each
 built without any key (src/core/jwt_tokens.py):
 
     unsigned_rejected   the algorithm set to `none`, the signature emptied;
-    tampered_rejected   a claim changed, the original signature kept;
+    tampered_rejected   a claim added, the original signature kept;
     stripped_rejected   the signature segment emptied.
 
 All three test the one failure that matters most: a server that does not
 verify the signature at all. They are sent to an anchor, a documented read
-that answers 2xx with the genuine token (src/tests/helpers/anchor.py), so that
+that answers 2xx with the genuine token and refuses a request without it
+(src/tests/helpers/anchor.py), so that
 a refusal is known to be about the manipulation and not about the endpoint
 refusing everyone. The genuine token is sent there first (the positive
 control); the variant that answers 2xx where the genuine one does is the
 violation.
 
-The variants that need key material (an expired `exp` needs the signing
-key; algorithm confusion needs the public key, which a target may publish,
-crAPI's at /identity/api/auth/jwks.json, but this test neither fetches nor
-implements the attack) are reported
-`NOT_VERIFIABLE/NEEDS_KEY_MATERIAL`, named so the report is honest about what
-was not tried, rather than skipped silently or faked.
+Algorithm confusion needs the public key, which a target may publish
+(crAPI's at /identity/api/auth/jwks.json), but this test neither fetches it
+nor implements the attack: it is reported `NOT_VERIFIABLE/NEEDS_KEY_MATERIAL`,
+named so the report is honest about what was not tried, rather than skipped
+silently or faked. A token re-signed with a chosen claim, which needs the
+signing key, is named in a note.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -95,7 +96,7 @@ _REFUSING: frozenset[ResponseCategory] = frozenset(
 )
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS source 2026-10-22: 9.1.1 "validated using their digital
+    # Read on the ASVS source: 9.1.1 "validated using their digital
     # signature ... before accepting the token's contents" (the whole test);
     # 9.1.2 "only algorithms on an allowlist" (the alg:none bypass).
     Reference(standard=Standard.OWASP_API_TOP10, id="API2:2023"),
@@ -240,8 +241,7 @@ class Test12CredentialCryptographicallyValid(BaseTest):
                 return missing
             parts = auth_parts(target, context, ROLE_USER_A)
             # The token as obtained, not read back from the request parts: a
-            # list of known prefixes ("Bearer ", "token ") missed any other
-            # .
+            # list of known prefixes ("Bearer ", "token ") would miss any other.
             token = context.get_token(ROLE_USER_A)
             if token is None:
                 return self._not_a_credential_token()
@@ -363,8 +363,7 @@ class Test12CredentialCryptographicallyValid(BaseTest):
             return False
         if category == ResponseCategory.SERVED:
             # CERTAIN when the answer is the genuine token's own (same shape):
-            # a 200 carrying an error envelope is served too (until 2026-11-16
-            # always CERTAIN).
+            # otherwise FIRM, since a 200 carrying an error envelope is served too.
             same = fingerprint_of(record) == fingerprint_of(anchor.record)
             # The controls the finding rests on: the genuine token served at the
             # anchor, and the anchor refused without a credential.
@@ -392,8 +391,7 @@ class Test12CredentialCryptographicallyValid(BaseTest):
             )
             return True
         if category not in _REFUSING:
-            # A redirect, a 404, a 408: not a refusal of the token (until
-            # 2026-11-16 every non-2xx was REFUSED).
+            # A redirect, a 404, a 408: not a refusal of the token.
             self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, "NOT_A_REFUSAL")
             return False
         self._judge(record, store, sub_test, Outcome.ENFORCED, "REFUSED")
@@ -450,7 +448,7 @@ class Test12CredentialCryptographicallyValid(BaseTest):
         return self._finish(notes=[InfoNote(title="Not a JWT", detail=reason)])
 
     def _not_a_credential_token(self) -> TestResult:
-        """The placement does not carry a single bearer-style token value."""
+        """No token value was stored for user_a."""
         self._record_all(Outcome.NOT_VERIFIABLE, "NO_TOKEN_VALUE")
         self._record(_SUB_CONFUSION, Outcome.NOT_VERIFIABLE, "NO_TOKEN_VALUE")
         return self._finish()

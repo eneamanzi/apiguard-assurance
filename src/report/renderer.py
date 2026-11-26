@@ -89,7 +89,7 @@ def render_html_report(
     Raises:
         OSError: If the output file cannot be written (permission denied,
                  filesystem full). Not wrapped: the engine logs this error
-                 and continues — a missing report does not change the exit code.
+                 and continues: a missing report does not change the exit code.
         jinja2.TemplateNotFound: If report.html is missing from the templates
                                   directory. This is a packaging error, not a
                                   runtime error.

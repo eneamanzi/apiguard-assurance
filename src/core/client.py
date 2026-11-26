@@ -19,8 +19,7 @@ import httpx directly. This single-point-of-entry design enables:
       serves those spellings. Such a path travels to the transport as a
       request extension (_PATH_AS_WRITTEN), and the transport sends it as the
       request target (_PathAsWrittenTransport); the Host header and the query
-      are those httpx built. Until 2026-11-15 they left as the canonical path
-      while the record showed the variant. A request through a proxy taken
+      are those httpx built, and the record shows what was sent. A request through a proxy taken
       from the environment uses httpx's own transport and its rewriting.
 
 The client does NOT:
@@ -199,7 +198,7 @@ DEFAULT_RETRY_JITTER_SECONDS: float = 1.0
 _FOLDED_HEADER_SEPARATOR: str = ", "
 
 # HTTP exceptions that are considered transient and worth retrying.
-# These are all transport-layer failures — the server never sent a response.
+# These are all transport-layer failures: the server never sent a response.
 # httpx.HTTPStatusError (4xx, 5xx) is NOT in this tuple: a 503 is a valid
 # response that the test must see, not a transient error to hide.
 RETRYABLE_EXCEPTIONS: tuple[type[Exception], ...] = (
@@ -424,7 +423,7 @@ class SecurityClient:
 
         # Test 7.3 sends one burst from several threads through this client: the
         # counter and the collector are read and written under one lock, else two
-        # concurrent requests can get the same record ID (measured 2026-11-03:
+        # concurrent requests can get the same record ID (measured on the labs:
         # about half the IDs duplicated under frequent thread switches).
         self._lock = threading.Lock()
 
@@ -569,7 +568,7 @@ class SecurityClient:
         Raises:
             SecurityClientError: If the request fails after all retry attempts
                 due to a transport-layer error (connection refused, timeout,
-                protocol error). NOT raised for 4xx or 5xx HTTP responses —
+                protocol error). NOT raised for 4xx or 5xx HTTP responses:
                 those are valid responses returned normally.
             RuntimeError: If called outside of a 'with' block (i.e., before
                 __enter__ or after __exit__). This is a programming error in
@@ -596,10 +595,10 @@ class SecurityClient:
         display_url = f"{origin or self._base_url}{path}"
         if params:
             # The query belongs to what was asked (a credential placed in the
-            # query, test 1.1's malformed ones), and until 2026-11-04 the record
-            # showed the path only. Each value is redacted before it is written, and the
-            # query is not encoded, so that a registered secret is matched as it
-            # is: an encoded token would escape the redaction.
+            # query, test 1.1's malformed ones), so the record shows it. Each value
+            # is redacted before it is written, and the query is not encoded, so
+            # that a registered secret is matched as it is: an encoded token would
+            # escape the redaction.
             shown = "&".join(
                 f"{name}={self._secrets.redact(str(value))}" for name, value in params.items()
             )

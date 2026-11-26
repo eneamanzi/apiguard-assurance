@@ -119,7 +119,7 @@ _ETCD_KEY_SERVICE: str = "/apisix/services/{id}"
 
 _PLUGIN_SIGNING: str = "hmac-auth"
 # The plugins that send request logs over the network (APISIX 3.12,
-# conf/config.yaml.example, read 2026-11-04). file-logger writes on the gateway's
+# conf/config.yaml.example). file-logger writes on the gateway's
 # own host: not a separate system (ASVS v5.0.0-16.4.3). syslog sends to a
 # configured host.
 _LOG_SHIPPING_PLUGINS: frozenset[str] = frozenset(
@@ -142,7 +142,7 @@ _LOG_SHIPPING_PLUGINS: frozenset[str] = frozenset(
     }
 )
 # What a logger's record carries of the request (apisix/utils/log-util.lua,
-# get_log_entry, 3.19.0, read in the lab's container 2026-11-17). Each part
+# get_log_entry, 3.19.0, in the lab's container). Each part
 # with whether a data-mask (log phase, priority 1500, before every logger) and
 # a hide_credentials (access phase) take it out of the record:
 #   the default record (get_full_log): every header, read after both; the query
@@ -194,8 +194,9 @@ _HEADER_AUTHORIZATION: str = "authorization"
 _HEADER_COOKIE: str = "cookie"
 _PLUGIN_JWT: str = "jwt-auth"
 # A plugin's `_meta.filter` runs it for part of the traffic only, and
-# `_meta.priority` moves it in the order: a remover with either, or a logger
-# with a priority of its own, removes in part only.
+# `_meta.priority` moves it in the order: a remover with a filter removes in
+# part only, and so does a data-mask with a priority of its own or before a
+# logger with one (hide_credentials acts before any log, whatever the order).
 _META: str = "_meta"
 _META_FILTER: str = "filter"
 _META_PRIORITY: str = "priority"
@@ -210,7 +211,7 @@ _SIGNING_DIGEST: str = "digest"
 _SIGNING_TARGET: str = "@request-target"
 _PLUGIN_BREAKER: str = "api-breaker"
 # Rate limits (https://apisix.apache.org/docs/apisix/plugins/limit-count/ and
-# limit-req/, read 2026-11-15). limit-count allows `count` requests every
+# limit-req/). limit-count allows `count` requests every
 # `time_window` seconds; both may be strings taken from the request, and in
 # `rules` mode a rule is skipped when its key resolves nothing, so only a plain
 # count and window are stated. Its counters are shared by every node with a
@@ -225,7 +226,7 @@ _RATE_SYNC_EVERY_REQUEST: float = -1.0
 # The status of a refused request, for both plugins: `rejected_code` (default 503).
 _RATE_REFUSAL_DEFAULT: int = 503
 # Body-size limits (https://apisix.apache.org/docs/apisix/plugins/client-control/,
-# apisix/plugins/client-control.lua 3.19, read 2026-11-15): max_body_size in
+# apisix/plugins/client-control.lua 3.19): max_body_size in
 # bytes, compared with the request's Content-Length (413 above it); 0 means no
 # restriction.
 _PLUGIN_BODY_SIZE: str = "client-control"
@@ -292,8 +293,7 @@ class ApisixGatewayAdapter(BaseGatewayAdapter):
     def secret_reference_prefixes(self) -> tuple[str, ...]:
         """APISIX's secret and environment references, by their start."""
         # "$secret://vault/1/jack/auth-key" and "$ENV://JACK_AUTH_KEY", also
-        # written "$env://" (apisix.apache.org/docs/apisix/terminology/secret,
-        # read 2026-11-05).
+        # written "$env://" (apisix.apache.org/docs/apisix/terminology/secret).
         return ("$secret://", "$env://")
 
     # ------------------------------------------------------------------
@@ -347,9 +347,9 @@ class ApisixGatewayAdapter(BaseGatewayAdapter):
         Live state of every checked node, from the Control API, and every other
         node of an upstream, from the Admin API, as UNKNOWN.
 
-        An upstream without `checks` is absent from the Control API (until
-        2026-11-16 its nodes were left out, so test 0.4 never tried them); without
-        a Control API every node is UNKNOWN.
+        An upstream without `checks` is absent from the Control API, so its nodes
+        come from the Admin API and test 0.4 tries them too; without a Control API
+        every node is UNKNOWN.
         """
         backends = self._backends()
         checkers = (
@@ -389,7 +389,7 @@ class ApisixGatewayAdapter(BaseGatewayAdapter):
                 )
         # A checked upstream's nodes are in the Control API under the address
         # they resolved to ("172.24.0.4:3000" for "forgejo:3000"): added again
-        # by name, they read as unchecked (2026-11-16 to 2026-11-17).
+        # by name, they would read as unchecked.
         checked = {item.backend for item in items}
         for backend in backends:
             if backend.name in checked:
@@ -1153,12 +1153,12 @@ def _backend_timeout(scope: ConceptScope, name: str, value: object, source: str)
     One APISIX timeout object as the concept, with nginx's default for an unset field.
 
     APISIX sets the upstream timeouts only when the route or the upstream has a
-    `timeout` (apisix/balancer.lua, read in the lab's 3.x container 2026-11-05);
-    otherwise nginx's own proxy timeouts apply, which APISIX's nginx.conf leaves
-    at their default of 60 s (nginx.org, ngx_http_proxy_module:
-    proxy_connect_timeout, proxy_send_timeout, proxy_read_timeout). The Admin API
-    omits the field, so the default is stated here and named in `defaulted`
-    (the test read the omission as "no bound").
+    `timeout` (apisix/balancer.lua, in the lab's 3.x container); otherwise
+    nginx's own proxy timeouts apply, which APISIX's nginx.conf leaves at their
+    default of 60 s (nginx.org, ngx_http_proxy_module: proxy_connect_timeout,
+    proxy_send_timeout, proxy_read_timeout). The Admin API omits the field, so
+    the default is stated here and named in `defaulted`, and the omission is not
+    read as "no bound".
     """
     values = dict(zip(_TIMEOUT_FIELDS, _timeout_values(value), strict=True))
     defaulted = tuple(field for field, seconds in values.items() if seconds is None)

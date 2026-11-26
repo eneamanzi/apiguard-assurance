@@ -4,19 +4,20 @@ src/tests/domain_1/test_1_6_session_cookie_safety.py
 Test 1.6: guarantee "a session the target keeps in a cookie is kept safely".
 
 One sub-test, cookie_attributes: every cookie the login response sets is read
-from the login artefact (TestContext.login_artefact, piece 6) and judged on
-three attributes:
+from the login artefact (TestContext.login_artefact) and judged on four
+properties:
 
     Secure    the cookie is not sent over plain HTTP (CWE-614);
     HttpOnly  the page's scripts cannot read it, so cross-site scripting
               cannot steal the session (CWE-1004);
     SameSite  another site cannot make the browser send it with a request it
-              did not mean to (CWE-1275).
+              did not mean to (CWE-1275);
+    prefix    the name starts with `__Host-` or `__Secure-`, so a subdomain
+              or a plain-HTTP page cannot overwrite it (ASVS v5.0.0-3.3.1).
 
-**Every cookie the login sets is judged, whatever its name.** The old test
-looked for names from a fixed list (`session`, `sid`, `PHPSESSID`,
-`JSESSIONID`, `connect.sid`, ...) and skipped on all three labs; a list of
-names skips exactly the cookie whose name nobody guessed. A cookie the
+**Every cookie the login sets is judged, whatever its name.** A fixed list of
+names (`session`, `sid`, `PHPSESSID`, `JSESSIONID`, `connect.sid`, ...) skips
+exactly the cookie whose name nobody guessed. A cookie the
 response is deleting (an empty value, `Max-Age=0`, a past `Expires`) is left
 alone: it is being cleared, not issued.
 
@@ -77,7 +78,7 @@ _ATTRIBUTES: tuple[tuple[str, str, str, str], ...] = (
 # allows and it restricts nothing, so it counts as absent (RFC 6265bis).
 _SAMESITE_RESTRICTING: frozenset[str] = frozenset({"strict", "lax"})
 # The cookie-name prefixes browsers enforce (RFC 6265bis): ASVS v5.0.0-3.3.1
-# asks for `__Secure-` when `__Host-` is not used (read 2026-11-16).
+# asks for `__Secure-` when `__Host-` is not used.
 _NAME_PREFIXES: tuple[str, ...] = ("__host-", "__secure-")
 
 _ORACLE: tuple[OracleCase, ...] = (
@@ -117,7 +118,7 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
 )
 
-# Each one read on its source, 2026-10-22 (rule 8): ASVS 3.3.1 asks for
+# Each one read on its source (rule 8): ASVS 3.3.1 asks for
 # `Secure`, 3.3.4 for `HttpOnly` on a cookie that scripts must not read, and
 # 3.3.2 for a `SameSite` value "according to the purpose of the cookie", which
 # for a session cookie `None` is not.
@@ -246,7 +247,8 @@ class Test16SessionCookieSafety(BaseTest):
                     evidence_ref=evidence_ref,
                     # The header is the observed fact; that this cookie carries
                     # the session is not (a load balancer's or a CDN's cookie
-                    # is set on the same response): FIRM, CERTAIN until 2026-11-16.
+                    # is set on the same response): CERTAIN only for the cookie
+                    # the configuration reads the credential from, FIRM otherwise.
                     confidence=Confidence.CERTAIN if carries_session else Confidence.FIRM,
                     references=[
                         Reference(standard=Standard.CWE, id=entry),

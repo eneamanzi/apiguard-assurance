@@ -11,7 +11,7 @@ attributes to the tool something it does not do.
 | The question | Where the answer is | What it is worth |
 |---|---|---|
 | **What the tool does** | [`03-reference/`](03-reference/01-configuration.md), [`04-architecture/`](04-architecture/01-overview.md), the per-test pages in [`05-tests/`](05-tests/README.md) | Verified against the code or a run, and in large part generated from the code (47 files carry generated parts, rewritten by `hatch run dev:gen` and checked by `hatch run dev:check`). Cite these for any claim about the tool's behaviour, its oracles or the standards it cites in a finding. |
-| **What the methodology asks for** | [`06-knowledge/`](06-knowledge/README.md): the guarantees catalogue, the state of the art, the tool review | Research, deliberately broader than the tool: it describes checks the tool does not implement and cites standards the tool does not encode. Cite these for the reasoning, never as evidence of what the tool verifies. |
+| **What the methodology asks for** | [`06-knowledge/`](06-knowledge/README.md): the methodology and its guarantees, the state of the art, the tool review | Research, deliberately broader than the tool: it describes checks the tool does not implement and cites standards the tool does not encode. Cite these for the reasoning, never as evidence of what the tool verifies. |
 
 Each guarantee links to its test page, and each test page states the part of the methodology it does not implement,
 so the gap between the two is visible wherever it exists.

@@ -33,33 +33,40 @@ secrecy and authenticated encryption, the certificate chain is valid and trusted
 present. testssl.sh performs the scan; we point it at the gateway's HTTPS listener and judge its findings. We do not
 reimplement the handshake (rule 11).
 
-A PASS promises that testssl.sh reported no HIGH or CRITICAL weakness on the target. It promises nothing about the
+A PASS promises that testssl.sh found no SSLv2, SSLv3, TLS 1.0 or TLS 1.1 offered and reported no HIGH or CRITICAL
+weakness on the target. It promises nothing about the
 HTTP redirect or HSTS (test `1.5`). OWASP API8:2023 (the hardening of the API stack, whose list names TLS); NIST SP 800-52 Rev.2; ASVS v5.0.0-12.1.1 (only the latest TLS
 versions enabled).
 
+**How it is violated.**
+
+- **Deprecated protocol supported.** The server accepts SSLv2, SSLv3, TLS 1.0 or TLS 1.1: an attacker forces a
+  downgrade and decrypts traffic using known weaknesses (BEAST, POODLE).
+- **Weak TLS configuration.** The server offers broken ciphers (NULL, export, RC4, DES), is exposed to a known TLS
+  vulnerability, or presents a certificate that is expired, untrusted or for another host: an attacker decrypts the
+  traffic or impersonates the API.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.5) |
+| Sub-test | What it verifies |
 |---|---|
-| `tls_configuration` | "[audit] enabled protocols are only TLS 1.2/1.3"; "[audit] cipher suites give forward secrecy (ECDHE) and AEAD (GCM), no static RSA key exchange"; "[audit] the certificate is valid, from a trusted CA, CN/SAN match" |
-| reported, not failed | the certificate's revocation status when it cannot be checked (no OCSP/CRL): the normal state of an internal private-CA gateway, not a cleartext-interception risk |
-| left out | SCT / Certificate Transparency (RFC 6962): an issuance control outside testssl's default severity set |
+| `tls_configuration` | **Deprecated protocol supported** (SSLv2, SSLv3, TLS 1.0 or TLS 1.1 offered, CERTAIN) and **Weak TLS configuration**, as far as testssl.sh rates a finding HIGH or CRITICAL (FIRM): NULL, anonymous, export ciphers (CRITICAL) and RC4/DES-class ciphers (HIGH), a known TLS vulnerability, a failed chain of trust or an expired certificate (CRITICAL), a certificate expiring within 30 days or not matching the host (HIGH) |
 
 ### 2.2 Preconditions and reference responses
 
-testssl.sh must be installed (else SKIP). No reference responses: testssl connects to the target itself and its
+testssl.sh must be installed and the base URL must be `https` (else SKIP). No reference responses: testssl connects to the target itself and its
 findings are the evidence. A note states when certificate trust rests on the configured `ca_bundle`.
 
 ### 2.3 Probes
 
 One testssl.sh scan of `host:port`, run as a subprocess through the connector, with `--warnings batch` and no
-terminal input, so that it never waits for a keypress (on a plain-HTTP target it asked "Really proceed?" and waited
-until the timeout). The reproducible command is shown in the report for manual verification;
+terminal input, so that it never waits for a keypress. The reproducible command is shown in the report for manual verification;
 its findings are read from the JSON output. Its exit code is the number of errors or ambiguous results it met
 (testssl.sh's manual, "EXIT STATUS"): the scan completed and its findings are judged, the count goes in a note;
-only 242 and above (its own failures: connectivity, DNS, OpenSSL) are an error. 
+an exit code above 200 is an error (242 and above are its own failures: connectivity, DNS, OpenSSL).
+
 ## 3. Oracle
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_table("ext.1.5.testssl")) ]]] -->
@@ -80,14 +87,14 @@ only 242 and above (its own failures: connectivity, DNS, OpenSSL) are an error.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.1.5.testssl", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `fc60b6f`. 4 of 4 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `26342ac`. 4 of 4 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `tls_configuration/VIOLATION/DEPRECATED_PROTOCOL/CERTAIN` | forgejo-kong: Kong recreated with KONG_SSL_PROTOCOLS=TLSv1 TLSv1.1 TLSv1.2 TLSv1.3 and KONG_SSL_CIPHER_SUITE=old: testssl.sh finds TLS1 and TLS1_1 offered | OK |
 | `tls_configuration/VIOLATION/TLS_WEAKNESS/FIRM` | forgejo-kong: target.tls set to verify: false with no ca_bundle, so testssl.sh runs without --add-ca and rates the private chain cert_chain_of_trust CRITICAL | OK |
 | `tls_configuration/NOT_VERIFIABLE/CERT_REVOCATION_NOT_CHECKABLE` | forgejo-kong: the lab as built: the labs' private CA offers no OCSP or CRL, which testssl.sh rates HIGH | OK |
-| `tls_configuration/NOT_VERIFIABLE/SCAN_INCOMPLETE` | not producible (environment): the page: 'Not produced: `SCAN_INCOMPLETE` (a FATAL entry of testssl.sh with no weakness found)'. In testssl.sh 3.x a FATAL entry without exiting comes only from ip_fatal (a host name that resolves to several addresses, one of which refuses the connection); every other FATAL exits with 242 or above, which the connector turns into ERROR. The labs' base URL is localhost, which resolves to 127.0.0.1 only, and any other name fails the certificate's names (localhost, 127.0.0.1, kong, apisix), which testssl.sh rates as a weakness | - |
+| `tls_configuration/NOT_VERIFIABLE/SCAN_INCOMPLETE` | not producible (environment): In testssl.sh 3.x a FATAL entry without exiting comes only from ip_fatal (a host name that resolves to several addresses, one of which refuses the connection); every other FATAL exits with 242 or above, which the connector turns into ERROR. The labs' base URL is localhost, which resolves to 127.0.0.1 only, and any other name fails the certificate's names (localhost, 127.0.0.1, kong, apisix), which testssl.sh rates as a weakness | - |
 | `tls_configuration/ENFORCED/NO_TLS_WEAKNESS` | forgejo-kong: the lab as built: only TLS 1.2/1.3 with ECDHE + AES-GCM, no HIGH or CRITICAL finding other than revocation | OK |
 
 <!-- [[[end]]] -->
@@ -102,13 +109,27 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Certificate revocation that cannot be checked (no OCSP/CRL) is reported NOT_VERIFIABLE, not FAIL: on a public-CA
-  certificate, enable OCSP so a compromised certificate can be revoked.
-- The oracle rests on testssl.sh's severity class; a version whose output schema changed is warned about
-  (`expected_version`).
-- The HTTP redirect and HSTS are not judged here: see test `1.5`.
+- The oracle rests on testssl.sh's severity class; an installed version other than `expected_version` is warned
+  about (the oracle was written against that version's output).
 - testssl.sh's summary of the HTTP security headers (`security_headers`) is not shown: those headers are test
-  `6.2`'s question (rule 10). 
+  `6.2`'s question (rule 10).
+- Besides an offered deprecated protocol, only what testssl.sh rates HIGH or CRITICAL fails. With the pinned
+  version (3.2.3), obsoleted CBC suites are rated LOW (not shown) and 3DES MEDIUM (a note).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **No forward secrecy.** Static RSA key exchange is offered, or no ECDHE suite, so recorded traffic is decrypted
+  once the server's private key leaks: testssl.sh 3.2.3 rates an offered static-RSA AEAD suite OK and a server with
+  no forward-secret suite at all MEDIUM (a note), below the severities judged.
+- **Certificate not publicly logged.** The certificate carries no Signed Certificate Timestamps (RFC 6962), so a
+  misissued certificate for the host is not detectable: testssl.sh reports Certificate Transparency at INFO, not
+  judged.
+- **Certificate not revocable.** The certificate offers no OCSP or CRL, so a compromised certificate cannot be
+  revoked: reported `NOT_VERIFIABLE/CERT_REVOCATION_NOT_CHECKABLE`, not failed, since it is the normal state of an
+  internal private-CA gateway (on a public-CA certificate, enable OCSP).
+- **Credential over plain HTTP, or HSTS missing.** No TLS at all, plain HTTP accepted or redirected, HSTS missing
+  or weak: the HTTP layer, judged by test `1.5`.
+
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration, whose list of weaknesses names "Transport Layer Security (TLS) is
@@ -117,6 +138,9 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
   about the handshake: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
 - NIST SP 800-52 Rev.2 (TLS configuration): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-52r2.pdf
 - OWASP ASVS v5.0.0-12.1.1 (only the latest TLS versions enabled, e.g. TLS 1.2/1.3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md
+- OWASP ASVS v5.0.0-12.1.2 (only recommended cipher suites, the strongest preferred): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md
+- OWASP ASVS v5.0.0-12.2.2 (publicly trusted TLS certificates on external facing services): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md
+- RFC 8996 (Deprecating TLS 1.0 and TLS 1.1): https://www.rfc-editor.org/rfc/rfc8996.html
 - CWE-326 Inadequate Encryption Strength: https://cwe.mitre.org/data/definitions/326.html
 - testssl.sh: https://testssl.sh/
 
@@ -128,8 +152,10 @@ The HTTPS base URL (`target.endpoint_base_url()`), the tool's timeout and flags
 
 ## 8. Outcomes
 
-SKIP when testssl.sh is not installed. Otherwise FAIL on any HIGH/CRITICAL weakness; PASS when there is none (a
-**partial** PASS when the certificate's revocation could not be checked, which is NOT_VERIFIABLE with a note).
+SKIP when testssl.sh is not installed or the base URL is not `https`. Otherwise FAIL on an offered deprecated
+protocol or any HIGH/CRITICAL weakness; NOT_VERIFIABLE (`SCAN_INCOMPLETE`) when a FATAL entry says the scan did not
+finish and no weakness was found; PASS when there is none (a **partial** PASS when the certificate's revocation
+could not be checked, which is NOT_VERIFIABLE with a note).
 
 ## 9. Findings
 

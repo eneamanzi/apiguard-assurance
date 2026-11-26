@@ -26,32 +26,50 @@
 ## 1. Guarantee
 
 The defensive security headers are present, sound, and consistent across the services of the API. A PASS promises
-`X-Content-Type-Options: nosniff`, a framing protection (a CSP `frame-ancestors` that does not allow any site, or X-Frame-Options when there is
-none), and a CORS policy that does not allow an arbitrary origin with credentials, on every sampled endpoint. OWASP
-API8:2023; ASVS v5.0.0-3.4.2 (CORS), 3.4.4 (nosniff), 3.4.6 (frame-ancestors). 3.4.3 (a script CSP) is not checked here; HSTS is test 1.5's; Permissions-Policy is not
-checked (not in ASVS 3.4). Primary CWE: CWE-1021 (improper restriction of rendered UI layers or frames), the weakness the framing
-sub-test looks for, allowed for mapping in CWE 4.20; CWE-16 is not used because it is a category prohibited for
-mapping.
+`X-Content-Type-Options: nosniff`, a framing protection (a CSP `frame-ancestors` that does not allow any site, or
+X-Frame-Options when there is none), and a CORS policy that allows, with credentials, neither an arbitrary origin (on a
+read or on the preflight of a write), nor the `null` origin (on a read), nor `*`, on every sampled endpoint. OWASP API8:2023; ASVS v5.0.0-3.4.2 (CORS), 3.4.4 (nosniff), 3.4.6 (frame-ancestors).
+Primary CWE: CWE-1021 (improper restriction of rendered UI layers or frames), the weakness the framing sub-test
+looks for, allowed for mapping in CWE 4.20; CWE-16 is not used because it is a category prohibited for mapping.
+
+**How it is violated.**
+
+- **MIME sniffing.** Without `X-Content-Type-Options: nosniff` a browser may run a response it sniffs as script or
+  HTML (an uploaded file, a JSON error echoing input), turning stored data into XSS.
+- **Clickjacking.** No `frame-ancestors` and no `X-Frame-Options`, or a `frame-ancestors` allowing any site: a
+  hostile page frames the application and tricks the user into clicking a state-changing action.
+- **Selective misconfiguration across services.** A header is set on the routes of some services and not on
+  others: the gateway's per-route configuration leaves a hole that the routes checked by hand do not show.
+- **Arbitrary origin trusted with credentials.** The server reflects any `Origin` in
+  `Access-Control-Allow-Origin` together with `Access-Control-Allow-Credentials: true`: any website the user visits
+  reads the user's authenticated responses; granted on the preflight (`OPTIONS` with
+  `Access-Control-Request-Method`), it also lets that site send credentialed writes.
+- **Null origin trusted with credentials.** `Access-Control-Allow-Origin: null` with credentials: any site sends
+  `Origin: null` from a sandboxed iframe, and reads the user's authenticated responses as above.
+- **CORS wildcard with credentials.** `Access-Control-Allow-Origin: *` together with
+  `Access-Control-Allow-Credentials: true`: browsers refuse the combination, but it shows a policy meant to share
+  credentialed responses with any origin, one change (reflecting the origin) away from the previous way.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 6.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `content_type_options` | "X-Content-Type-Options: nosniff" (ASVS 3.4.4) |
-| `framing_protection` | "X-Frame-Options / CSP frame-ancestors" (ASVS 3.4.6) |
-| `cors_not_wildcard` | the arbitrary `Origin` is not granted with credentials; the methodology states it under guarantee 6.3 ("CORS strict"), which has no test of its own, and this test covers that part |
-| consistency | "present on one endpoint and absent on another is a misconfiguration": each check is judged across a sample |
-| left out | HSTS (test 1.5); Permissions-Policy (not in ASVS 3.4) |
+| `content_type_options` | **MIME sniffing** and **Selective misconfiguration across services**: `X-Content-Type-Options: nosniff` (its first value) on every usable sampled answer, absent everywhere (`MISSING`) or on some only (`INCONSISTENT`) |
+| `framing_protection` | **Clickjacking** and **Selective misconfiguration across services**: a CSP `frame-ancestors` not allowing any site, or else `X-Frame-Options` `DENY`/`SAMEORIGIN`, on every usable sampled answer |
+| `cors_not_wildcard` | **Arbitrary origin trusted with credentials**, **Null origin trusted with credentials** and **CORS wildcard with credentials**: on each sampled path, the answers to a `GET` with an arbitrary `Origin`, a `GET` with `Origin: null` and a preflight with the arbitrary `Origin`, the most severe of the three counting (the CORS part of guarantee 6.3, which has no test of its own) |
 
 ### 2.2 Preconditions and reference responses
 
-The attack surface. For CORS, an arbitrary `Origin` is sent and the reflection judged; no other reference.
+The attack surface. For CORS, an arbitrary `Origin` and `null` are sent and their reflection judged; no other
+reference.
 
 ### 2.3 Probes
 
-For each sampled endpoint, one GET (the three header checks) and one GET with an arbitrary `Origin` (CORS).
+For each sampled operation (a `GET` or a `HEAD`, each read with a `GET`), one unauthenticated GET (the two header
+checks) and, when that answer is usable, three CORS probes: a GET with an arbitrary `Origin`, a GET with
+`Origin: null`, and an `OPTIONS` preflight with the arbitrary `Origin` and `Access-Control-Request-Method: POST`.
 READ_ONLY.
 
 ## 3. Oracle
@@ -82,11 +100,12 @@ error page) and is left out; with no usable answer left a sub-test is `NOT_VERIF
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| an answer to the arbitrary `Origin` reflects it with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_ORIGIN_REFLECTED` | CERTAIN |
+| an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_ORIGIN_REFLECTED` | CERTAIN |
+| the answer to `Origin: null` allows `null` with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_NULL_ORIGIN` | CERTAIN |
 | an answer carries `Access-Control-Allow-Origin: *` with credentials (browsers refuse it) | `VIOLATION/CORS_WILDCARD_CREDENTIALS` | FIRM |
 | some answers grant CORS, none to the arbitrary origin with credentials | `ENFORCED/CORS_BOUNDED` | - |
-| no served answer to the arbitrary `Origin` grants it | `ENFORCED/ORIGIN_NOT_ALLOWED` | - |
-| no answer to the arbitrary `Origin` was served, and the refusals (`401`, `403`, ...) grant nothing: the policy of a served answer is not seen | `NOT_VERIFIABLE/PROBE_NOT_SERVED` | - |
+| no served answer to the cross-origin probes grants their origin | `ENFORCED/ORIGIN_NOT_ALLOWED` | - |
+| no answer to the cross-origin probes was served, and the refusals (`401`, `403`, ...) grant nothing: the policy of a served answer is not seen | `NOT_VERIFIABLE/PROBE_NOT_SERVED` | - |
 
 <!-- [[[end]]] -->
 
@@ -115,7 +134,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("6.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -148,32 +167,48 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The sample is one endpoint per service: an inconsistency within a service (route A vs route B of the same prefix)
-  may be missed.
+- The sample is one operation per service prefix, or the 8 shortest operations when no prefix is derived.
 - X-Frame-Options alone is accepted for framing (`XFO_ONLY`, with a note), although ASVS 5.0 marks it obsolete in
   favour of CSP `frame-ancestors`: it still protects browsers. When a CSP `frame-ancestors` is present it decides, as
   in a browser: one allowing any site (`*`, `http:`, `https:`, `http://*`, `https://*`) fails even next to
   `X-Frame-Options: DENY`.
-- CORS is probed with one arbitrary origin and a GET: an `Origin: null` granted with credentials (readable from a
-  sandboxed frame) and the preflight policy of cross-origin writes are not probed.
 - A CORS grant to the arbitrary origin without `Access-Control-Allow-Credentials: true` is `CORS_BOUNDED`: a browser
   then sends no cookie, so the responses it reads are the ones the probing site could fetch itself. ASVS
   v5.0.0-3.4.2 asks for an allowlist even then; that part is not judged.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Missing HSTS.** A man in the middle strips HTTPS from a user's first HTTP request: test `1.5` (`hsts_present`)
+  checks it.
+- **Missing or permissive Content-Security-Policy.** No policy, or one with `default-src *` and no `object-src` or
+  `base-uri` restriction: the policy's content (ASVS v5.0.0-3.4.3) is not judged, only its `frame-ancestors`. An API
+  answers data, not pages that load scripts: the OWASP REST Security Cheat Sheet asks every API response a browser may
+  consume for `frame-ancestors 'none'` and lists the rest of the policy among the headers that add security only to
+  responses rendered as HTML.
+- **No Permissions-Policy.** Browser features the application does not use stay available to injected content: not
+  judged, because it is not an ASVS v5.0.0 V3.4 requirement.
+- **Selective misconfiguration within a service.** A header is set on one route of a service and not on another,
+  or only on unauthenticated answers: one unauthenticated read per service is compared, not every route.
+- **Origin validated by a pattern.** An allow-list matched as a prefix or a suffix (`trusted.com.evil.net`,
+  `eviltrusted.com`) trusts a site the attacker registers: the probes use one unrelated origin and `null`, not
+  look-alikes of an origin the API trusts, which the test does not know.
 
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
 - OWASP ASVS v5.0.0-3.4.2, 3.4.4, 3.4.6 (Web Frontend Security headers): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x12-V3-Web-Frontend-Security.md
+- OWASP REST Security Cheat Sheet, Security Headers (the headers for API responses; CSP beyond `frame-ancestors` only for HTML): https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html#security-headers
 - CWE-1021 Improper Restriction of Rendered UI Layers (clickjacking): https://cwe.mitre.org/data/definitions/1021.html
 
 ## 7. Inputs
 
-A sample of documented GET operations, one per service prefix (`src/tests/helpers/sampling.py`). No credential (the
+A sample of documented `GET` and `HEAD` operations (each read with a `GET`), one per service prefix, or the 8
+shortest operations when no prefix is derived (`src/tests/helpers/sampling.py`). No credential (the
 headers must be on every response, including public ones).
 
 ## 8. Outcomes
 
-SKIP without a documented GET. FAIL on a missing, inconsistent or unsafe-CORS header; PASS when all three hold
+SKIP without a documented GET or HEAD. FAIL on a missing, inconsistent or unsafe-CORS header; PASS when all three hold
 across the sample.
 
 ## 9. Findings
@@ -185,12 +220,14 @@ across the sample.
 - "Clickjacking protection inconsistent across services"
 - "Clickjacking protection missing"
 - "Unsafe CORS: an arbitrary origin is allowed with credentials"
+- "Unsafe CORS: the null origin is allowed with credentials"
 - "CORS allows any origin ('*') together with credentials"
 
 <!-- [[[end]]] -->
 
 Each names how many sampled endpoints and an example. The proof (`evidence_ref`) is the response of that example
-endpoint, and for CORS the answer to the cross-origin probe on it. 
+endpoint, and for CORS the answer to the cross-origin probe on it that showed the grant.
+
 ## 10. Effects on the target
 
 `READ_ONLY`.

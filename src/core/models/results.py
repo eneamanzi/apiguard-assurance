@@ -43,7 +43,7 @@ from src.core.models.http import TransactionSummary
 from src.core.models.standards import Reference, duplicate_references
 
 # ---------------------------------------------------------------------------
-# Finding — unit of technical evidence
+# Finding: unit of technical evidence
 # ---------------------------------------------------------------------------
 
 
@@ -105,7 +105,7 @@ class Finding(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# InfoNote — informational annotation for PASS results
+# InfoNote: informational annotation for PASS results
 # ---------------------------------------------------------------------------
 
 
@@ -129,9 +129,10 @@ class InfoNote(BaseModel):
         The model_validator on TestResult enforces that a PASS result must have
         zero Findings. This is correct: a PASS with findings would be a
         contradiction in terms. However, some tests need to surface contextual
-        information alongside a PASS — for example, Test 4.3 Level 2, which
-        PASSES via a compensating control and needs to explain the architectural
-        difference between a passive healthcheck and a true circuit breaker.
+        information alongside a PASS, for example test 4.3 when a health check
+        stands in for a breaker (HEALTH_CHECK): it passes via a compensating
+        control and needs to explain the architectural difference between a
+        health check and a true circuit breaker.
 
         InfoNote solves this without relaxing the model_validator invariant.
         It is a separate field (TestResult.notes) that the validator does not
@@ -180,7 +181,7 @@ class InfoNote(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# SubTestResult — counters and status of one sub-test, and the status rule
+# SubTestResult: counters and status of one sub-test, and the status rule
 # ---------------------------------------------------------------------------
 
 # The statuses a finished sub-test or test can have, computed from counters.
@@ -408,7 +409,7 @@ def combine_sub_tests(sub_tests: list[SubTestResult]) -> tuple[TestStatus, Cover
 
 
 # ---------------------------------------------------------------------------
-# TestResult — complete outcome of one test execution
+# TestResult: complete outcome of one test execution
 # ---------------------------------------------------------------------------
 
 
@@ -547,11 +548,11 @@ class TestResult(BaseModel):
         ),
     )
 
-    # --- Result origin (ADR-001 §8.5 — promoted to architectural primitive) ---
+    # --- Result origin (ADR-001 §8.5: promoted to architectural primitive) ---
     # Populated by TestRegistry ("native") or ExternalTestRegistry ("external").
     # Drives the Domain-Centric Split in report/builder.py: the builder partitions
-    # each domain's results into two distinct blocks — native controls and external
-    # scanner analysis — based exclusively on this field.
+    # each domain's results into two distinct blocks: native controls and external
+    # scanner analysis: based exclusively on this field.
     # The engine never writes this field; it arrives pre-valorised inside the
     # TestResult returned by execute().
     source: Literal["native", "external"] = Field(
@@ -664,7 +665,7 @@ class TestResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# NotRunEntry — a test of the tool that the run did not execute
+# NotRunEntry: a test of the tool that the run did not execute
 # ---------------------------------------------------------------------------
 
 
@@ -699,7 +700,7 @@ class NotRunEntry(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# ResultSet — ordered collection of all TestResult for one pipeline run
+# ResultSet: ordered collection of all TestResult for one pipeline run
 # ---------------------------------------------------------------------------
 
 
@@ -742,7 +743,7 @@ class ResultSet(BaseModel):
         Priority: FAIL (1) > ERROR or INCONCLUSIVE (3) > CLEAN (0): an
         INCONCLUSIVE test, like an ERROR, is a verification that did not
         complete. A run whose every test was SKIP verified nothing, so it is 3
-        too, not CLEAN (owner decision 2026-11-04); otherwise a
+        too, not CLEAN; otherwise a
         SKIP never affects the code. Exit code 10 (infrastructure error) is
         handled upstream by the engine.
         """

@@ -3,10 +3,10 @@ src/connectors/nuclei.py
 
 NucleiConnector: subprocess-based connector for nuclei template-based scanning.
 
-Status (2026-10-27): dormant, no test uses this connector.
-    The block-6 test review replaced ext.0.1.nuclei with ext.0.1.ffuf, which
+Status: dormant, no test uses this connector.
+    Test ext.0.1.ffuf covers undocumented paths instead, which
     searches a wordlist and re-verifies every hit against the specification, so
-    the shadow-API guarantee no longer needs template matching.  The connector
+    the shadow-API guarantee needs no template matching.  The connector
     is kept ready for a future test, not abandoned: it is complete, version
     pinned and installed by install_tools.sh.  Nothing is missing here.
 
@@ -47,7 +47,7 @@ nuclei JSON export format:
     ZERO FINDINGS CASE: nuclei does NOT create the -je file when no templates
     match.  NucleiConnector handles this by returning results=[] without error.
 
-raw_output contract (ConnectorRawOutput keys — mandatory):
+raw_output contract (ConnectorRawOutput keys: mandatory):
     command      str        Full CLI command as a single string (for reports).
     command_json str        JSON-serialised command list (for evidence.json).
     results      list[dict] Complete unfiltered list of nuclei finding dicts.
@@ -125,8 +125,8 @@ class NucleiConnector(BaseSubprocessConnector):
 
     Version coupling:
         This connector's JSON field access is validated against
-        nuclei v3.8.0 and nuclei-templates v10.4.3 (Step B.0 reconnaissance,
-        2026-05-11).  If the installed binary or templates differ from
+        nuclei v3.8.0 and nuclei-templates v10.4.3 (Step B.0 reconnaissance).
+        If the installed binary or templates differ from
         NucleiConfig.expected_version, ExternalToolTest._warn_if_version_mismatch()
         emits a WARNING before run() is called.
 

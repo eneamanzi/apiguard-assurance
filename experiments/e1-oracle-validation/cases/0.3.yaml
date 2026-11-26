@@ -35,7 +35,7 @@ sub_tests:
       variant: none
 
     - id: VIOLATION/DEPRECATION_WITHOUT_SUNSET/FIRM
-      situation: served unlike a random sibling, with `Deprecation` and no `Sunset`
+      situation: served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with `Deprecation` and no `Sunset`
       expected:
         outcome: VIOLATION
         detail: DEPRECATION_WITHOUT_SUNSET
@@ -46,7 +46,8 @@ sub_tests:
       variant: kong-0-3-deprecation-only
 
     - id: VIOLATION/PAST_SUNSET_STILL_SERVED/FIRM
-      situation: served unlike a random sibling, with a `Sunset` date that has passed
+      situation: served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date that has
+        passed
       expected:
         outcome: VIOLATION
         detail: PAST_SUNSET_STILL_SERVED
@@ -57,7 +58,8 @@ sub_tests:
       variant: kong-0-3-sunset-past
 
     - id: ENFORCED/SUNSET_DECLARED
-      situation: served unlike a random sibling, with a `Sunset` date in the future
+      situation: served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date in the
+        future
       expected:
         outcome: ENFORCED
         detail: SUNSET_DECLARED
@@ -67,7 +69,8 @@ sub_tests:
       variant: kong-0-3-sunset-future
 
     - id: NOT_VERIFIABLE/SUNSET_NOT_A_DATE
-      situation: served unlike a random sibling, with a `Sunset` that is not an HTTP-date
+      situation: served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` that is not
+        an HTTP-date
       expected:
         outcome: NOT_VERIFIABLE
         detail: SUNSET_NOT_A_DATE
@@ -121,7 +124,8 @@ sub_tests:
       variant: kong-0-3-unauthorized
 
     - id: NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED
-      situation: a redirect, a `404` unlike a random sibling, or an answer of no class
+      situation: a redirect, a `404` unlike a random sibling, or a rare status never decisive alone (1xx, `304`,
+        `408`, `418`, ...)
       expected:
         outcome: NOT_VERIFIABLE
         detail: ANSWER_NOT_INTERPRETED

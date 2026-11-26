@@ -23,18 +23,16 @@ deadline is the `Sunset` header's business.
 Whether an operation is still served is never read off the status code. The
 answer is compared with what a random sibling of the same path gives (the
 calibration of src/core/references.py): an answer that differs is the
-operation's own, one that matches says only that nothing is there. The old test
-used a list of statuses it called active, and treated a 404 as the endpoint
-being gone.
+operation's own, one that matches says only that nothing is there; a 404
+alone does not mean the endpoint is gone.
 
 What is probed, and what is not (effect READ_ONLY):
 
     - safe methods only (GET, HEAD). A deprecated operation whose method
       writes is never sent: it is counted NOT_VERIFIABLE and named in a note;
     - a path with parameters is filled from the operator's path_seed
-      (src/tests/helpers/path_resolver.py). All four deprecated operations of
-      the reference lab have parameters, and the old test skipped every path
-      holding "{", which is why the violation it holds was never seen;
+      (src/tests/helpers/path_resolver.py): a deprecated operation often has
+      parameters (all four of the reference lab do);
     - an operation that refuses an unauthenticated request is asked again with
       the user_a credential when one is configured (optional need
       USER_ACCOUNT); refused both ways, nothing is proven and the case is
@@ -95,7 +93,8 @@ _DEPRECATION_HEADER: str = "deprecation"
 
 # The categories in which the answer refuses the request itself: the target did
 # not look at the operation, so nothing about it is proven.
-# Answers that are not the operation running: a redirect, or one of no class.
+# Answers that are not the operation running: a redirect, or a rare status
+# never decisive alone (ResponseCategory.OTHER: 1xx, 304, 402, 408, 418, 451, ...).
 _NOT_AN_ANSWER_OF_THE_OPERATION: frozenset[ResponseCategory] = frozenset(
     {ResponseCategory.REDIRECT, ResponseCategory.OTHER}
 )
@@ -134,24 +133,28 @@ _ORACLE: tuple[OracleCase, ...] = (
         confidence=Confidence.FIRM,
     ),
     OracleCase(
-        when="served unlike a random sibling, with `Deprecation` and no `Sunset`",
+        when="served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with "
+        "`Deprecation` and no `Sunset`",
         outcome=Outcome.VIOLATION,
         detail="DEPRECATION_WITHOUT_SUNSET",
         confidence=Confidence.FIRM,
     ),
     OracleCase(
-        when="served unlike a random sibling, with a `Sunset` date that has passed",
+        when="served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with "
+        "a `Sunset` date that has passed",
         outcome=Outcome.VIOLATION,
         detail="PAST_SUNSET_STILL_SERVED",
         confidence=Confidence.FIRM,
     ),
     OracleCase(
-        when="served unlike a random sibling, with a `Sunset` date in the future",
+        when="served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with "
+        "a `Sunset` date in the future",
         outcome=Outcome.ENFORCED,
         detail="SUNSET_DECLARED",
     ),
     OracleCase(
-        when="served unlike a random sibling, with a `Sunset` that is not an HTTP-date",
+        when="served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with "
+        "a `Sunset` that is not an HTTP-date",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="SUNSET_NOT_A_DATE",
     ),
@@ -173,7 +176,8 @@ _ORACLE: tuple[OracleCase, ...] = (
         detail="REFUSED_BEFORE_ANSWER",
     ),
     OracleCase(
-        when="a redirect, a `404` unlike a random sibling, or an answer of no class",
+        when="a redirect, a `404` unlike a random sibling, or a rare status never decisive alone "
+        "(1xx, `304`, `408`, `418`, ...)",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="ANSWER_NOT_INTERPRETED",
     ),
@@ -200,8 +204,8 @@ class Test03DeprecatedOperations(BaseTest):
     Test 0.3 -- whether a deprecated operation is switched off or declares its sunset.
 
     No primary CWE: the catalogue holds no entry describing an API operation
-    that is still served after being deprecated (checked on CWE 4.20,
-    2026-10-22), and the guarantee rests on the standards in references.
+    that is still served after being deprecated (CWE 4.20), and the guarantee
+    rests on the standards in references.
     """
 
     info = TestInfo(
@@ -332,12 +336,12 @@ class Test03DeprecatedOperations(BaseTest):
             return
         if category == ResponseCategory.METHOD_NOT_ALLOWED:
             # The method is no longer available on the path: the deprecated
-            # operation is switched off, as with a 410 (a 405 that
-            # differed from the siblings was read as "still served").
+            # operation is switched off, as with a 410 (a 405 that differs
+            # from the siblings is not "still served").
             self._judge(record, store, _SUB_DEPRECATED, Outcome.ENFORCED, "METHOD_SWITCHED_OFF")
             return
         if category in _NOT_AN_ANSWER_OF_THE_OPERATION:
-            # A redirect (possibly to the replacement) or an answer of no class
+            # A redirect (possibly to the replacement) or a rare status
             # says neither that the operation still runs nor that it is gone.
             self._judge(
                 record, store, _SUB_DEPRECATED, Outcome.NOT_VERIFIABLE, "ANSWER_NOT_INTERPRETED"
@@ -358,7 +362,7 @@ class Test03DeprecatedOperations(BaseTest):
         if similarity == Similarity.SAME_AS_UNKNOWN:
             # On a path with parameters the siblings are random objects of the
             # same route: answering like them may be the operation gone or the
-            # seeded object not found (until 2026-11-16 NOT_APPLICABLE either way).
+            # seeded object not found, so it is not NOT_APPLICABLE there.
             outcome = Outcome.NOT_VERIFIABLE if parametric else Outcome.NOT_APPLICABLE
             detail = "OBJECT_OR_OPERATION_ABSENT" if parametric else "NOT_SERVED"
             self._judge(
@@ -367,8 +371,7 @@ class Test03DeprecatedOperations(BaseTest):
             return
         if category not in _SERVED_OR_PROCESSED:
             # A 404 unlike the siblings' (a framework's page where the handler's
-            # JSON 404 was expected) is not the operation running (until
-            # 2026-11-16 it was "still served", FIRM).
+            # JSON 404 was expected) is not the operation running.
             self._judge(
                 record, store, _SUB_DEPRECATED, Outcome.NOT_VERIFIABLE, "ANSWER_NOT_INTERPRETED"
             )

@@ -8,10 +8,10 @@ lists status codes of its own; it asks for the category of a response and then
 says, in its oracle, what that category means for its guarantee (an Outcome).
 
 The categories follow RFC 9110 section 15 and the IANA HTTP Status Code
-registry (https://www.iana.org/assignments/http-status-codes/, read
-2026-10-20): every registered code belongs to one category, and a code the
-registry does not list counts as the x00 code of its class, as RFC 9110
-section 15 asks of a recipient that does not recognise a status code. No
+registry (https://www.iana.org/assignments/http-status-codes/): every registered
+code belongs to one category, and a code the registry does not list counts as
+the x00 code of its class, as RFC 9110 section 15 asks of a recipient that does
+not recognise a status code. No
 response at all (timeout, refused connection, TLS error, reset) is
 NO_RESPONSE.
 

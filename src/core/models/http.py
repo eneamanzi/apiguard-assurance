@@ -13,7 +13,7 @@ that govern HTML report size.
                            airbag body previews (embedded in HTML report for
                            every HTTP interaction, including successful ones).
 
-Audit trail design rationale (v1.2 — hybrid model):
+Audit trail design rationale (v1.2: hybrid model):
     The tool maintains two parallel, complementary audit records:
 
     1. EvidenceStore -> evidence.json  (FAIL proof, formal)
@@ -67,7 +67,7 @@ from src.core.redaction import (
 )
 
 # ---------------------------------------------------------------------------
-# EvidenceRecord — formal proof of security violations
+# EvidenceRecord: formal proof of security violations
 # ---------------------------------------------------------------------------
 
 # Maximum length of response body stored in EvidenceRecord, in characters.
@@ -82,7 +82,7 @@ class EvidenceRecord(BaseModel):
     Immutable snapshot of a single HTTP transaction (request + response).
 
     Lives in EvidenceStore (deque, maxlen=100). Stored ONLY for FAIL and
-    explicitly pinned transactions — formal proof that an analyst must be
+    explicitly pinned transactions: formal proof that an analyst must be
     able to reproduce.
 
     Size: ~11 KB per record (dominated by response_body, capped at 10,000
@@ -240,7 +240,7 @@ class EvidenceRecord(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# TransactionSummary — hybrid audit trail entry (metadata + airbag previews)
+# TransactionSummary: hybrid audit trail entry (metadata + airbag previews)
 # ---------------------------------------------------------------------------
 
 
@@ -280,9 +280,9 @@ class TransactionSummary(BaseModel):
     Ultra-lightweight, immutable record of a single HTTP transaction.
 
     Stored in TestResult.transaction_log for EVERY HTTP interaction a test
-    performs — including successful ones that would not appear in EvidenceStore.
+    performs, including successful ones that would not appear in EvidenceStore.
 
-    Design principle — hybrid model (metadata + airbag previews):
+    Design principle: hybrid model (metadata + airbag previews):
         The audit trail serves two purposes: proving COVERAGE (how many
         requests were sent, to which paths, with what outcomes) and enabling
         RAPID TRIAGE without opening evidence.json for every issue.
@@ -295,13 +295,13 @@ class TransactionSummary(BaseModel):
 
         Full payloads for FAIL transactions remain in EvidenceRecord /
         evidence.json. The TransactionSummary body fields are convenience
-        previews only — never the authoritative record.
+        previews only: never the authoritative record.
 
     Size budget (hybrid model):
         ~860 bytes per record × 2885 records (full assessment) ≈ 2.5 MB total.
         Dominated by response_body_preview at max 1 000 chars per record.
         Safe for Python RAM, JSON embedding in HTML, and browser rendering.
-        High-volume Test 4.1 (≤ 150 requests): adds ≤ 130 KB — negligible.
+        High-volume Test 4.1 (≤ 150 requests): adds ≤ 130 KB: negligible.
 
     Cross-referencing:
         When is_fail_evidence=True, the HTML report shows a note:
@@ -449,7 +449,7 @@ class TransactionSummary(BaseModel):
         Airbag truncation is applied transparently here to request_body and
         response_body_preview: values exceeding the module-level constants
         are truncated and suffixed with _TRANSACTION_TRUNCATION_SUFFIX.
-        request_headers are copied verbatim — Authorization is already
+        request_headers are copied verbatim: Authorization is already
         '[REDACTED]' by the EvidenceRecord.headers_must_be_lowercase validator.
 
         Args:

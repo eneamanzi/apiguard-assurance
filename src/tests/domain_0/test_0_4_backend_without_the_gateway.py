@@ -14,21 +14,23 @@ One sub-test, backend_addresses. For every backend the gateway declares, these
 candidate addresses are tried:
 
     the declared address      what the operator configured, as the gateway
-                              states it (Kong gives a name and a port,
-                              "forgejo:3000"; APISIX's Control API gives the
-                              node already resolved, "172.21.0.4:3000"), and
-                              the addresses the gateway states it resolved it
-                              to (Kong, "172.22.0.3:3000"), declared as well;
+                              states it (a Kong Upstream target or Service
+                              host, "forgejo:3000"; an APISIX node, by name
+                              from the Admin API or, for a health-checked
+                              upstream, already resolved by the Control API,
+                              "172.21.0.4:3000"), and the addresses the gateway
+                              states it resolved it to (a Kong Upstream
+                              target, "172.22.0.3:3000"), declared as well;
     the target's own host      with that backend's port ("localhost:8443" and
     with the backend's port   "forgejo:3000" give "localhost:3000"): the common
                               case of a backend whose port is published on the
                               same machine as the gateway. Derived from what the
                               gateway says, not configured (rule 5).
 
-The two are judged differently, and the reason is a measurement of 2026-10-22:
-with the three labs running, "localhost:8000" (the host, and the port of
-crAPI's workshop backend) answers, but what answers is the other lab's gateway,
-not that backend. An HTTP answer at a port of the target's host is therefore
+The two are judged differently: at a port of the target's host another service
+may listen (with the three labs running, "localhost:8000", the host and the
+port of crAPI's workshop backend, answers with another lab's gateway, not that
+backend). An HTTP answer at a port of the target's host is therefore
 evidence only when it is the same answer the gateway gives for the same path;
 an answer at the address the gateway itself declares is evidence either way,
 because the gateway is what says the backend is there.
@@ -43,8 +45,8 @@ between "the backend refuses us" and "we are not there to ask".
 The comparison needs a backend that is up. When the gateway answers the probe
 path that its backend is unavailable (502, 503, 504), a refused connection at
 the backend's address cannot be told from a backend that is down, so nothing
-is tried and the sub-test records NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE (with the
-lab's backend stopped, 2026-11-14, the test reported a PASS).
+is tried and the sub-test records NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE instead
+of a PASS.
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base.
@@ -80,6 +82,9 @@ from src.core.models import (
 from src.core.references import Fingerprint, fingerprint_of
 from src.core.test_metadata import DecisiveAnswer, Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
+
+# The port a URL without one is on, by scheme (RFC 9110 sections 4.2.1, 4.2.2).
+_DEFAULT_PORTS: dict[str, int] = {"http": 80, "https": 443}
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
@@ -277,8 +282,7 @@ class Test04BackendWithoutTheGateway(BaseTest):
             through = self._through_gateway(client, store, probe_path)
             # The comparison must be the backend's own answer: one that says
             # nothing (the gateway's 503, its 429, no answer) leaves nothing to
-            # match a direct answer against (until 2026-11-16 a 429 was used as
-            # the comparison, and no answer was TARGET_NOT_ANSWERING).
+            # match a direct answer against.
             uninformative = self._uninformative(through, _SUB_ADDRESSES)
             if through is None or uninformative is not None:
                 reason = uninformative or ResponseCategory.NO_RESPONSE.value
@@ -351,12 +355,14 @@ class Test04BackendWithoutTheGateway(BaseTest):
             self._record(_SUB_ADDRESSES, Outcome.NOT_APPLICABLE, "ADDRESSES_NOT_SUPPORTED")
             return None
         if answer.status != ConceptStatus.READ:
-            # The shared rule (until 2026-11-16 ADDRESSES_NOT_READABLE).
+            # The shared rule of a concept not accessible.
             self._record(_SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, CONCEPT_NOT_ACCESSIBLE)
             return None
         own = urlsplit(str(target.base_url))
         own_host = own.hostname or ""
-        own_port = own.port
+        # A base URL without a port is on its scheme's default (RFC 3986 section
+        # 3.2.3): the gateway answers there, and must not be asked as a backend.
+        own_port = own.port or _DEFAULT_PORTS.get(own.scheme)
         candidates: list[Candidate] = []
         seen: set[tuple[str, int]] = set()
         for item in answer.items:
@@ -368,14 +374,13 @@ class Test04BackendWithoutTheGateway(BaseTest):
             if _local(host):
                 # 127.0.0.1 or localhost in the gateway's configuration is the
                 # gateway's own host (a sidecar), and here it would be the
-                # tool's: asking it says nothing (until 2026-11-16 it was asked).
+                # tool's: asking it says nothing.
                 self._record(_SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, "GATEWAY_LOCAL_ADDRESS")
                 continue
             # The addresses the gateway states it resolved the target to (Kong
             # gives the name and, apart, its IP) are declared too: the gateway
-            # says the backend is there (owner decision 2026-11-04). They come
-            # before the derived address, which is judged
-            # against the declared ones (_judge_candidate).
+            # says the backend is there. They come before the derived address,
+            # which is judged against the declared ones (_judge_candidate).
             resolved = [
                 r
                 for r in (_host_port(a) for a in item.resolved)
@@ -464,8 +469,8 @@ class Test04BackendWithoutTheGateway(BaseTest):
         port) counts only when the declared address refused too: alone it says
         the port is not published on the gateway's host, not that the backend
         is out of reach (on the Kong labs the declared names do not
-        resolve from the run host, the backends answer there, and 0.4 was PASS
-        on the derived refusals alone).
+        resolve from the run host and the backends answer at their resolved
+        addresses, so the derived refusals alone would give a false PASS).
 
         Args:
             store:     The evidence store.
@@ -527,7 +532,7 @@ class Test04BackendWithoutTheGateway(BaseTest):
         if category_of(through) in _REFUSED:
             # The gateway refused the probe itself (its authentication): a
             # backend answering 200 at its port is not "another service" for
-            # that (until 2026-11-16 it was, the main bypass missed).
+            # that, or the main bypass would be missed.
             self._judge(
                 record, store, _SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, "GATEWAY_REFUSED_PROBE"
             )
@@ -599,9 +604,10 @@ def _probe_path(target: TargetContext) -> str | None:
     """
     The documented path asked at every address, chosen by a stated rule.
 
-    The shortest documented path with no parameters that the specification
-    declares for GET, taking the alphabetically first of equal length so that
-    two runs on one target ask the same path. A path with parameters is not
+    Of the documented paths with no parameters that the specification
+    declares for GET, one without a security requirement first, then the
+    shortest, taking the alphabetically first of equal length so that two
+    runs on one target ask the same path. A path with parameters is not
     used: filling it would ask about an object, not about the address.
 
     Args:

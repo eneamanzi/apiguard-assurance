@@ -60,12 +60,12 @@ _CHALLENGE_KEYWORDS: tuple[str, ...] = (
     "bot detected",
 )
 # Words a challenge uses, but an ordinary refusal too ("invalid code_challenge",
-# "too many recipients"): they count only after a submission was served (until
-# 2026-11-16 they counted from the first, a false ENFORCED).
+# "too many recipients"): they count only after a submission was served (from
+# the first, an ordinary refusal would read as a control).
 _WEAK_CHALLENGE_KEYWORDS: tuple[str, ...] = ("challenge", "too many", "slow down")
 # A WAF's challenge, on any status (a 2xx included): AWS WAF answers 202 or 405
 # with `x-amzn-waf-action: challenge|captcha`, Cloudflare sets `cf-mitigated:
-# challenge` (their documentation, read 2026-11-16).
+# challenge` (their documentation).
 _WAF_CHALLENGE_HEADERS: dict[str, frozenset[str]] = {
     "x-amzn-waf-action": frozenset({"challenge", "captcha"}),
     "cf-mitigated": frozenset({"challenge"}),
@@ -177,7 +177,7 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
         cwe="CWE-799",
         references=(
             Reference(standard=Standard.OWASP_API_TOP10, id="API6:2023"),
-            # Verified on the ASVS v5.0.0 source 2026-10-23: 2.4.1 (anti-automation
+            # ASVS v5.0.0: 2.4.1 (anti-automation
             # defences against rapid repetition of security-sensitive functions).
             Reference(standard=Standard.ASVS, id="v5.0.0-2.4.1"),
         ),
@@ -278,8 +278,7 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             # No submission got even a record of its failure.
             self._record(_SUB, Outcome.NOT_VERIFIABLE, "NO_RESPONSE")
             return
-        # Unavailable, failing or silent: the flow could not be exercised (until
-        # 2026-11-16 all three were named FLOW_UNAVAILABLE).
+        # Unavailable, failing or silent: the flow could not be exercised.
         for record in records:
             uninformative = self._uninformative(record, _SUB)
             if uninformative is not None:

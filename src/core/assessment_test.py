@@ -121,7 +121,7 @@ CONCEPT_NOT_ACCESSIBLE: str = "CONCEPT_NOT_ACCESSIBLE"
 # CONCEPT_NOT_ACCESSIBLE is not one of them: only _unread_concept records it
 # undeclared (by_rule), on every sub-test; a test recording it itself, on one
 # sub-test, declares it in its oracle, so its page and its validation cases
-# show it (until 2026-11-17 four tests recorded it undeclared).
+# show it.
 _SHARED_DETAILS: frozenset[str] = _UNINFORMATIVE_DETAILS
 
 # The skip reason of a test that ran but found nothing it applies to.

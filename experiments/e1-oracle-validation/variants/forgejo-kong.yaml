@@ -3177,8 +3177,9 @@ kong-6-2-orgs-cors-wildcard:
           - if kong.request.get_header("Origin") then kong.response.set_header("Access-Control-Allow-Origin", "*")
             kong.response.set_header("Access-Control-Allow-Credentials", "true") end
 
-kong-6-2-orgs-401:
-  what: a route GET ~/api/v1/orgs$ on forgejo-service whose request-termination answers 401 with no CORS header
+kong-6-2-orgs-cors-null:
+  what: 'a route GET ~/api/v1/orgs$ on forgejo-service whose pre-function (header_filter) sends Access-Control-Allow-Origin:
+    null with Access-Control-Allow-Credentials true to a request with Origin: null, and nothing to another origin'
   changes:
   - kind: kong_entity_add
     list: routes
@@ -3189,6 +3190,30 @@ kong-6-2-orgs-401:
       - ~/api/v1/orgs$
       methods:
       - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          header_filter:
+          - if kong.request.get_header("Origin") == "null" then kong.response.set_header("Access-Control-Allow-Origin",
+            "null") kong.response.set_header("Access-Control-Allow-Credentials", "true") end
+
+kong-6-2-orgs-401:
+  what: a route GET and OPTIONS ~/api/v1/orgs$ on forgejo-service whose request-termination answers 401 with no CORS
+    header
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-6-2-orgs
+      service: forgejo-service
+      paths:
+      - ~/api/v1/orgs$
+      methods:
+      - GET
+      - OPTIONS
       strip_path: false
       protocols:
       - https

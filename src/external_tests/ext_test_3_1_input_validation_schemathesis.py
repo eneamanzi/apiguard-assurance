@@ -9,11 +9,10 @@ consumes from third-party APIs, which this test does not exercise.
 
 Schemathesis generates valid and invalid requests from the OpenAPI
 specification and checks that none makes the server answer with a 5xx: an input
-that reaches code unable to handle it. Two other checks are not run (owner
-decisions 2026-11-04): whether the responses match the specification (the
-documentation, not the input), and whether every invalid input is rejected
-(on Forgejo it reported endpoints without parameters for ignoring a nameless
-extra one, which an HTTP server may do).
+that reaches code unable to handle it. Two other checks are not run: whether
+the responses match the specification (the documentation, not the input), and
+whether every invalid input is rejected (on Forgejo it reports endpoints without
+parameters for ignoring a nameless extra one, which an HTTP server may do).
 We launch it, point it at the specification, and judge its findings (rule 11):
 an operation Schemathesis flags is one whose input is not validated.
 
@@ -21,16 +20,19 @@ an operation Schemathesis flags is one whose input is not validated.
                      each failing operation -> VIOLATION (its input is not
                      handled: a 5xx on a generated input).
 
-It runs unauthenticated (no credential injected). The requests it generates
-include the writes the specification declares: on a target that requires a
-credential for them nothing is created, which is the case on the three labs
-(every operation served without a credential there is a GET), but on an API
-with an unauthenticated write that write is exercised. The effect stays
+With user_a's credential (when configured, and sent in a header or a cookie) it runs the
+reads only (GET), their path parameters fixed by path_seed; without it, it runs
+unauthenticated and every method the specification declares. In that run the
+writes are generated too: on a target that requires a credential for them
+nothing is created, which is the case on the three labs (every operation served
+without a credential there is a GET), but on an API with an unauthenticated
+write that write is exercised. The effect stays
 STRESSES_TARGET, the last slot of the run order: the vocabulary has no value
 for "stresses and may write", and an operator who cannot accept that disables
 the external tools. The deep injection confirmation (sqlmap,
-NoSQLMap, Dalfox, commix) and an authenticated run are not planned, so a
-validation gap behind the credential is outside what this test reports.
+NoSQLMap, Dalfox, commix) is not planned, and with the credential the writes are
+not generated, so a validation gap in a write behind the credential is outside
+what this test reports.
 
 Dependency rule:
     Imports from stdlib, structlog, src.connectors, src.core,
@@ -72,13 +74,13 @@ _MAX_FINDINGS: int = 20
 # 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout).
 _UNAVAILABLE_STATUSES: frozenset[str] = frozenset({"502", "503", "504"})
 # 501 Not Implemented: the method is not served, not a server error on the input
-# (categorize() puts it with 405; until 2026-11-16 it was a finding).
+# (categorize() puts it with 405), so not a finding.
 _NOT_IMPLEMENTED_STATUS: str = "501"
 # How Schemathesis quotes a response status in a failure message: "[503]".
 _QUOTED_STATUS: re.Pattern[str] = re.compile(r"\[(\d{3})\]")
 # How Schemathesis names a test case whose request got no answer within
 # request_timeout_seconds ("Response timeout The server failed to respond within
-# the specified limit of 5000.00ms", measured 2026-11-14): no answer, not a server
+# the specified limit of 5000.00ms"): no answer, not a server
 # error, so not a case of this test's oracle.
 _RESPONSE_TIMEOUT: str = "Response timeout"
 # A failure message lists its failing test cases, each opening with "N. Test
@@ -122,7 +124,7 @@ _COMMAND_CHARS: int = 1000
 
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.ASVS, id="v5.0.0-2.2.1"),
-    # 16.5.3 (read 2026-11-16): fails gracefully when an exception occurs, what
+    # 16.5.3: fails gracefully when an exception occurs, what
     # "no server error to a generated input" checks.
     Reference(standard=Standard.ASVS, id="v5.0.0-16.5.3"),
     Reference(standard=Standard.NIST_SP, id="800-53r5", section="3.19"),
@@ -146,7 +148,7 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
         tags=("input-validation", "injection", "fuzzing"),
         tool="schemathesis",
         # user_a's credential, when configured, lets Schemathesis reach the
-        # operations that need one, GET only (owner decision 2026-11-04).
+        # operations that need one, GET only.
         optional_needs=(Need.USER_ACCOUNT,),
         effect=Effect.STRESSES_TARGET,
         sub_tests=(_SUB,),
@@ -220,7 +222,7 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
         data the tool cannot clean up; the operator's resources (path_seed) then
         fill the path parameters. Without it, or with a credential placed
         in the query (Schemathesis has no option for it), every method runs
-        unauthenticated, as before. The credential is redacted from everything
+        unauthenticated. The credential is redacted from everything
         the tool returns before the result leaves this method: the artifact's
         copy in tools/ is written at once, and its reproduction commands may
         quote a header Schemathesis does not filter.
@@ -243,7 +245,7 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
         assert isinstance(connector, SchemathesisConnector)
         # Schemathesis takes its base path from the base URL and drops the
         # specification's own (basePath '/api/v1' on Forgejo): without it every
-        # generated request missed the API and answered 404.
+        # generated request would miss the API and answer 404.
         surface = target.attack_surface
         base_path = surface.base_path if surface is not None else ""
         result = connector.run(
@@ -288,16 +290,18 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
         # unavailable backend, not the API failing to validate (rule 1): on crAPI
         # 24 of 27 failures were Kong's 503 after its health check tripped. An
         # operation is judged on its other test cases; with none, it is
-        # unavailable (a message mixed a 503 and a real case: 2026-11-04). A case
-        # whose request got no answer in time is no server error either: with the
-        # lab's backend stopped one was reported as a finding (2026-11-14).
+        # unavailable (a message may mix a 503 and a real case). A case whose
+        # request got no answer in time is no server error either (with a lab's
+        # backend stopped, such a case would otherwise be a finding).
         failures: list[dict[str, str]] = []
         unavailable: list[dict[str, str]] = []
+        not_implemented = 0
         for reported_failure in reported:
             message = reported_failure.get("finding", "")
             statuses = set(_QUOTED_STATUS.findall(message))
             if statuses == {_NOT_IMPLEMENTED_STATUS}:
                 self._record(_SUB, Outcome.NOT_VERIFIABLE, "NOT_IMPLEMENTED")
+                not_implemented += 1
                 continue
             cases = _usable_cases(message)
             if cases:
@@ -312,14 +316,17 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
             self._record(_SUB, Outcome.NOT_VERIFIABLE, "OPERATION_NOT_CHECKED")
         # An operation whose every generated request got a 4xx was never reached
         # (on Forgejo a credential Schemathesis makes up answers 401): that no
-        # input made it fail proves nothing (2026-11-04: 371 of 469 operations
-        # were counted as checked on that basis).
+        # input made it fail proves nothing (on Forgejo most operations would
+        # otherwise count as checked on that basis).
         judged = {str(f.get("id")) for f in reported} | set(unchecked)
         only_4xx = [op for op in result.raw_output.get("only_4xx", []) if op not in judged]
         for _ in only_4xx:
             self._record(_SUB, Outcome.NOT_VERIFIABLE, "ONLY_4XX")
         if not failures:
-            checked = operations - len(unavailable) - len(unchecked) - len(only_4xx)
+            # An operation that answers only 501 is not served: not checked either.
+            checked = (
+                operations - len(unavailable) - len(unchecked) - len(only_4xx) - not_implemented
+            )
             if checked <= 0:
                 self._record(_SUB, Outcome.NOT_VERIFIABLE, "NOTHING_CHECKED")
                 return self._finish(

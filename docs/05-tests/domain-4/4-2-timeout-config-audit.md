@@ -35,16 +35,23 @@ gateway's own default, is within the thresholds. It promises nothing about the a
 connection pool, its outbound calls), which the admin plane does not show, and nothing about whether the gateway
 honours the bound: no slow backend is simulated.
 
+**How it is violated.**
+
+- **Timeout above the bound.** The gateway's connect, read or write timeout towards a backend is set above its
+  threshold, or left unset at a gateway default above it (60 s on Kong and under APISIX's nginx): a backend that
+  hangs holds a gateway worker per request for that long, and a handful of slow requests per second fills the
+  workers for every API behind the gateway.
+- **Unbounded timeout.** A timeout of `0`: the gateway waits on a hanging backend without any bound.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 4.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `connect_timeout` | the connect timeout of each backend, against the oracle threshold |
-| `read_timeout` | the read timeout of each backend |
-| `write_timeout` | the write timeout of each backend (the time allowed between two writes) |
-| left out | the application's connection-pool timeouts and the timeouts on outbound calls in application code (no access to the application's configuration), and the behavioural test with a slow mock backend (staging only) |
+| `connect_timeout` | **Timeout above the bound** and **Unbounded timeout**, for the connect timeout of every backend and of every route that sets its own |
+| `read_timeout` | **Timeout above the bound** and **Unbounded timeout**, for the read timeout |
+| `write_timeout` | **Timeout above the bound** and **Unbounded timeout**, for the write (send) timeout: the time allowed between two writes |
 
 ### 2.2 Preconditions and reference responses
 
@@ -108,7 +115,7 @@ judged at its default. Which branches can occur depends on the gateway (section 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 12 of 12 produced cases gave the declared outcome; 6 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 12 of 12 produced cases gave the declared outcome; 6 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -143,20 +150,27 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only the gateway's own timeouts are judged. The application's connection pool and the timeouts of its outbound
-  calls are not visible from the admin plane and are not checked.
 - The thresholds are the methodology's, not the target's: a backend that legitimately needs longer is a finding
   until the parameter is raised and the deviation documented.
-- Nothing is verified behaviourally: a slow backend is not simulated, so the test says the bound is configured, not
-  that the gateway honours it.
 - Every backend the gateway states is judged, also one that no route reaches: its timeouts hold no worker until a
   route uses it, and its finding is about the configuration only.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **No timeout on a database query.** A query that hangs on lock contention blocks an application thread per
+  request until the pool is exhausted: it is the application's configuration or code, which the gateway's admin
+  plane does not show.
+- **External API call without a timeout.** An outbound call to a service that does not answer holds the request for
+  the client library's default, often 60 s or more: the application's code, not visible either.
+- **Bound configured and not honoured.** The gateway is told to stop waiting and does not: nothing is verified
+  behaviourally, since that needs a backend made slow (a staging action).
 
 ## 6. Sources
 
 - OWASP API4:2023 Unrestricted Resource Consumption: https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/
 - NIST SP 800-204A section 4.3 (recommendation SM-DR9: retries, timeouts, circuit breakers configured for access to external resources; no numeric value anywhere in the document): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204A.pdf
-- OWASP ASVS v5.0.0-13.2.6 (connections to separate services follow their documented configuration, connection timeouts among it; Level 3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md. - CWE-400 Uncontrolled Resource Consumption: https://cwe.mitre.org/data/definitions/400.html
+- OWASP ASVS v5.0.0-13.2.6 (connections to separate services follow their documented configuration, connection timeouts among it; Level 3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md
+- CWE-400 Uncontrolled Resource Consumption: https://cwe.mitre.org/data/definitions/400.html
 
 ## 7. Inputs
 
@@ -166,8 +180,9 @@ service) or per route that overrides its backend's timeouts (APISIX). No request
 ## 8. Outcomes
 
 SKIP without a gateway adapter, when the gateway has no such concept, or when no backend is registered.
-INCONCLUSIVE when the Admin API cannot be read: `CONCEPT_NOT_ACCESSIBLE` on every sub-test. FAIL on any violation, one finding each. PASS otherwise, always with `coverage:
-complete`: every field read is judged, so a run that read the timeouts has no not-verifiable case.
+INCONCLUSIVE when the Admin API cannot be read: `CONCEPT_NOT_ACCESSIBLE` on every sub-test. FAIL on any violation, one finding each. PASS otherwise; on Kong and APISIX always
+with `coverage: complete`, since both adapters state every timeout (section 11); a field an adapter does not state
+is `NOT_STATED` and makes the PASS partial.
 
 ## 9. Findings
 
@@ -179,7 +194,8 @@ complete`: every field read is judged, so a run that read the timeouts has no no
 <!-- [[[end]]] -->
 
 One per field above the threshold or unbounded; `<subject>` is "service '<name>'" (a backend) or "route '<name>'".
-The `evidence_ref` of each is the pinned `backend_timeouts` artifact, not an HTTP transaction. 
+The `evidence_ref` of each is the pinned `backend_timeouts` artifact, not an HTTP transaction.
+
 ## 10. Effects on the target
 
 `READ_ONLY`: read-only calls to the gateway's Admin API, nothing sent to the API.

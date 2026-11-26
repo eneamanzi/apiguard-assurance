@@ -15,7 +15,7 @@ Pipeline phase mapping (docs/04-architecture/01-overview.md, "Errors"):
     Phase 5 - External test execution  -> ExternalToolError      [-> TestResult(ERROR)]
     Phase 6 - Resource teardown        -> TeardownError          [WARNING, not propagated]
 
-Design note — tool-not-found does NOT have a dedicated exception:
+Design note: tool-not-found does NOT have a dedicated exception:
     A missing external binary is an expected operational condition, not an
     unexpected error.  It is handled via the ExternalTestRegistry Phase R4
     (_inject_connectors): when is_available() returns False, the registry sets
@@ -67,7 +67,7 @@ class ToolBaseError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# Phase 1 — Configuration loading
+# Phase 1: Configuration loading
 # ---------------------------------------------------------------------------
 
 
@@ -121,7 +121,7 @@ class ConfigurationError(ToolBaseError):
 
 
 # ---------------------------------------------------------------------------
-# Phase 2 — OpenAPI discovery
+# Phase 2: OpenAPI discovery
 # ---------------------------------------------------------------------------
 
 
@@ -134,7 +134,7 @@ class OpenAPILoadError(ToolBaseError):
     the AttackSurface cannot be built and no test has a reliable target.
 
     The source_url field is logged without masking because the OpenAPI
-    spec URL is not a credential — it is a public or semi-public endpoint.
+    spec URL is not a credential: it is a public or semi-public endpoint.
     The underlying_error field preserves the original exception message
     for diagnostic purposes without exposing stack traces to end users.
     """
@@ -170,7 +170,7 @@ class OpenAPILoadError(ToolBaseError):
 
 
 # ---------------------------------------------------------------------------
-# Phase 4 — DAG scheduling
+# Phase 4: DAG scheduling
 # ---------------------------------------------------------------------------
 
 
@@ -271,7 +271,7 @@ def raise_for_test_definition_problems(problems: list[str]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Phase 5 — Test execution
+# Phase 5: Test execution
 # ---------------------------------------------------------------------------
 
 
@@ -343,7 +343,7 @@ class SecurityClientError(ToolBaseError):
 
 
 # ---------------------------------------------------------------------------
-# Helpers — authentication setup
+# Helpers: authentication setup
 # ---------------------------------------------------------------------------
 
 
@@ -396,7 +396,7 @@ class AuthenticationSetupError(ToolBaseError):
 
 
 # ---------------------------------------------------------------------------
-# Phase 6 — Resource teardown
+# Phase 6: Resource teardown
 # ---------------------------------------------------------------------------
 
 
@@ -454,7 +454,7 @@ class TeardownError(ToolBaseError):
 
 
 # ---------------------------------------------------------------------------
-# External tool integration — connectors/
+# External tool integration: connectors/
 # ---------------------------------------------------------------------------
 
 
@@ -475,7 +475,7 @@ class ExternalToolError(ToolBaseError):
 
      This exception is handled inside ExternalToolTest.execute() and converted
      to TestResult(status=ERROR, message=str(exc)) before the engine sees it.
-     The engine never receives ExternalToolError directly — the same pattern
+     The engine never receives ExternalToolError directly: the same pattern
      as SecurityClientError for native tests.
 
      The timed_out field allows the calling test to produce a semantically

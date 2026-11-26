@@ -35,20 +35,31 @@ other undocumented path exists, nor anything about what a path does: whether it 
 
 ASVS v5.0.0-13.4.5 (L2): documentation and monitoring endpoints are not exposed unless explicitly intended.
 
+**How it is violated.**
+
+- **Undocumented path behind a wildcard route.** A catch-all or broad route forwards paths the specification does
+  not hold (`/api/internal/config`, `/api/debug/users`), which answer because the backend assumes the gateway
+  filters: an attacker reaches functions no review covered.
+- **Framework endpoint left exposed.** A monitoring, debugging or documentation endpoint of a framework or server
+  (a health or metrics page, Spring Boot Actuator, a profiler, an interactive API description), or a file served by
+  mistake (`.env`, `.git/config`), answers from outside.
+- **Legacy path behind a broader route.** A path dropped from the documentation (`/api/v1/users`) stays served under
+  a route that still covers documented paths, with none of the attention the documented API gets.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 0.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `undocumented_paths` | path enumeration by fuzzing: implemented with ffuf; case and trailing-slash variants are applied by the tests that judge a control on the path (1.1) |
+| `undocumented_paths` | **Undocumented path behind a wildcard route**, **Framework endpoint left exposed** (the 38 paths of the sensitive-path catalogue, `src/core/sensitive_paths.py`, under every base path), **Legacy path behind a broader route**: ffuf searches the lists under every base path with unauthenticated `GET`, and each undocumented path it keeps is requested again and compared with random siblings |
 
 ### 2.2 Preconditions and reference responses
 
 Calibration (`src/core/references.py`), measured once per run and shared by every test:
 
 - **each base path searched** is calibrated before its result is trusted: what an unknown path answers there. A base
-  path that refuses an unknown path (401, 403) instead of reporting it missing hides its paths from an
+  path that refuses an unknown path (401, 403, or a redirect) instead of reporting it missing hides its paths from an
   unauthenticated search, and is recorded `NOT_VERIFIABLE/SEARCH_BLIND` instead of counting as verified;
 - **each undocumented candidate** is compared with random siblings under its parent; a point whose two random
   answers differ cannot judge.
@@ -101,7 +112,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.0.1.ffuf", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `fc60b6f`. 11 of 11 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `26342ac`. 11 of 11 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -130,14 +141,30 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
 ## 5. Limitations
 
 - The search finds what the lists contain.
-- A path that answers "not found" without a credential is not reported, even when it exists (an application that
-  hides its endpoints behind a 404, as crAPI's dashboard does): without a credential nothing proves it.
 - A service that answers every unauthenticated request the same way (crAPI's identity: 401 to any path) hides its
   paths from the search: ffuf is never given credentials. The result says so (`SEARCH_BLIND`) instead of claiming a
   clean search, and when no base path can tell, the sub-test is INCONCLUSIVE.
 - ffuf's own requests are not TLS-verified (`InsecureSkipVerify` is hard-coded in ffuf): it sends no credentials,
   the run's TLS check verified the target, and every candidate is requested again with the verified client.
-- Endpoints known only to a JavaScript front end need a crawler (not used).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Undocumented path outside the lists.** A path no list holds is never tried: the search finds what the lists
+  contain (a deeper list can be given as `wordlist`).
+- **Undocumented path hidden behind a not-found answer.** A path that answers "not found" without a credential (an
+  application that hides its endpoints behind a 404, as crAPI's dashboard does) is not reported even when it exists:
+  without a credential nothing proves it.
+- **Undocumented path served to another method only.** A path that answers only `POST` or another method is not
+  seen: the search sends `GET` only, and the words as written (no case or trailing-slash variants).
+- **Endpoint known only to a front end.** A path that only a JavaScript client names is in no list: finding it needs
+  a crawler, which is not used.
+- **Undeclared method served.** A documented path accepting a method the specification does not declare: test `0.1`
+  (`undeclared_methods`), which probes the documented paths.
+- **TRACE enabled.** A server echoing `TRACE`: test `0.1` (`undeclared_methods`).
+- **Undocumented version left active.** A version next to the documented ones still answering: test `0.1`
+  (`undocumented_versions`), from the versions the specification reveals.
+- **Route for an unreviewed API.** A gateway route under which nothing is documented: test `0.1`
+  (`gateway_route_drift`), which reads the gateway's routes.
 
 ## 6. Sources
 
@@ -154,15 +181,17 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
   version directories of the documented paths (`/api/v1/`, `/identity/api/v2/`, ...).
 - **Words** under every base path: SecLists `Discovery/Web-Content/common-api-endpoints-mazen160.txt` (174 API words)
   and the tool's 38 sensitive paths (`src/core/sensitive_paths.py`: Spring Boot Actuator, profilers, debuggers,
-  status pages, API descriptions, `.env`, `.git`, each with its source); from the root also SecLists
-  `Discovery/Web-Content/api/api-endpoints.txt` (285 whole paths); the user's list (`wordlist`), optional.
+  status pages, API descriptions, `.env`, `.git`, each with its source); the whole paths of SecLists
+  `Discovery/Web-Content/api/api-endpoints.txt` (285), each under the longest base path it starts with (the root
+  otherwise), so that each ffuf run stays inside one service; the user's list (`wordlist`), optional.
 - **Specification:** the documented paths (to leave them out) and its own URL.
 
 ## 8. Outcomes
 
 SKIP when ffuf is not installed or `external_tools.ffuf` is disabled; ERROR when the SecLists lists are missing
-(`install_tools.sh` not run) or ffuf fails or reaches `timeout_seconds`, including during a search: ffuf stops
-itself at its `-maxtime` with exit code 0 and a partial output, which is not a finished search with nothing found.
+(`install_tools.sh` not run), or ffuf fails, or it overruns its time limit by more than a 15 s grace. Each ffuf run
+gets `-maxtime` set to what is left of `timeout_seconds`; reaching it is not an ERROR: the base path being searched
+and every later one are `NOT_VERIFIABLE/SEARCH_INCOMPLETE`, and the base paths finished before are judged.
 
 ## 9. Findings
 
@@ -176,8 +205,9 @@ itself at its `-maxtime` with exit code 0 and a partial output, which is not a f
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: thousands of unauthenticated `GET` requests at `rate_limit_rps` (default 30 per second), then one
-`GET` per candidate. Nothing is created or changed.
+`STRESSES_TARGET`: thousands of unauthenticated `GET` requests at `rate_limit_rps` (default 30 per second), then by
+the test two calibration requests per base path searched and per candidate's parent (when no other test measured
+them) and one `GET` per candidate. Nothing is created or changed.
 
 ## 11. Per gateway
 

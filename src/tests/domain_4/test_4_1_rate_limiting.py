@@ -63,6 +63,9 @@ from src.tests.helpers.route_limits import RouteLimits, limits_for_request
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
 _SUB_LIMIT: str = "limit_enforced"
+# The header a limit's refusal tells the client when to retry with (RFC 9110
+# section 10.2.3), lowercase as EvidenceRecord.response_headers keeps it.
+_RETRY_AFTER: str = "retry-after"
 _SUB_SPOOF: str = "ip_spoofing_resisted"
 
 # The headers that carry a client address, all set to the same random address
@@ -200,7 +203,8 @@ class Test41Params(BaseModel):
         default=150,
         description=(
             "The largest burst the test sends: the burst when the gateway's limits cannot be read, "
-            "and the cap of the one sized from them. The burst stops at the first 429."
+            "and the cap of the one sized from them. The burst stops at the first refusal by a "
+            "limit (a 429, or the status the gateway states for its limit)."
         ),
     )
     probe_path: str = Field(
@@ -241,7 +245,7 @@ class Test41RateLimiting(BaseTest[Test41Params]):
         strategy=TestStrategy.BLACK_BOX,
         cwe="CWE-770",
         references=(
-            # ASVS v5.0.0 2.4.1 (read 2026-11-16): anti-automation controls
+            # ASVS v5.0.0 2.4.1: anti-automation controls
             # against excessive calls to application functions.
             Reference(standard=Standard.OWASP_API_TOP10, id="API4:2023"),
             Reference(standard=Standard.ASVS, id="v5.0.0-2.4.1"),
@@ -437,7 +441,7 @@ class Test41RateLimiting(BaseTest[Test41Params]):
         """
         if plain.limited is not None:
             self._judge(plain.limited, store, _SUB_LIMIT, Outcome.ENFORCED, "RATE_LIMITED")
-            return [], False
+            return _retry_after_note(plain.limited), False
         if plain.failing is not None:
             self._record(_SUB_LIMIT, Outcome.NOT_VERIFIABLE, plain.failing)
             return [], False
@@ -627,6 +631,27 @@ class _Flood:
         return bool(self._limits) and all(
             _exceeded(limit, answered, seconds) for limit in self._limits
         )
+
+
+def _retry_after_note(limited: EvidenceRecord) -> list[InfoNote]:
+    """
+    A note when the limit's refusal does not say when to come back.
+
+    RFC 6585 (section 4) lets a `429` carry `Retry-After`, it does not require
+    it: a refusal without one is noted, not judged.
+    """
+    if _RETRY_AFTER in limited.response_headers:
+        return []
+    return [
+        InfoNote(
+            title="Rate-limit refusal without Retry-After",
+            detail=(
+                f"The refusal ({limited.response_status_code}, record {limited.record_id}) "
+                "carries no Retry-After header: a client is not told when to retry, and a "
+                "well-behaved one retries blindly (RFC 6585 section 4, RFC 9110 section 10.2.3)."
+            ),
+        )
+    ]
 
 
 def _distinct_limits(routes: tuple[RouteLimits[RateLimit], ...]) -> list[RateLimit]:

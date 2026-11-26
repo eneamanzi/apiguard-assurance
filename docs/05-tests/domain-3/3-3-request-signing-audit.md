@@ -25,23 +25,40 @@
 
 ## 1. Guarantee
 
-Where the gateway signs requests (an HMAC beyond TLS), the signature uses a strong algorithm and bounds replay. A
-PASS promises every enabled signing policy uses SHA-256 or stronger, a bounded replay window, and a signature that
-must cover the body (its digest) and the method and path. The threat: a
-trusted intermediary proxy tampers with a request, or replays a captured signed one. NIST SP 800-107. Request
-signing is an advanced, optional control: its **absence is not a failure** (NOT_APPLICABLE with a note), only a weak
-present configuration is.
+Where the gateway verifies request signatures (an HMAC beyond TLS), the signature is required, uses a strong
+algorithm, covers the content and bounds replay. A PASS promises every enabled signing policy requires the signature
+(no anonymous fallback), allows no algorithm of `forbidden_algorithms` (by default HMAC-MD5; HMAC-SHA-1 when the
+operator adds it), bounds replay with a window checked on a date the signature must cover, and requires the body (its
+digest) and the method and path in the signature. The threat: a trusted intermediary proxy tampers with a request,
+or replays a captured signed one. NIST SP 800-107. Request signing is an advanced, optional control: its **absence
+is not a failure** (every sub-test NOT_APPLICABLE, the test SKIP, with a note), only a weak present configuration
+is. Every requirement is read from the gateway's configuration: what a client may sign but the gateway does not
+require is missing.
+
+**How it is violated.**
+
+- **Signature optional.** The policy lets a request with no signature, or a wrong one, through as an anonymous
+  consumer: an unsigned or forged request is not refused.
+- **Weak algorithm.** The policy accepts HMAC-MD5 (RFC 6151: not to be used in new designs), or another algorithm
+  the operator forbids (HMAC-SHA-1 is not weak in itself, RFC 6194: "HMAC-SHA-1 remains secure").
+- **Replay.** The request's date is never checked, or the accepted clock difference is above
+  `max_replay_window_seconds`: a captured signed request is accepted again long after it was sent.
+- **Replay with a refreshed date.** The date is checked but need not be in the signature: the attacker re-sends a
+  captured request with a fresh date header and it passes the window.
+- **Tampering by a trusted proxy.** The body is not checked against a digest, or the digest need not be in the
+  signature: a proxy changes the amount of a transfer and the signature still verifies.
+- **Request redirected to another operation.** The signature need not cover the method and path: a captured signed
+  request is re-sent to another operation and still verifies.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 3.3) |
+| Sub-test | What it verifies |
 |---|---|
-| `algorithm_strong` | "the algorithm is SHA-256 or stronger; MD5/SHA-1 are non-conforming": by default only HMAC-MD5 is judged non-conforming (RFC 6151 advises against it in new designs), HMAC-SHA-1 only when the operator adds it, since RFC 6194 says "HMAC-SHA-1 remains secure" |
-| `replay_protected` | "a timestamp window of at most 5 minutes, or a single-use nonce" |
-| `content_signed` | "a request with a valid signature, body modified keeping the original signature" (the empirical case, read from the configuration): the signature must cover the body digest and the method and path, or a proxy changes them undetected |
-| left out | the empirical tamper/replay test: meaningful only on a target that implements signing, which no lab does; not planned |
+| `algorithm_strong` | **Signature optional**, **Weak algorithm**: each enabled policy's anonymous fallback and allowed algorithms, against `forbidden_algorithms` |
+| `replay_protected` | **Replay**, **Replay with a refreshed date**: each enabled policy's replay window, against `max_replay_window_seconds`, and whether the date it checks must be signed |
+| `content_signed` | **Tampering by a trusted proxy**, **Request redirected to another operation**: whether each enabled policy requires the body's digest and the method and path in the signature |
 
 ### 2.2 Preconditions and reference responses
 
@@ -75,6 +92,7 @@ None: a configuration audit. Every **enabled** policy is audited (not only the f
 | a bounded window, checked against a date the signature need not cover (a fresh unsigned date passes) | `VIOLATION/REPLAY_DATE_NOT_SIGNED` | FIRM |
 | a window within `max_replay_window_seconds`, on a date the signature must cover | `ENFORCED/REPLAY_BOUNDED` | - |
 | the gateway states no replay window | `NOT_VERIFIABLE/REPLAY_WINDOW_NOT_STATED` | - |
+| the gateway states a replay window, not whether the date it checks must be signed | `NOT_VERIFIABLE/DATE_SIGNING_NOT_STATED` | - |
 | no enabled signing policy | `NOT_APPLICABLE/NO_SIGNING` | - |
 | the gateway has the concept the test reads, and it could not be read (one rule for every test that reads one) | `NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | - |
 
@@ -97,7 +115,7 @@ None: a configuration audit. Every **enabled** policy is audited (not only the f
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("3.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 15 of 15 produced cases gave the declared outcome; 4 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 4 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -135,12 +153,22 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 - Configuration audit only: the test reads the gateway's signing policy and never sends a crafted signed request, so
   it proves a mechanism is configured, not that the gateway rejects a tampered or replayed one. An empirical
-  tamper/replay test is not planned: it would be meaningful only on a target that implements signing, and none of the
-  three labs does.
+  tamper/replay test needs a consumer's signing key and a target that signs its real traffic, and none of the three
+  labs does (their hmac-auth policy sits on a route no client uses, for this audit).
 - Reads only what the adapter's `signing_policies` exposes; a signing mechanism in the application (not the gateway)
   is not seen.
 - `content_signed` reads what the gateway requires in the signature, not which headers a client signs: a client that
-  signs more is not credited, and the empirical tampering request is not sent (first limitation).
+  signs more is not credited.
+- A single-use nonce is not read: the gateway's signing concept has none, so a policy that bounds replay with a nonce
+  instead of a window is `REPLAY_WINDOW_NOT_STATED`.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Weak shared key.** The HMAC key has too little entropy (under 256 bits) and can be guessed, so the attacker signs
+  requests of their own: the gateway's signing concept has no key, and reading consumer secrets through the Admin
+  API is outside a configuration audit.
+- **Route without the policy.** A sensitive route carries no signing policy while others do: the test audits the
+  enabled policies, not which routes they cover, since which route needs a signature is the operator's threat model.
 
 ## 6. Sources
 
@@ -153,18 +181,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   used to provide additional assurance on top of transport protections for requests or transactions which are
   highly sensitive or which traverse a number of systems" (chapter V4 API and Web Service, section V4.1 Generic
   Web Service Security, level 3): https://github.com/OWASP/ASVS/blob/master/5.0/en/0x13-V4-API-and-Web-Service.md
+- OWASP ASVS v5.0.0, V11.4.1 (only approved hash functions; MD5 not used for any cryptographic purpose): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x20-V11-Cryptography.md
 - CWE-347 Improper Verification of Cryptographic Signature: https://cwe.mitre.org/data/definitions/347.html
 
 ## 7. Inputs
 
-The gateway's signing policies (`signing_policies`, read through the adapter): per policy, `algorithms`,
-`replay_window_seconds`, `date_signed`, `body_signed`, `target_signed`, `optional`. No request is sent.
+The gateway's signing policies (`signing_policies`, read through the adapter): per policy, `enabled`, `algorithms`,
+`replay_window_seconds`, `replay_unlimited`, `date_signed`, `body_signed`, `target_signed`, `optional`. No request is sent.
 
 ## 8. Outcomes
 
 SKIP when the gateway has no signing policies to read (not supported); INCONCLUSIVE, `CONCEPT_NOT_ACCESSIBLE` on
-both sub-tests, when it has them but they cannot be read. NOT_APPLICABLE (PASS-neutral) when no policy is configured. FAIL on a
-weak algorithm, an unbounded/too-large replay window, or a body or target the signature need not cover; PASS when
+every sub-test, when it has them but they cannot be read. SKIP, with the note "No request-signing policy
+configured", when no policy is enabled (every sub-test NOT_APPLICABLE). FAIL
+on an optional signature, a weak algorithm, an unbounded/too-large replay window or one checked on an unsigned date,
+or a body or target the signature need not cover; PASS when
 every enabled policy is strong, bounded and covers the content.
 
 ## 9. Findings

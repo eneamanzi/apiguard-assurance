@@ -36,15 +36,24 @@ credential (test `1.1`), or about reaching the backend without the gateway at al
 NIST SP 800-228 REC-API-13 (section 3.2.1) asks that every request be validated against the API schema "before it
 is processed by the business logic"; a path with no route is not in the schema and must not reach it.
 
+**How it is violated.**
+
+- **Catch-all forwarding.** A default backend, or a catch-all not declared among the gateway's routes (a route by
+  host, or any catch-all when no gateway is configured), receives every path no other route matches, so a path such
+  as `/actuator/heapdump` or `/api/internal/reset-db` is reached from outside. A catch-all route the gateway declares
+  is in the Limitations.
+- **Route path matched as a plain string.** The gateway matches the route path `/api` as a string prefix, so it also
+  forwards `/api-docs`, `/apix` or `/api.old`, paths outside the registered segment (CWE-183, a permissive list of
+  allowed inputs).
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 0.2) |
+| Sub-test | What it verifies |
 |---|---|
-| `unrouted_paths` | "unregistered path rejection": what the gateway answers where no route matches, and whether that answer can be told from a backend's own |
-| `near_route_paths` | the same question just outside each route path, which is where a gateway matching route paths as plain strings forwards |
-| left out | "default backend fallback detection" by the `Server` header: replaced, see the oracle. "Path normalization consistency": the question of tests `1.1` and `2.1` |
+| `unrouted_paths` | **Catch-all forwarding**: what answers two random paths at the root, where no route matches, told apart from a backend's own not-found answer (a catch-all route the gateway declares: Limitations) |
+| `near_route_paths` | **Route path matched as a plain string**: the paths just outside each route path the gateway declares (needs the gateway, optional) |
 
 ### 2.2 Preconditions and reference responses
 
@@ -58,8 +67,8 @@ is processed by the business logic"; a path with no route is not in the schema a
 ### 2.3 Probes
 
 1. the two requests of the refusal, shared with any other test that needs it;
-2. for each route path, the paths just outside it: the route path with a character that is not a separator and then
-   random characters (`/api` gives `/api-<rand>`, `/api<rand>`, `/api.<rand>`). A segment-wise matcher refuses them,
+2. for each route path, the paths just outside it: the route path followed by `-`, nothing, or `.`, and then random
+   characters (`/api` gives `/api-<rand>`, `/api<rand>`, `/api.<rand>`). A segment-wise matcher refuses them,
    a plain-string matcher forwards them;
 3. how many per route path follows the match type, which is what decides whether a neighbour can match at all:
    three for `PREFIX`, one for `EXACT` (a cheap check that the gateway is not more tolerant than its configuration
@@ -88,7 +97,7 @@ is processed by the business logic"; a path with no route is not in the schema a
 | the gateway's refusal at random root paths differs from a backend's own refusal | `ENFORCED/REFUSED_BY_GATEWAY` | - |
 | a random path at the root is served (`2xx`) | `VIOLATION/SERVED_WITHOUT_ROUTE` | CERTAIN |
 | the two random root paths answered differently | `NOT_VERIFIABLE/REFUSAL_UNSTABLE` | - |
-| an enabled route covers every path (a `/` prefix, a regex matching a random root path, or no path at all) | `NOT_VERIFIABLE/CATCH_ALL_ROUTE` | - |
+| an enabled route covers every path (a `/` prefix, or a regex matching a random root path) | `NOT_VERIFIABLE/CATCH_ALL_ROUTE` | - |
 | none of the shortest documented paths gives a reliable backend refusal | `NOT_VERIFIABLE/BACKEND_REFUSAL_UNKNOWN` | - |
 | the gateway's refusal has the backend refusal's fingerprint | `NOT_VERIFIABLE/REFUSALS_INDISTINGUISHABLE` | - |
 
@@ -128,7 +137,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 19 of 19 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 19 of 19 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -165,6 +174,10 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
+- When the gateway declares a catch-all route, no path is left without a route and the question cannot be asked:
+  the test records `NOT_VERIFIABLE/CATCH_ALL_ROUTE`. What such a route exposes is test `ext.0.1.ffuf`'s question (its
+  lists hold `actuator/heapdump` and `debug/pprof/`).
+
 - The test proves that something other than the gateway answered; with another intermediary in front (a content
   delivery network, a web application firewall) that answer may come from the intermediary rather than from the
   backend.
@@ -177,6 +190,18 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - A route matched by host or header only (no path) covers every path of its host, but the routes concept carries
   no host: it is not taken for a catch-all, so on a gateway routing this host that way the root probes may reach a
   backend (a route of another host would otherwise hide the check on every gateway that routes by host).
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Path normalisation bypass.** The gateway matches `/api/users` exactly but the backend normalises paths: an
+  encoded or double-slash variant is forwarded and served. Test `1.1` sends such variants of documented paths, on a
+  sample (one read per first path segment), and judges the authentication only.
+- **Case sensitivity mismatch.** A case-insensitive backend serves `/API/USERS`, which the gateway forwards without
+  the route's policies. Test `1.1` covers it as above.
+- **Topology revealed in the refusal.** The answer to a path with no route carries a stack trace, routing details or
+  backend identifiers: its body and headers are not inspected, since this test judges whether the path is forwarded;
+  what an answer discloses is information disclosure, and test `6.1` reads sampled reads and provoked errors, not the
+  refusal of a path with no route.
 
 ## 6. Sources
 
@@ -193,7 +218,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 8. Outcomes
 
-No SKIP of its own: without a gateway the test still runs and `near_route_paths` is not applicable. How a
+SKIP only without an attack surface (no specification read); without a gateway the test still runs and
+`near_route_paths` is not applicable. How a
 sub-test's status follows from its judgements is rule 2 of the
 [assessment model](../../04-architecture/03-assessment-model.md#rules-every-test-follows).
 
@@ -206,12 +232,14 @@ sub-test's status follows from its judgements is rule 2 of the
 
 <!-- [[[end]]] -->
 
-`evidence_ref` the neighbour's answer.
+`evidence_ref`: for "Answered without a route", the neighbour's answer; for "A path with no route is served", the
+first of the two random root probes, the second in `supporting_refs`.
 
 ## 10. Effects on the target
 
 `READ_ONLY`: at most three unauthenticated `GET` requests per sampled route path, on paths that do not exist, plus
-the two of the refusal. Nothing is created or changed. A path the gateway forwards reaches the application, which
+the two of the refusal and up to three calibrations (two requests each) on random siblings of the shortest documented
+paths, when no other test has measured them yet. Nothing is created or changed. A path the gateway forwards reaches the application, which
 answers from its own handling of an unknown path.
 
 ## 11. Per gateway

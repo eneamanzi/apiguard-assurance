@@ -70,7 +70,7 @@ not run or something to verify by hand. Read them for PASS results too.
 
 ## 3. From a finding to its proof
 
-Each finding has a title, a detail, a `confidence` (`CERTAIN`, `FIRM` or `TENTATIVE` — how sure the tool is the
+Each finding has a title, a detail, a `confidence` (`CERTAIN`, `FIRM` or `TENTATIVE`: how sure the tool is the
 violation is real, not a severity) and, for most tests, an `evidence_ref`: the ID of the transaction that proves it,
 stored in `evidence.json`. A finding whose verdict rests on reference responses also lists their `supporting_refs`
 (the baseline probes it stood on, step from the assessment model). Example on the lab, test 1.1:

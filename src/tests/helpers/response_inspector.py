@@ -16,13 +16,7 @@ Used by
                  and leaky headers (contains_stack_trace, extract_debug_fields,
                  find_leaky_headers)
 
-Nothing else uses this module. Five functions written before the block-6 test
-review were removed on 2026-10-28 because no test called them and each of
-their jobs is done elsewhere, better or by an explicit decision: the security
-header policy by test 6.2 (which moved HSTS to 1.5 and dropped
-Permissions-Policy), the sensitive field names by test 2.5's own list, and the
-uniformity of authentication errors by test 1.7, which compares a
-fingerprint of the body and the response times, not the bodies as they are.
+Nothing else uses this module.
 
 Design
 ------
@@ -70,8 +64,8 @@ _FILESYSTEM_PATH_PATTERN: re.Pattern[str] = re.compile(
 
 # Debug field names, compared with a key lowercased and without "_" and "-": a
 # key that is one of them, or a key starting with "_" whose rest starts with one
-# of _DEBUG_PREFIXED (`_debug`, `_sql_text`). A substring match flagged ordinary
-# fields (`search_query`, `is_internal`) until 2026-11-16.
+# of _DEBUG_PREFIXED (`_debug`, `_sql_text`). A substring match would flag
+# ordinary fields (`search_query`, `is_internal`).
 _DEBUG_FIELD_NAMES: frozenset[str] = frozenset(
     {
         "debug",

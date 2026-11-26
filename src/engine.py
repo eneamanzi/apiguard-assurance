@@ -159,7 +159,7 @@ def _complete_transaction_log(
 
     The report promises every request a test sends to the target (the report
     schema, the evidence format, the closing line of a run). A test records the
-    requests it judges or marks as steps; measured on 2026-11-03, eight tests
+    requests it judges or marks as steps; measured on the labs, eight tests
     left some out (6.2 recorded none of its two, 4.1 one of its 150). Each one
     missing is added as an unjudged step, and the log is put in the order the
     requests were sent.
@@ -193,7 +193,7 @@ def _stop_signals_deferred() -> Iterator[None]:
     signal after the first, which they answer without raising; the **first**
     signal, however, raises wherever the main thread happens to be, and when
     that is inside the teardown loop the remaining resources are never
-    deleted. Measured on the reference lab on 2026-10-28: a SIGTERM delivered
+    deleted. Measured on the reference lab: a SIGTERM delivered
     the instant Phase 6 started left 3 of 8 resources behind, 3 API tokens
     among them, while the tool reported "Teardown ran".
 
@@ -1606,11 +1606,11 @@ class AssessmentEngine:
 
         # The credential of every account a test declares is obtained before it
         # runs, as the gateway is given to it: a declared need is provided, so
-        # no test logs in for itself (group B, 2026-10-22). The login happens
+        # no test logs in for itself. The login happens
         # once per role and is reused by every later test. A required role whose
         # login does not work makes this test ERROR with the reason, and the
-        # others go on; an optional one is logged and the test runs without it
-        # (until 2026-11-16 it was ERROR too). Without any such need nothing is
+        # others go on; an optional one is logged and the test runs without it.
+        # Without any such need nothing is
         # sent, so a run of tests that need no account never logs in.
         required = frozenset(role for need, role in NEED_ROLES.items() if need in test.info.needs)
         optional = frozenset(role for need, role in NEED_ROLES.items() if test.info.uses(need))

@@ -3,11 +3,11 @@ src/connectors/base.py
 
 Three-tier connector hierarchy for wrapping external security tools.
 
-Architecture — DA-1 split (ADR-001 §3):
-    BaseConnector           — pure ABC, declares the universal contract.
-    BaseSubprocessConnector — concrete base for tools invoked as subprocesses
+Architecture: DA-1 split (ADR-001 §3):
+    BaseConnector: pure ABC, declares the universal contract.
+    BaseSubprocessConnector: concrete base for tools invoked as subprocesses
                               (testssl.sh, ffuf, nuclei, ...).
-    BaseLibraryConnector    — concrete base for tools accessed as Python libraries
+    BaseLibraryConnector: concrete base for tools accessed as Python libraries
                               (no concrete subclass at present; the tier stays
                               as the documented extension point for one).
 
@@ -18,7 +18,7 @@ Architecture — DA-1 split (ADR-001 §3):
     removes this coupling: each concrete subclass inherits exactly the discovery
     and execution mechanisms that match its integration pattern.
 
-ConnectorResult — the typed output model:
+ConnectorResult: the typed output model:
     ConnectorResult is the sole interface between connectors/ and
     external_tests/.  It carries the raw tool output (already parsed as a
     dict) alongside execution metadata.  The connector does NOT decide whether
@@ -64,7 +64,7 @@ _ANSI_CSI_PATTERN: re.Pattern[str] = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _SUBPROCESS_PROGRESS_INTERVAL_SECONDS: float = 10.0
 
 # ---------------------------------------------------------------------------
-# ConnectorResult — the typed output of one tool execution
+# ConnectorResult: the typed output of one tool execution
 # ---------------------------------------------------------------------------
 
 

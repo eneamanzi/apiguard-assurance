@@ -1,25 +1,20 @@
 """
 src/tests/domain_5/test_5_1_request_logging_audit.py
 
-Test 5.1: guarantee "every request is logged with its metadata"
-. NIST SP 800-92, OWASP ASVS v5.0.0-16.3.3 and 16.4.3,
-NIST SP 800-53 Rev.5 AU-4(1), AU-9(2).
+Test 5.1: guarantee "every request is logged with its metadata" (NIST SP
+800-92, OWASP ASVS v5.0.0-16.4.3, NIST SP 800-53 Rev.5 AU-4(1), AU-9(2)).
 
-The methodology states the limit plainly: "without access to the logs this
-guarantee cannot be checked empirically from outside." So the test audits the
-one thing it can see from outside, the gateway's configuration: is a
-plugin enabled that ships the request logs to a separate system (ASVS
+What the log entries contain (the required fields, the real source IP,
+log-injection resistance) needs read access to the log store, which the tool
+does not have on any target: stated as a note, never faked as a pass. What the
+gateway logs and where it sends it is configuration, so the test audits it: is
+a plugin enabled that ships the request logs to a separate system (ASVS
 v5.0.0-16.4.3)? Which plugins do that is the gateway adapter's knowledge (the
-log-shipping concept): this test names no gateway (owner decision
-2026-11-04). What it cannot see is the gateway's own access log: it is not in
-the Admin API, so the test never claims that requests are not logged, only that
-no plugin ships them. The log-content checks (the required fields,
-the real source IP, log-injection resistance) need read access to the logs,
-which the tool does not have on any target, so they are permanently out of
-reach: stated as a note, never faked as a pass. One content check is readable
-from the configuration: whether the record a shipper builds carries the
-credential in clear (ASVS v5.0.0-16.2.5), since the gateway decides that
-record (added 2026-11-17, owner).
+log-shipping concept): this test names no gateway. The gateway's own access log
+is not in the Admin API, so the test never claims that requests are not logged,
+only that no plugin ships them. One content check is readable from the
+configuration: whether the record a shipper builds carries the credential in
+clear (ASVS v5.0.0-16.2.5), since the gateway decides that record.
 
     request_logging_configured  a plugin the adapter reports as shipping the
                                request logs is enabled on the gateway ->
@@ -44,6 +39,7 @@ from __future__ import annotations
 
 import structlog
 
+from src.core.assessment_test import CONCEPT_NOT_ACCESSIBLE
 from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
@@ -106,7 +102,7 @@ _CONTENT_CHECKS_NOTE: InfoNote = InfoNote(
         "stream."
     ),
 )
-# Each read on its source 2026-11-17: ASVS v5.0.0-16.2.5 (credentials may not
+# Each read on its source: ASVS v5.0.0-16.2.5 (credentials may not
 # be logged, session tokens only hashed or masked), CWE-532 (sensitive
 # information inserted into a log file).
 _REFS_SECRETS: tuple[Reference, ...] = (
@@ -115,7 +111,7 @@ _REFS_SECRETS: tuple[Reference, ...] = (
 )
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 source 2026-10-28: 16.3.3 (the security events of
+    # Read on the ASVS v5.0.0 source: 16.3.3 (the security events of
     # the documentation are logged, bypass attempts included) and 16.4.3 (the
     # logs reach a logically separate system for analysis and alerting), which
     # is what a gateway logging plugin does. 16.2.1 (each log entry carries
@@ -124,8 +120,8 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.NIST_SP, id="800-92"),
     Reference(standard=Standard.NIST_SP, id="800-53r5", section="3.3"),
 )
-# Until 2026-11-16 ASVS 16.3.3 (the application logs its security events) was
-# cited too: a shipping plugin does not show it. The NIST controls are AU-4(1)
+# ASVS 16.3.3 (the application logs its security events) is not cited: a
+# shipping plugin does not show it. The NIST controls are AU-4(1)
 # and AU-9(2) (logs transferred to and kept on another system), in the AU family.
 
 _ORACLE: tuple[OracleCase, ...] = (
@@ -137,8 +133,8 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB,
-        when="no such plugin enabled (one bound to a single consumer does not count), among "
-        "configuration values that were read",
+        when="no such plugin enabled (one bound to a single consumer does not count), and the "
+        "configuration values were read and are not empty (or the adapter has none)",
         outcome=Outcome.VIOLATION,
         detail="LOGS_NOT_SHIPPED",
         confidence=Confidence.FIRM,
@@ -197,7 +193,7 @@ class Test51RequestLoggingAudit(BaseTest):
     """
     Test 5.1 -- whether the gateway is configured to log requests.
 
-    The oracle is in the module docstring and on the test page.
+    Its oracle: info.oracle, generated on the test page.
     """
 
     info = TestInfo(
@@ -238,8 +234,8 @@ class Test51RequestLoggingAudit(BaseTest):
             gateway = target.gateway
             assert gateway is not None  # noqa: S101 -- Need.GATEWAY, checked by the engine
             # The shippers first: the configuration values are only the guard
-            # against an empty read when none is found (until 2026-11-16 they
-            # were read first, and an adapter without them could not judge).
+            # against an empty read when none is found, so an adapter without
+            # them can still judge.
             shipping = gateway.log_shipping()
             evidence_ref = self._record_gateway_concept(
                 target, store, CONCEPT_LOG_SHIPPING, shipping
@@ -280,6 +276,24 @@ class Test51RequestLoggingAudit(BaseTest):
                                 "The gateway answered its configuration endpoints with no value "
                                 "at all, so this run cannot say whether requests are logged. "
                                 f"Evidence: {config_ref}."
+                            ),
+                        )
+                    ]
+                )
+            if answer.status == ConceptStatus.NOT_ACCESSIBLE:
+                # The guard against an empty read could not run: no shipper
+                # found is not shown to be none (the shared rule of a concept
+                # not read). An adapter without the values (NOT_SUPPORTED) still
+                # judges on the shippers alone.
+                self._record(_SUB, Outcome.NOT_VERIFIABLE, CONCEPT_NOT_ACCESSIBLE, by_rule=True)
+                return self._finish(
+                    notes=[
+                        InfoNote(
+                            title=f"Gateway {CONCEPT_CONFIG_VALUES} not readable",
+                            detail=(
+                                "No log-shipping plugin was found, and the configuration values "
+                                "that would confirm the read was not empty could not be read: "
+                                f"{(answer.reason or '').rstrip('. ')}. Evidence: {config_ref}."
                             ),
                         )
                     ]

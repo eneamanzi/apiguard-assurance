@@ -13,8 +13,7 @@ Every page is in English. The Italian originals stay in the git history; see [It
 | File | Thesis chapter | Content |
 |---|---|---|
 | [`01-state-of-the-art.md`](01-state-of-the-art.md) | 2 - State of the art | API exposure patterns (gateway, Kubernetes ingress, service mesh, serverless), protocol mechanisms (REST, GraphQL, gRPC, SOAP, WebSocket, SSE), architecture-protocol impedance mismatch; the facts corrected against current sources |
-| [`02-methodology.md`](02-methodology.md) | 3 - Methodology | Guarantees and how each is described, the knowledge and privilege gradient (what a check may use), prerequisites and effects on the target, priorities by importance |
-| [`03-guarantees.md`](03-guarantees.md) | 3 - Methodology (catalogue) | Every security guarantee, by domain (references, failure scenarios, prerequisites, test logic); each one's priority and strategy are the ones its test declares, and links to its test page |
+| [`02-methodology.md`](02-methodology.md) | 3 - Methodology | Guarantees and where each is described (its test page), the knowledge and privilege gradient (what a check may use), prerequisites and effects on the target, priorities by importance, the guarantees without a test |
 | [`04-tool-decisions.md`](04-tool-decisions.md) | tool review | The decisions in short: criteria, categories, tools chosen per guarantee, reasons, shared connectors (which tests exist is in `../05-tests/README.md`) |
 | [`05-tool-catalog.md`](05-tool-catalog.md) | tool review | The complete review: every tool found, per guarantee, in category A, B or C, with its role and the reason for each choice; appendices (cross-cutting, non-REST, abandoned, future, confidence matrix) |
 | [`06-target-selection.md`](06-target-selection.md) | 5 - Test scenario | Requirements for the target application, candidates evaluated, and the three labs of today |
@@ -34,7 +33,7 @@ and the construction details of attack inputs in the guarantees; those are only 
 |---|---|---|
 | `01-state-of-the-art.md` | `docs/knowledge/background/state-of-the-art-compact.it.md` | `git show 694f89a:docs/knowledge/background/state-of-the-art-compact.it.md` |
 | (removed; its substance is in `01-state-of-the-art.md`) | `docs/knowledge/background/archive/state-of-the-art-extensive.it.md` | `git show 694f89a:docs/knowledge/background/archive/state-of-the-art-extensive.it.md` |
-| `02-methodology.md` and `03-guarantees.md` | `docs/knowledge/methodology/methodology.it.md` | `git show 694f89a:docs/knowledge/methodology/methodology.it.md` |
+| `02-methodology.md` | `docs/knowledge/methodology/methodology.it.md` | `git show 694f89a:docs/knowledge/methodology/methodology.it.md` |
 | `04-tool-decisions.md` | `docs/knowledge/tools/decisions.it.md` | `git show 694f89a:docs/knowledge/tools/decisions.it.md` |
 | `05-tool-catalog.md` | `docs/knowledge/tools/catalog.it.md` | `git show 694f89a:docs/knowledge/tools/catalog.it.md` |
 | `06-target-selection.md` | `docs/knowledge/target-selection.it.md` | `git show 694f89a:docs/knowledge/target-selection.it.md` |

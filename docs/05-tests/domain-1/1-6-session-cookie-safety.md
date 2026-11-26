@@ -26,20 +26,30 @@
 ## 1. Guarantee
 
 A session the target keeps in a cookie is kept safely: every cookie a login sets carries `Secure`, `HttpOnly` and a
-restricting `SameSite`.
+restricting `SameSite`, and a `__Host-` or `__Secure-` name prefix.
 
-A PASS promises that the cookies this login set carry the three attributes. It promises nothing about a session the
+A PASS promises that the cookies this login set carry the four protections. It promises nothing about a session the
 target keeps elsewhere (a token in the body is `1.1`'s and `1.2`'s business), nothing about revocation (`1.4`) and
 nothing about session fixation, which this test does not check (see the limitations).
 
+**How it is violated.**
+
+- **Session cookie sent over plain HTTP.** The cookie lacks `Secure`, so the browser also sends it on a plain-HTTP
+  request, where anyone on the path reads the session (CWE-614).
+- **Session cookie readable by scripts.** The cookie lacks `HttpOnly`, so one cross-site scripting flaw hands the
+  session over (CWE-1004).
+- **Session cookie sent cross-site.** The cookie has no `SameSite`, or `SameSite=None`, so another site makes the
+  browser send it with a request the user did not mean (cross-site request forgery, CWE-1275).
+- **Session cookie overwritable.** The cookie name has no `__Host-` or `__Secure-` prefix, so a subdomain or a
+  plain-HTTP page can set a cookie of the same name and replace the session.
+
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 1.6) |
+| Sub-test | What it verifies |
 |---|---|
-| `cookie_attributes` | the `[audit]` item "session cookies are issued with `HttpOnly`, `Secure` and `SameSite`, from the `Set-Cookie` header of a login response" |
-| left out | the session store's TTL and replication mode (they need the store's configuration, which the tool does not read); the `[empirical test]` session fixation (see the limitations); the randomness of the identifier (a property of the library, not observable from outside) |
+| `cookie_attributes` | **Session cookie sent over plain HTTP**, **Session cookie readable by scripts** (not asked of a name containing `csrf` or `xsrf`), **Session cookie sent cross-site** (`Strict` and `Lax` both restrict) and **Session cookie overwritable**: the attributes and the name of every cookie of user_a's login response except one being cleared; CERTAIN on the cookie the credential is read from (`cookie:<name>`), FIRM on the others |
 
 ### 2.2 Preconditions and reference responses
 
@@ -78,7 +88,7 @@ removed say nothing.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.6", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 9 of 9 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 9 of 9 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -104,20 +114,25 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- **Session fixation is not checked.** It needs a login that can be repeated while carrying a cookie obtained
-  before it. The prepared-resource mechanism logs in once per role, and a form login with a CSRF token is not
-  something the tool can drive in a general way. The check is left out rather than approximated by comparing two
-  unrelated visits, which would prove nothing.
-- The session store's TTL and its replication mode are not read: the tool does not have the store's configuration.
 - Only the login of role `user_a` is read.
 - A target that keeps no session in a cookie is skipped, which says nothing about how it keeps its session.
-- A credential read from a cookie (`cookie:<name>`) was verified on the Forgejo + Kong lab with a simulated login
-  route and a copy of the specification without security schemes: none of the three labs has a
-  cookie-session API, so the tests that then send that cookie as the account's credential have not been run against
-  a backend that accepts it (the sending path, `send_as`, predates this change).
 - Which cookie carries the session is proven only when the configuration reads the credential from it
   (`values.credential: cookie:<name>`); otherwise the value is redacted in the record, a cookie cannot be replayed
   alone to find out, and its findings are FIRM.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Session fixation.** The session identifier is not renewed when the user logs in, so a cookie an attacker
+  obtained before the login becomes the victim's session: not checked, because it needs a login that can be repeated
+  while carrying a cookie obtained before it. The prepared-resource mechanism logs in once per role, and a form login
+  with a CSRF token is not something the tool can drive in a general way; comparing two unrelated visits would prove
+  nothing.
+- **Session outlives its token.** The session key's TTL in the store is longer than the token's lifetime, so the
+  session is reused after the token has expired: the tool does not have the session store's configuration.
+- **Revocation lost in replication.** The store replicates asynchronously, so a session revoked on one node stays
+  valid on another: the store's replication mode is not read either.
+- **Predictable session identifier.** The identifier has too little randomness, or does not come from a CSPRNG, so
+  it can be guessed: a property of the generating library, not observable from one cookie value.
 
 ## 6. Sources
 
@@ -170,4 +185,5 @@ None.
 ## 13. Remediation
 
 Set `Secure`, `HttpOnly` and `SameSite=Strict` (or `Lax` where a cross-site navigation must keep the session) on
-every cookie that carries a session, and renew the identifier when the user authenticates.
+every cookie that carries a session, name it with the `__Host-` prefix (or `__Secure-`), and renew the identifier
+when the user authenticates.

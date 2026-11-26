@@ -28,20 +28,25 @@
 
 Every input is validated against its type, format, range and pattern before the business logic. A PASS promises
 that no generated input, valid or invalid, made any of the operations Schemathesis reached answer a server error.
-The threat (CWE-20, ASVS v5.0.0-2.2.1, NIST SP 800-53r5 SI-10): an input that reaches code unable to handle it.
-What the test measures is only that: a `5xx`, with the request that causes it. The OWASP API Top 10 2023 has no category for the validation of a client's input (API10:2023 is the API's
-trust in data it consumes from third-party APIs, which this test does not exercise), so the guarantee rests on the
-three references above.
+The threat (CWE-20, ASVS v5.0.0-2.2.1 and v5.0.0-16.5.3, NIST SP 800-53r5 SI-10): an input that reaches code unable
+to handle it. What the test measures is only that: a `5xx`, with the request that causes it. The OWASP API Top 10
+2023 has no category for the validation of a client's input (API10:2023 is the API's trust in data it consumes from
+third-party APIs, which this test does not exercise), so the guarantee rests on the four references above.
+
+**How it is violated.**
+
+- **Unhandled input.** A value of the wrong type, out of range or longer than declared is not rejected and reaches
+  code that cannot handle it: the server fails with a server error, and the attacker has a way to crash an
+  operation and to probe its internals. An injection attempt or an oversized value is seen here only when it ends in
+  a server error.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 3.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `input_validated` | Schemathesis generates valid and invalid inputs from the spec and runs `not_a_server_error` |
-| left out on purpose | `response_schema_conformance` (the responses against the specification: the documentation, not the input; it reported crAPI's order endpoint answering `order` where the spec says `orders`); `negative_data_rejection` (every invalid input rejected: on Forgejo it reported 9 endpoints without parameters, `/api/v1/version` among them, for answering `200` to a nameless extra header and query parameter, `-H '0: ' '...?=false'`, which an HTTP server may ignore; its other findings could not be told apart from those) |
-| left out | the deep injection confirmation (sqlmap, NoSQLMap, Dalfox, commix, SSTImap), not planned; writes with a credential (see Probes) |
+| `input_validated` | **Unhandled input**: Schemathesis generates valid and invalid inputs from the specification (`--data-generation-method all`, non-deprecated operations) and runs `not_a_server_error` on every operation it reaches |
 
 ### 2.2 Preconditions and reference responses
 
@@ -49,8 +54,8 @@ Schemathesis must be installed (else SKIP). No reference responses: the tool's o
 
 ### 2.3 Probes
 
-`schemathesis run <spec> --base-url <base><base path> --data-generation-method all --checks not_a_server_error --request-timeout <ms>`
-generates valid and invalid requests per operation (bounded by `max_examples`). The base URL carries the
+`schemathesis run <spec> --base-url <base><base path> --data-generation-method all --checks not_a_server_error --request-timeout <ms> --exclude-deprecated`
+generates valid and invalid requests per operation (bounded by `max_examples`); operations the specification marks deprecated are not generated. The base URL carries the
 specification's own base path (Forgejo's `/api/v1`), because Schemathesis takes the base path from the base URL and
 drops the one in the specification. Effect `STRESSES_TARGET` (many generated requests), run last.
 
@@ -104,7 +109,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.3.1.schemathesis", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `fc60b6f`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -133,30 +138,52 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
   with the command that reproduces it. A case quoting only `502`, `503` or `504` is set aside as an unavailable
   backend; the operation is a finding on its other cases, and the finding quotes each with its command.
 - **The inputs are generated at random on every run** (Hypothesis), so the same target and configuration can give
-  different results from one run to the next (the Forgejo labs reached 56 operations in one run, 89 in another). A
+  different results from one run to the next (on the Forgejo labs even the number of operations reached changed). A
   finding is a real request the target answered with a server error (its reproduction is in the finding); a PASS
   says only that the inputs drawn in that run, on the operations reached, were all handled. Raising `max_examples`
   draws more.
-- Each generated request is given `request_timeout_seconds` (default 5) to answer; a slower one counts as failed.
-- Writes are never tested with a credential: a validation gap in a write behind the credential is not seen. With
-  the credential, a write is not tested at all (crAPI's `check-otp` `500`s are found only by the unauthenticated
-  run).
-- The credential's own permissions limit what is reached: the Forgejo labs' token has the `repository` and `user`
-  scopes, so organization, admin and notification reads answer `403` (`ONLY_4XX`); so do the paths whose parameters
-  `path_seed` does not cover (`{index}`, `{sha}`, ...).
+- Each generated request is given `request_timeout_seconds` (default 5) to answer; a slower one is set aside as
+  saying nothing, and an operation whose every failing case is such a request is `NOT_VERIFIABLE/NO_RESPONSE`.
+- The credential's own permissions limit what is reached: the Forgejo labs' token has the `repository`, `user` and
+  `read:admin` scopes, so organization and notification reads answer `403` for lack of scope and admin reads because
+  user_a is not an administrator (`ONLY_4XX`); so do the paths whose parameters `path_seed` does not cover
+  (`{index}`, `{sha}`, ...).
 - The command line of the tool, credential included, is visible to the other users of the machine while it runs
-  (`-H`); it is never written to the outputs or the logs (a timeout no longer chains the command into the logged
+  (`-H`); it is never written to the outputs or the logs (a timeout does not chain the command into the logged
   traceback).
-- Only server errors are findings: an invalid input the API accepts without failing is not reported (Sub-tests). Deep injection confirmation
-  (sqlmap, NoSQLMap, Dalfox, commix) is not planned either.
+- `response_schema_conformance` is left out on purpose: it judges the responses against the specification, the
+  documentation, not the input (it reported crAPI's order endpoint answering `order` where the specification says
+  `orders`).
 - Bounded by `max_examples`: a validation gap that needs a specific generated value may be missed at a low setting.
 - Schemathesis flags a server error; whether a flagged input actually executes an injection is outside what this
   test can say: it reports a suspicious response, never a confirmed injection.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Unhandled input in an authenticated write.** A write behind the credential fails on a generated input: with the
+  credential only reads are sent, since a generated write with a valid credential would change data the tool cannot
+  clean up (crAPI's `check-otp` `500`s are found only by the unauthenticated run).
+- **Invalid input accepted.** An input that breaks the declared type or constraint is accepted and processed or
+  stored as it is: `negative_data_rejection` is left out on purpose (on Forgejo it reported endpoints without
+  parameters, `/api/v1/version` among them, for answering `200` to a nameless extra header and query parameter,
+  `-H '0: ' '...?=false'`, which an HTTP server may ignore; its other findings could not be told apart from those).
+- **SQL injection.** A query parameter carrying an always-true condition returns every row: no injection payload is
+  sent and nothing confirms an execution (deep confirmation with sqlmap is not planned).
+- **NoSQL injection.** A login body carrying query operators instead of values bypasses authentication: not sent,
+  as above (NoSQLMap is not planned).
+- **Command injection.** A parameter passed to a shell runs an appended command: not sent, as above (commix is not
+  planned).
+- **Path traversal.** A file name carrying `../` reads or writes outside the intended directory: not sent, as above.
+- **Header injection.** A parameter with CRLF characters copied into a response header adds headers or splits the
+  response: not sent, as above.
+- **Buffer overflow / out of memory.** A huge upload exhausts the server's memory: whether the boundary refuses an
+  oversized body is test `4.4` (`oversized_body_rejected`).
 
 ## 6. Sources
 
 - NIST SP 800-53 Rev.5 SI-10 (information input validation): https://csrc.nist.gov/projects/cprt/catalog#/cprt/framework/version/SP_800_53_5_1_1/home
 - OWASP ASVS v5.0.0-2.2.1 (input validated against expectations): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md
+- OWASP ASVS v5.0.0-16.5.3 (fail gracefully when an exception occurs): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md
 - CWE-20 Improper Input Validation: https://cwe.mitre.org/data/definitions/20.html
 - Schemathesis: https://schemathesis.readthedocs.io/
 
@@ -169,8 +196,10 @@ credential and the operator's resources (`target.path_seed`).
 
 ## 8. Outcomes
 
-SKIP without Schemathesis. FAIL on any failing operation; PASS when at least one operation was reached and none
-failed (`partial` when some could not be judged, which on the labs is always: most operations need a credential);
+SKIP without Schemathesis. FAIL on any failing operation; PASS when none failed and at least one operation counts as
+checked (the operations reported, less those set aside as unavailable, not checked, answering only `4xx` or only `501`)
+(`partial` when some could not be judged: on the labs the reads refused for the token's scope or for user_a not being an
+admin, and the paths `path_seed` does not cover);
 INCONCLUSIVE when nothing could be checked.
 
 ## 9. Findings
@@ -185,10 +214,10 @@ INCONCLUSIVE when nothing could be checked.
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: many generated requests, unauthenticated, and they include the writes the specification
-declares. **Whether data is created depends on the target, not on this test**: on the three labs nothing was, because
-every operation served without a credential there is a `GET` (measured by test 1.1: 78 findings, all
-`GET`), but an API with an unauthenticated write will have it exercised. The declaration stays `STRESSES_TARGET`
+`STRESSES_TARGET`: many generated requests; without a credential they include the writes the
+specification declares, with user_a's credential they are reads only (section 2.3). **Whether data is created depends on the target, not on this test**: on the three labs nothing was, because
+every operation served without a credential there is a `GET` (measured by test 1.1: all its findings
+are `GET`), but an API with an unauthenticated write will have it exercised. The declaration stays `STRESSES_TARGET`
 because that is the last slot in the run order (rule 7) and the vocabulary has no value that says both; an operator
 who cannot accept a write on the target disables the external tools (`external_tools.enabled: false`).
 
@@ -200,7 +229,7 @@ Independent of the gateway: the validation is the application's; Schemathesis ad
 
 Under `external_tools.schemathesis`: `enabled`, `timeout_seconds` (required when enabled), `max_examples` (generated
 cases per operation, default 5), `request_timeout_seconds` (how long each generated request may take, default 5; a
-slower one counts as failed).
+slower one is set aside, not judged).
 
 ## 13. Remediation
 

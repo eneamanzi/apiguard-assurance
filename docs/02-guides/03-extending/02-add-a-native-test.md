@@ -8,7 +8,8 @@ A native test is a Python class that checks one methodology guarantee by sending
 client. For a test that runs an external binary or library, see
 [`add-an-external-test.md`](03-add-an-external-test.md).
 
-Before starting, read the guarantee in [`03-guarantees.md`](../../06-knowledge/03-guarantees.md) and the
+Before starting, read the [methodology](../../06-knowledge/02-methodology.md), a test page as a model
+([`0-2-paths-without-a-route.md`](../../05-tests/domain-0/0-2-paths-without-a-route.md)), the
 tool decision in [`04-tool-decisions.md`](../../06-knowledge/04-tool-decisions.md), and the
 [assessment model](../../04-architecture/03-assessment-model.md) (strategy, priority, outcomes).
 

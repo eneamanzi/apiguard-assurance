@@ -22,27 +22,36 @@
 <!-- [[[end]]] -->
 
 **Same group:** none. Guarantee 5.2 (real-time alerting) has no test: it needs the SIEM or an alert receiver the tool
-cannot reach ([guarantee 5.2](../../06-knowledge/03-guarantees.md#52-anomalous-security-events-trigger-real-time-alerts-p2-proposed-no-test)).
+cannot reach ([guarantee 5.2](../../06-knowledge/02-methodology.md#52-anomalous-security-events-trigger-real-time-alerts-p2-proposed-no-test)).
 
 ## 1. Guarantee
 
-Every request is logged with its metadata. A PASS promises a plugin shipping the request logs to a separate system is
-enabled on the gateway, and that the record it ships does not carry the target's credential in clear. The threat
+Every request is logged with its metadata. A complete PASS promises a plugin shipping the request logs to a separate
+system is enabled on the gateway, and that the record it ships does not carry the target's credential in clear; a
+partial PASS promises the plugin only. The threat
 (NIST SP 800-92, ASVS v5.0.0-16.4.3, NIST SP 800-53r5 AU-4(1), AU-9(2)): without logs on a separate system, a security
 incident or a brute-force attempt leaves no trail for investigation; and a log store holding credentials (ASVS
-v5.0.0-16.2.5, CWE-532) hands them to whoever reads it. The methodology states the limit: "without access to the logs
-this guarantee cannot be checked empirically from outside", so the test audits the gateway's configuration: what it
-ships, and what of the request the gateway puts in the record.
+v5.0.0-16.2.5, CWE-532) hands them to whoever reads it. What the entries contain needs read access to the log
+store, which the tool does not have; what the gateway logs and where it sends it is configuration, so the test audits
+the gateway's configuration: what it ships, and what of the request the gateway puts in the record.
+
+**How it is violated.**
+
+- **Logs kept only on the gateway's host.** No enabled plugin ships the request logs of every client to a separate
+  system: an attacker who compromises the host erases or alters the trail, and no separate system analyses the
+  requests or alerts on them.
+- **Credential in clear in the shipped record.** The record a shipper builds carries the part of the request where
+  the target's credential travels (the `Authorization` header, an API key's header or query argument, a session
+  cookie), and nothing removes it: whoever reads the log store gets a credential to replay.
 
 ## 2. Test
 
-### 2.1 Sub-tests and coverage of the methodology
+### 2.1 Sub-tests
 
-| Sub-test | Methodology (guarantee 5.1) |
+| Sub-test | What it verifies |
 |---|---|
-| `request_logging_configured` | the gateway produces logs for every request (audited as: a logging plugin is enabled) |
-| `secrets_not_shipped` | "sensitive values redacted", for the part the gateway decides: whether the record a shipper builds carries the credential in clear, read from the configuration |
-| left out | the other log-content checks: required fields, real source IP, log-injection resistance, secrets in bodies or in the application's own logs. They need read access to the log stream, which the tool does not have on any target; not planned |
+| `request_logging_configured` | **Logs kept only on the gateway's host**: whether an enabled plugin ships the request logs of every client to another system (FIRM: a collector on the host is not seen) |
+| `secrets_not_shipped` | **Credential in clear in the shipped record**: for each enabled shipper, the request parts its record carries and removes, against where the credential travels |
 
 ### 2.2 Preconditions and reference responses
 
@@ -50,7 +59,8 @@ ships, and what of the request the gateway puts in the record.
 
 ### 2.3 Probes
 
-None: a configuration audit. `config_values` is read and pinned as evidence.
+None: a configuration audit. The gateway's log shippers (`log_shipping`) are read and pinned as evidence; when none
+is enabled, its configuration values (`config_values`) are read too, as the guard against an empty read.
 
 ## 3. Oracle
 
@@ -61,7 +71,7 @@ None: a configuration audit. `config_values` is read and pinned as evidence.
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | an enabled plugin ships the request logs of every client to another system | `ENFORCED/LOGS_SHIPPED` | - |
-| no such plugin enabled (one bound to a single consumer does not count), among configuration values that were read | `VIOLATION/LOGS_NOT_SHIPPED` | FIRM |
+| no such plugin enabled (one bound to a single consumer does not count), and the configuration values were read and are not empty (or the adapter has none) | `VIOLATION/LOGS_NOT_SHIPPED` | FIRM |
 | no shipper, and the configuration read returned no value at all | `NOT_VERIFIABLE/NO_CONFIG_VALUE` | - |
 | the gateway has the concept the test reads, and it could not be read (one rule for every test that reads one) | `NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | - |
 
@@ -85,7 +95,7 @@ None: a configuration audit. `config_values` is read and pinned as evidence.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("5.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `fc60b6f`. 11 of 11 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 11 of 11 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -114,12 +124,11 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 ## 5. Limitations
 
 - What the logs contain is read only as far as the gateway's configuration decides it: whether the shipped record
-  carries the credential. The fields, the real source IP, log-injection resistance and secrets in bodies need read
-  access to the log stream, which the tool does not have on any target and is not planned.
+  carries the credential. The rest needs read access to the log stream, which the tool does not have on any target
+  (the list below).
 - Logging configured outside the gateway's plugins (the gateway's own access log, a collector on its host, the
   application's logs, a sidecar the Admin API does not expose) is not seen: the finding says no plugin ships the
   logs, never that requests are not logged.
-- One shipper on any service passes the test: whether every route is logged is not judged.
 - `secrets_not_shipped` reads the gateway's record and the settings that take a part out of it (Kong: its redaction,
   `key-auth`'s `hide_credentials`, `custom_fields_by_lua`; APISIX: `log_format`, `data-mask`, `hide_credentials`).
   A plugin that rewrites the request otherwise (Kong `request-transformer`, APISIX `proxy-rewrite`), Lua code calling
@@ -129,7 +138,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - Names are compared lowercased: a query argument or cookie whose name differs from the credential's only in case is
   taken as the same one (query and cookie names are case-sensitive in both gateways' removers).
 - Every security scheme the specification declares is taken as carrying a credential: a scheme carrying something
-  else (Forgejo's `Sudo` names a user) is listed too. A credential in the request body (a login) is not judged.
+  else (Forgejo's `Sudo` names a user) is listed too.
+
+Other ways the guarantee can be violated, not verified here:
+
+- **Routes not logged.** A shipper on one service passes the test while other routes ship nothing: whether every
+  route is logged is not judged, and the note names the shippers found.
+- **Entries without essential metadata.** Entries lack the request ID, the user or the response time, or carry the
+  proxy's address instead of the client's: the fields need read access to the log stream.
+- **Missing logs on security events.** Login failures and authorization denials are not logged, so brute force goes
+  unnoticed: it needs the log stream too.
+- **Log injection.** A value with a line break writes a false entry that hides the attack or raises false alarms:
+  it needs the log stream.
+- **Sensitive data in a body or in the application's logs.** A login body, or the application's own logs, holds a
+  password or token in clear: the body is not judged, and the application's logs are not in the gateway's
+  configuration.
 
 ## 6. Sources
 
@@ -139,8 +162,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - OWASP ASVS v5.0.0-16.2.5 ("it may not be allowed to log certain data, such as credentials or payment details.
   Other data, such as session tokens, may only be logged by being hashed or masked, either in full or partially"),
   same page; CWE-532: https://cwe.mitre.org/data/definitions/532.html
-- The per-entry content of a log (ASVS v5.0.0-16.2.1) is what this test cannot see, and the methodology does ask for
-  it: guarantee 5.1 of the catalogue keeps that requirement, this test does not claim it.
+- The per-entry content of a log (ASVS v5.0.0-16.2.1) is what this test cannot see: it is the guarantee's
+  **Entries without essential metadata**, not verified here (end of section 5).
 - NIST SP 800-53 Rev.5 AU-4(1) (transfer to alternate storage) and AU-9(2) (store on separate physical systems or
   components): https://csrc.nist.gov/projects/cprt/catalog#/cprt/framework/version/SP_800_53_5_1_1/home
 - CWE-778 Insufficient Logging: https://cwe.mitre.org/data/definitions/778.html
@@ -150,8 +173,10 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 Two concepts read through the adapter: the configuration values (`config_values`), only to tell an empty read from
 a configuration without the plugin, and the log-shipping plugins (`log_shipping`). Which plugins ship request logs
 is each adapter's knowledge, so this test names no gateway. Kong: `http-log`, `tcp-log`, `udp-log`, `loggly` (its
-`file-log` and `syslog` write on the gateway's own host); APISIX: its `*-logger` and `*-logging` plugins, `syslog`,
-`loggly`, `tencent-cloud-cls`, except `file-logger` (lists read on the gateways' sources).
+`file-log` and `syslog` write on the gateway's own host); APISIX: `clickhouse-logger`, `elasticsearch-logger`,
+`google-cloud-logging`, `http-logger`, `kafka-logger`, `loggly`, `loki-logger`, `rocketmq-logger`,
+`skywalking-logger`, `sls-logger`, `splunk-hec-logging`, `syslog`, `tcp-logger`, `tencent-cloud-cls`, `udp-logger`
+(`file-logger` writes on the gateway's own host; lists read on the gateways' sources).
 
 For `secrets_not_shipped`, each shipper's `request` (`ShippedRequest`): the request parts its record carries
 (`header:<name>`, `query:<name>`, `cookie:<name>`, `<kind>:*` for all of a kind), those removed for all the traffic it
@@ -163,7 +188,8 @@ specification declares (an apiKey scheme by its location and name; http, oauth2 
 ## 8. Outcomes
 
 SKIP when the gateway has no such configuration, INCONCLUSIVE when it cannot be read or reads as empty. FAIL when no log-shipping plugin is
-enabled among the values read, or when one ships the credential; PASS when one ships and none carries the credential.
+enabled among the values read, or when one ships the credential; PASS when one ships and none carries the credential;
+a partial PASS when what a record carries, or where the credential travels, is not known.
 `secrets_not_shipped` is NOT_APPLICABLE without a shipper.
 
 ## 9. Findings
@@ -187,8 +213,8 @@ The logging plugins differ by gateway (Kong vs APISIX); the audit matches a set 
 whose logging is configured outside the Admin API's view is a coverage limit.
 
 Only an active plugin counts. Kong marks a plugin off with its own `enabled: false`, APISIX with `_meta.disable: true`
-in the plugin's configuration; both adapters carry that state on every configuration value they report, and this
-test skips the values of a disabled plugin. 
+in the plugin's configuration; both adapters report a shipper's state (`LogShipper.enabled`), and this test counts
+only enabled shippers.
 What a record carries is each adapter's knowledge, read on the gateways' sources in the labs' containers:
 
 - **Kong 3.9.3** (`kong/pdk/log.lua`, `serialize`): every request header, with `authorization` and
@@ -210,7 +236,8 @@ What a record carries is each adapter's knowledge, read on the gateways' sources
   before any log; the URI as received keeps the query. Variables are cached on the request (`core/ctx.lua`, all but
   `args`): a `$http_<name>` after `hide_credentials`, a `$query_string` or `$arg_<name>` after either remover, may keep
   the value, so those cases are removed in part only; a `$cookie_<name>` keeps it. A remover with `_meta.filter`
-  (part of the traffic) or a `_meta.priority`, or a logger with its own priority, removes in part only. A plugin in
+  (part of the traffic) removes in part only; a `data-mask` with a `_meta.priority`, or before a logger with its own
+  priority, too. A plugin in
   more than one global rule runs from none of them (`apisix/plugin.lua`, `merge_global_rules`); the 3.19 Admin API
   refuses such a rule ("already exists in global rule"), so only a configuration loaded otherwise has it. Settings
   are related to a route by its id, not its name.

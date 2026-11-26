@@ -226,11 +226,11 @@ class Test73RaceConditions(BaseTest[Test73Params]):
         strategy=TestStrategy.GREY_BOX,
         cwe="CWE-362",
         references=(
-            # Verified on the ASVS v5.0.0 source 2026-10-23: 15.4.2 (Safe
+            # ASVS v5.0.0: 15.4.2 (Safe
             # Concurrency) -- a check and the action depending on it must be a
             # single atomic operation to prevent TOCTOU race conditions.
             Reference(standard=Standard.ASVS, id="v5.0.0-15.4.2"),
-            # 2.3.4 (read 2026-11-16): business-logic locking so that limited
+            # 2.3.4: business-logic locking so that limited
             # resources cannot be double-booked, the coupon case.
             Reference(standard=Standard.ASVS, id="v5.0.0-2.3.4"),
         ),
@@ -273,16 +273,16 @@ class Test73RaceConditions(BaseTest[Test73Params]):
             try:
                 values = self._resource_values(target, context, client, op)
             except (ResourceSetupError, SecurityClientError) as exc:
-                # A backend out of rotation or throttled refuses the creation
-                # (until 2026-11-16 the test ended in ERROR).
+                # A backend out of rotation or throttled refuses the creation:
+                # nothing to probe.
                 log.warning("test_7_3_object_not_created", error=str(exc))
                 self._record(_SUB, Outcome.NOT_VERIFIABLE, _NOT_CREATED)
                 return self._finish(message="The prepared resource could not be created.")
             path = str(render(op.path, values))
             if op.body is not None:
                 # The burst names what the creation named (a coupon code with the
-                # same {random}), so every run fires on a fresh object (until
-                # 2026-11-18 a fixed code: only a run after a reset could test it).
+                # same {random}), so every run fires on a fresh object (a fixed
+                # code would be used up by the first run).
                 op = op.model_copy(update={"body": render(op.body, values)})
             records = self._fire(
                 client, op, path, dict(parts.headers), dict(parts.params), cfg.concurrency
@@ -365,8 +365,8 @@ class Test73RaceConditions(BaseTest[Test73Params]):
         self._log_others(records, successes)
         if not successes:
             # No success: say why. A server that was unavailable or failing is not an
-            # operation that refused to run (crAPI's workshop answered 503 here in a
-            # full assessment until 7.2 stopped tripping Kong's health check, 2026-11-04).
+            # operation that refused to run (a backend a gateway's health check took
+            # out of service answers 503).
             spoiled = self._first_uninformative(records)
             if spoiled is not None:
                 self._judge(spoiled[0], store, _SUB, Outcome.NOT_VERIFIABLE, spoiled[1])
@@ -384,7 +384,7 @@ class Test73RaceConditions(BaseTest[Test73Params]):
             return
         # FIRM, not CERTAIN: the test counts accepted requests (2xx), not effects. A
         # server that answers 2xx to a duplicate it does not apply would look the
-        # same; on crAPI 15 accepted coupon applications credited 6 (2026-11-03).
+        # same (measured on crAPI: 15 accepted coupon applications credited 6).
         count = len(successes)
         finding = Finding(
             title=f"Race condition: {op.method} {path} accepted {count} times",

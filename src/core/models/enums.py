@@ -139,7 +139,9 @@ class Confidence(StrEnum):
     FIRM      -- observed directly, but its meaning rests on one stated
                  assumption (an existence only indicated by a difference from an
                  unknown sibling).
-    TENTATIVE -- rests on a heuristic or an indirect sign (a keyword, a timing,
+    TENTATIVE -- rests on a heuristic or an indirect sign (a security
+                 requirement only inherited from the document's default, an
+                 undocumented version that answers, a token with no expiry,
                  a candidate derived by a heuristic rule).
     """
 

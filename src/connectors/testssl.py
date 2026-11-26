@@ -20,8 +20,8 @@ testssl.sh JSON output format:
     fields::
 
         {
-          "id":       "ssl3",              # protocol/cipher/cert identifier
-          "severity": "CRITICAL",          # OK | INFO | WARN | LOW | MEDIUM | HIGH | CRITICAL
+          "id":       "TLS1",              # protocol/cipher/cert identifier
+          "severity": "LOW",               # OK | INFO | WARN | LOW | MEDIUM | HIGH | CRITICAL
           "finding":  "offered (deprecated)",
           "cve":      "",                  # space-separated CVE IDs or empty
           "cwe":      "CWE-326"            # CWE reference or empty
@@ -84,9 +84,8 @@ _DEFAULT_EXTRA_FLAGS: str = "--quiet --color 0"
 # without errors or ambiguous results; 1+n the number of errors or ambiguous
 # results met during the scan, which still completed and wrote its JSON;
 # 50-200 reserved for a scoring; 242 and above its own failures (connectivity,
-# DNS, OpenSSL...). Only those are an execution error: until 2026-11-05 any code
-# above 1 was, and the findings of a scan with two ambiguous results were lost
-# .
+# DNS, OpenSSL...). Only those are an execution error: a scan with ambiguous
+# results still completed, and its findings are kept.
 _TESTSSL_COMPLETED_MAX_EXIT_CODE: int = 200
 # Never wait for a keypress on a problem: end that check instead (its manual,
 # `--warnings batch`).
@@ -119,17 +118,19 @@ class TestsslConnector(BaseSubprocessConnector):
     ConnectorResult.raw_output structure::
 
         {
-          "command":      "testssl.sh --quiet --color 0 localhost:8443",
+          "command":      "testssl.sh --quiet --color 0 --warnings batch localhost:8443",
                                                        # human-readable command for
                                                        # manual reproduction (no
                                                        # --jsonfile flag -- internal only)
-          "command_json": "testssl.sh --quiet --color 0 --jsonfile testssl_result.json localhost:8443",
+          "command_json": "testssl.sh --quiet --color 0 --warnings batch --jsonfile testssl_result.json localhost:8443",
                                                        # command with JSON flag;
                                                        # mirrors what APIGuard runs
+                                                       # (--add-ca <bundle> before
+                                                       # --jsonfile when ca_bundle is set)
           "results": [               # complete unfiltered findings from testssl.sh
             {                        # the test applies its own oracle to this list
-              "id":       "tls1",
-              "severity": "WARN",
+              "id":       "TLS1",
+              "severity": "LOW",
               "finding":  "offered (deprecated)",
               "cve":      "",
               "cwe":      ""
@@ -207,7 +208,8 @@ class TestsslConnector(BaseSubprocessConnector):
         CLI contract:
             The binary is invoked as::
 
-                testssl.sh [extra_flags] --jsonfile <tmpfile> <host>:<port>
+                testssl.sh [extra_flags] --warnings batch [--add-ca <ca_bundle>]
+                    --jsonfile <tmpfile> <host>:<port>
 
             testssl.sh writes its JSON array output to ``<tmpfile>`` on
             completion.  stdout/stderr are captured but not used for
@@ -396,10 +398,11 @@ class TestsslConnector(BaseSubprocessConnector):
         extra_flags: str,
     ) -> list[str]:
         """
-        Build the testssl.sh command prefix (without the JSON output flag and target).
+        Build the testssl.sh command prefix: the binary, extra_flags and ``--warnings batch``.
 
-        The caller appends ``--jsonfile <path>`` and the scan target after this
-        prefix.  This split allows the temp file path to be inserted cleanly.
+        The caller appends ``--add-ca <bundle>`` (when set), ``--jsonfile <path>``
+        and the scan target after this prefix. This split allows the temp file
+        path to be inserted cleanly.
 
         Binary resolution:
             Uses _resolve_binary_path() to support both local-tools-directory
@@ -416,7 +419,8 @@ class TestsslConnector(BaseSubprocessConnector):
 
         Returns:
             list[str]: Command prefix, e.g.
-                       ``["/abs/path/to/tools/testssl/testssl.sh", "--quiet", "--color", "0"]``.
+                       ``["/abs/path/to/tools/testssl/testssl.sh", "--quiet", "--color", "0",
+                       "--warnings", "batch"]``.
         """
         binary_cmd: str = self._resolve_binary_path() or self.BINARY_NAME
         cmd: list[str] = [binary_cmd]

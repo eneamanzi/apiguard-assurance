@@ -342,6 +342,7 @@ check = [
     "lint-imports",
     "python scripts/check_config_keys.py",
     "python scripts/generate_docs.py --check",
+    "python scripts/check_test_pages.py",
     "python experiments/e1-oracle-validation/check.py --complete",
 ]
 # The experiments on the labs (experiments/README.md); options pass through.

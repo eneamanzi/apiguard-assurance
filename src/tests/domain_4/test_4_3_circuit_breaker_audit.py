@@ -8,8 +8,8 @@ A circuit breaker stops a failing backend from holding every request for its
 timeout. A health check that takes a failing backend out of rotation is the
 equivalent control, accepted as a compensating one. It counts only when it can
 detect a failure: a passive threshold above zero, or an active probe of healthy
-targets (both gateways answer with their defaults filled in, intervals of zero
-included, so the record's presence proves nothing). Whether an excluded target
+targets (Kong answers with its defaults filled in, intervals of zero included,
+so the record's presence proves nothing). Whether an excluded target
 comes back by itself (an active probe of unhealthy targets) is said in the note.
 
 WHITE_BOX audit of two gateway concepts, READ_ONLY; one sub-test, its oracle:
@@ -59,7 +59,7 @@ _DETAIL_NONE: str = "NO_CIRCUIT_BREAKER"
 _DETAIL_NOT_READ: str = CONCEPT_NOT_ACCESSIBLE
 
 _REFERENCES: tuple[Reference, ...] = (
-    # Read on the ASVS v5.0.0 source 2026-10-23: 16.5.2 (an automated recovery
+    # Read on the ASVS v5.0.0 source: 16.5.2 (an automated recovery
     # mechanism for an overloaded or failing component).
     Reference(standard=Standard.OWASP_API_TOP10, id="API4:2023"),
     Reference(standard=Standard.ASVS, id="v5.0.0-16.5.2"),
@@ -232,10 +232,11 @@ def _actively_probed(item: HealthCheck) -> bool:
     """
     An active health check that actually probes the healthy targets.
 
-    Both gateways answer with their defaults filled in, so the `active` record
-    exists even where nothing is configured; an interval of zero means the
-    target is never probed (concepts.ActiveCheck), so the record's presence
-    proves nothing by itself.
+    Kong answers with its defaults filled in, so the `active` record exists
+    even where nothing is configured; an interval of zero means the target is
+    never probed (concepts.ActiveCheck), so the record's presence proves
+    nothing by itself. On APISIX an upstream without `checks` has no `active`
+    record at all.
     """
     active = item.active
     if active is None:

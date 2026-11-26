@@ -132,6 +132,19 @@ sub_tests:
           a field left out from the plugin''s schema read from the running APISIX: the supported gateways always
           state it'
 
+    - id: NOT_VERIFIABLE/DATE_SIGNING_NOT_STATED
+      situation: the gateway states a replay window, not whether the date it checks must be signed
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: DATE_SIGNING_NOT_STATED
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: code
+        reason: both adapters state whether the date is signed (Kong from enforce_headers, APISIX from the signed
+          headers it requires), so date_signed is never None
+
     - id: NOT_APPLICABLE/NO_SIGNING
       situation: no enabled signing policy
       expected:
