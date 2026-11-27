@@ -82,7 +82,8 @@ class ResponseCategory(StrEnum):
     INVALID_REQUEST      -- 400, 406, 409, 411-417, 421-426, 428, 431: rejected
                             because of the request's content or state.
     RATE_LIMITED         -- 429: refused for the rate of the requests.
-    SERVER_ERROR         -- 500, 505-508, 510: the application failed.
+    SERVER_ERROR         -- 500, 505-508, 510, and a status outside 100..599
+                            (RFC 9110 section 15): the application failed.
     UPSTREAM_UNAVAILABLE -- 502, 503, 504: the gateway could not reach the
                             backend, or the backend did not answer in time.
     NO_RESPONSE          -- No HTTP response: timeout, connection refused, TLS

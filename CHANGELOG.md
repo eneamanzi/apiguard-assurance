@@ -15,6 +15,11 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
 
 ### Added
 
+- **E2 predicts and repeats (2026-11-26, owner).** `experiments/e2-complete-run/predictions.yaml` states, for each
+  test and lab, the expected status and why, from the test's page, code and the lab's configuration, before the
+  campaign; E2 compares each run with it and lists every difference. Each lab is run three times, the repeats
+  from the first run's `config_used.yaml` after a reset, and compared with it (exit code, statuses, findings). The
+  result also counts the findings of the tests that read the gateway and the findings by confidence.
 - **Validation of the oracles by script (`experiments/e1-oracle-validation/`, 2026-11-17).** Every case of every test's oracle (577: the
   declared rows, the concept not accessible, the answers that say nothing) has a file per test saying how it is
   produced on a lab, or why it cannot be (26, with their group); the lab changes are written once per lab
@@ -278,6 +283,10 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
 
 ### Fixed
 
+- **A status outside 100..599 is a server error (2026-11-26, owner).** `categorize()` gave it `OTHER`; RFC 9110
+  section 15 calls it invalid and asks a client to process it as a `5xx`, so it is `SERVER_ERROR`, an answer that
+  says nothing about the guarantee unless a sub-test judges server errors. Rule 5 of the assessment model states that
+  the derivation rules read the specification only, and which tests probe or compare from the gateway (0.1, 0.2, 0.4).
 - **Optional gateway and reference kinds stated in full (2026-11-18).** Test 1.7 (GREY_BOX) also reads the gateway's
   rate limits when a gateway is configured: added to the tests that use the gateway as an optional need in the
   assessment model and in `CLAUDE.md`. The module docstring of `src/core/references.py` said "two kinds" and listed

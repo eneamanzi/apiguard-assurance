@@ -11,9 +11,9 @@ The categories follow RFC 9110 section 15 and the IANA HTTP Status Code
 registry (https://www.iana.org/assignments/http-status-codes/): every registered
 code belongs to one category, and a code the registry does not list counts as
 the x00 code of its class, as RFC 9110 section 15 asks of a recipient that does
-not recognise a status code. No
-response at all (timeout, refused connection, TLS error, reset) is
-NO_RESPONSE.
+not recognise a status code. A status outside 100..599 is invalid, and RFC 9110
+section 15 asks a client to process it as a 5xx: it is SERVER_ERROR. No response
+at all (timeout, refused connection, TLS error, reset) is NO_RESPONSE.
 
 The reference responses of a run (calibration, positive control) can correct
 a misleading status, e.g. a 404 that is in fact a refusal; that correction is
@@ -108,11 +108,12 @@ def categorize(status_code: int | None) -> ResponseCategory:
     Returns:
         NO_RESPONSE for None; the category of a registered code; for any other
         code, the category of its class's x00 code (RFC 9110 section 15);
-        OTHER for a number outside the five classes.
+        SERVER_ERROR for a status outside 100..599, which RFC 9110 section 15
+        asks a client to process as a 5xx.
     """
     if status_code is None:
         return ResponseCategory.NO_RESPONSE
     listed = _CATEGORY_OF_CODE.get(status_code)
     if listed is not None:
         return listed
-    return _CATEGORY_OF_CLASS.get(status_code // _CLASS_SIZE, ResponseCategory.OTHER)
+    return _CATEGORY_OF_CLASS.get(status_code // _CLASS_SIZE, ResponseCategory.SERVER_ERROR)

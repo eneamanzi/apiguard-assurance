@@ -131,7 +131,9 @@ put "routes/forgejo-spec-route" '{
 # hmac-auth on a path no client uses, so that the Bearer-token traffic of the other tests is not
 # rejected; test 3.3 reads its configuration through the Admin API. APISIX 3.19.0 accepts
 # hmac-sha1, hmac-sha256 and hmac-sha512 (no hmac-sha384) and allows all three by default.
-# To produce FAIL findings: add "hmac-sha1" to allowed_algorithms, or set clock_skew above 300.
+# As configured, test 3.3 finds the body validated but its digest not required in the signature
+# (BODY_NOT_SIGNED); "hmac-sha1" in allowed_algorithms, or a clock_skew above 300, adds the
+# algorithm or replay findings.
 put "routes/hmac-audit-route" '{
   "name": "hmac-audit-route",
   "uri": "/hmac-audit-probe-not-a-real-path",

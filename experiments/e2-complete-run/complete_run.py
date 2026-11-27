@@ -4,14 +4,18 @@ experiments/e2-complete-run/complete_run.py
 E2: every test on each lab as built, from a freshly reset lab, with the lab's
 committed configuration and nothing else (README.md).
 
-For each lab: reset it, run the tool once with every test, keep the report. The
-result (results/) is one table of every test on every lab (its status, its
-findings, the reason of a SKIP), the findings of each lab with where each comes
-from (finding_origins.yaml: the application, the lab, the specification; a
-finding no rule covers is "to classify"), and each run's cost (duration,
-requests). E3 reads crAPI's run from it.
+For each lab: reset it, run the tool with every test, keep the report; then
+reset it again and run it from the config_used.yaml the first run wrote, as many
+times as REPEATS asks, comparing each repeat with the first run. The result
+(results/) is one table of every test on every lab (its status, its findings,
+the reason of a SKIP), each lab's run compared with its prediction
+(predictions.yaml), the repeats compared with the first run, the findings of the
+tests that read the gateway, the findings by confidence, the findings of each
+lab with where each comes from (finding_origins.yaml: the application, the lab,
+the specification; a finding no rule covers is "to classify"), and each run's
+cost (duration, requests). E3 reads crAPI's first run from it.
 
-Usage: hatch run dev:e2-complete-run [--lab LAB]
+Usage: hatch run dev:e2-complete-run [--lab LAB] [--repeats N]
        hatch run dev:e2-complete-run --classify   (the latest result, its origins read again)
 """
 
@@ -35,6 +39,7 @@ from experiment import (  # noqa: E402
     ROOT,
     RUNS_SUFFIX,
     Stamp,
+    compose,
     console,
     header,
     lab_config,
@@ -44,14 +49,25 @@ from experiment import (  # noqa: E402
     start,
     write_result,
 )
+from src.core.models.enums import Outcome  # noqa: E402
+from src.core.test_metadata import Need, TestInfo  # noqa: E402
+from src.external_tests.registry import ExternalTestRegistry  # noqa: E402
+from src.tests.registry import TestRegistry  # noqa: E402
 
 HERE: Path = Path(__file__).resolve().parent
 RESULTS_DIR: Path = HERE / "results"
 ORIGINS_FILE: Path = HERE / "finding_origins.yaml"
+PREDICTIONS_FILE: Path = HERE / "predictions.yaml"
 # The origin of a finding no rule covers.
 TO_CLASSIFY: str = "to classify"
+# Runs of each lab: the first from the committed configuration, the others from
+# the config_used.yaml it wrote, each after a reset (the repeatability of a run).
+REPEATS: int = 3
 _STATUSES: tuple[str, ...] = ("PASS", "FAIL", "INCONCLUSIVE", "SKIP", "ERROR")
-_MS_PER_SECOND: float = 1000.0
+_CONFIDENCES: tuple[str, ...] = ("CERTAIN", "FIRM", "TENTATIVE")
+_VIOLATION: str = "VIOLATION"
+_PARTIAL: str = "partial"
+_CONFIG_USED: str = "config_used.yaml"
 # A SKIP reason is cut to this length in the table of every test (the full one is in the JSON).
 _SHORT_REASON: int = 90
 
@@ -68,6 +84,41 @@ class OriginRule(BaseModel):
     why: str
 
 
+class LabPrediction(BaseModel):
+    """What one test is expected to give on one lab, and why."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: str
+    coverage: str | None = Field(
+        default=None, description="'partial' when a PASS is expected partial."
+    )
+    findings: list[str] = Field(
+        default_factory=list, description="The VIOLATION details of a FAIL."
+    )
+    why: str
+    uncertain: bool = Field(
+        default=False, description="The status depends on timing, inputs or state."
+    )
+
+
+class TestPrediction(BaseModel):
+    """One test's predictions on every lab (predictions.yaml)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+    test: str
+    forgejo_kong: LabPrediction = Field(alias="forgejo-kong")
+    crapi_kong: LabPrediction = Field(alias="crapi-kong")
+    forgejo_apisix: LabPrediction = Field(alias="forgejo-apisix")
+    gateway_difference: str | None = None
+
+    def on(self, lab: str) -> LabPrediction:
+        """The prediction on one lab."""
+        prediction: LabPrediction = getattr(self, lab.replace("-", "_"))
+        return prediction
+
+
 def load_origins() -> tuple[dict[str, str], list[OriginRule]]:
     """The origins and their meaning, and the rules (finding_origins.yaml)."""
     data = yaml.safe_load(ORIGINS_FILE.read_text(encoding="utf-8"))
@@ -81,6 +132,44 @@ def load_origins() -> tuple[dict[str, str], list[OriginRule]]:
         if unknown := set(rule.labs) - set(LABS):
             raise ValueError(f"rule on {rule.test} {rule.finding!r}: unknown labs {unknown}")
     return origins, rules
+
+
+def _declarations() -> dict[str, TestInfo]:
+    """Every test's declaration, by ID."""
+    found = [*TestRegistry().list_tests(), *ExternalTestRegistry().list_tests()]
+    return {t.info.id: t.info for t in found}
+
+
+def load_predictions() -> dict[str, TestPrediction]:
+    """
+    The predictions by test (predictions.yaml).
+
+    Raises:
+        ValueError: A test the tool does not have, a status that is not one, or a
+                    predicted finding that is not a VIOLATION detail of the test's oracle.
+    """
+    data = yaml.safe_load(PREDICTIONS_FILE.read_text(encoding="utf-8"))
+    predictions = {str(p["test"]): TestPrediction.model_validate(p) for p in data}
+    infos = _declarations()
+    for prediction in predictions.values():
+        info = infos.get(prediction.test)
+        if info is None:
+            raise ValueError(f"prediction {prediction.test}: no such test")
+        declared = {c.detail for c in info.oracle if c.outcome == Outcome.VIOLATION}
+        for lab in LABS:
+            expected = prediction.on(lab)
+            if expected.status not in _STATUSES:
+                raise ValueError(f"prediction {prediction.test} on {lab}: unknown status")
+            if unknown := set(expected.findings) - declared:
+                raise ValueError(
+                    f"prediction {prediction.test} on {lab}: {sorted(unknown)} not in its oracle"
+                )
+    return predictions
+
+
+def gateway_tests() -> frozenset[str]:
+    """The tests that read the gateway: GATEWAY among their needs, required or optional."""
+    return frozenset(i.id for i in _declarations().values() if i.uses(Need.GATEWAY))
 
 
 def classify(labs: dict[str, dict[str, Any]], rules: list[OriginRule]) -> int:
@@ -109,6 +198,7 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
     """What E2 keeps of one lab's report: per test, its verdict, findings, cost and cases."""
     tests: dict[str, Any] = {}
     for row in report.get("all_rows", []):
+        cases = {sub["name"]: sub.get("cases", []) for sub in row.get("sub_tests", [])}
         tests[row["test_id"]] = {
             "name": row["test_name"],
             "status": row["status"],
@@ -119,7 +209,15 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
                 {"title": f["title"], "confidence": f.get("confidence")}
                 for f in row.get("findings", [])
             ],
-            "cases": {sub["name"]: sub.get("cases", []) for sub in row.get("sub_tests", [])},
+            "violations": sorted(
+                {
+                    case["detail"]
+                    for sub in cases.values()
+                    for case in sub
+                    if case.get("outcome") == _VIOLATION
+                }
+            ),
+            "cases": cases,
             "duration_ms": row.get("duration_ms"),
             "requests": len(row.get("transaction_log") or []),
         }
@@ -130,11 +228,63 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
     summary = report.get("executive_summary", {})
     return {
         "no_report": report.get("no_report"),
+        "exit_code": summary.get("exit_code"),
         "duration_seconds": summary.get("assessment_duration_seconds"),
         "requests": sum(test["requests"] for test in tests.values()),
         "tests": tests,
         "not_run": not_run,
     }
+
+
+def compare_prediction(test: dict[str, Any] | None, prediction: LabPrediction) -> list[str]:
+    """How a test's result differs from its prediction; empty when it agrees."""
+    if test is None:
+        return ["not run"]
+    differences: list[str] = []
+    if test["status"] != prediction.status:
+        differences.append(f"status {test['status']}, predicted {prediction.status}")
+    elif prediction.status == "PASS":
+        partial = test.get("coverage") == _PARTIAL
+        if partial != (prediction.coverage == _PARTIAL):
+            differences.append(
+                f"coverage {test.get('coverage')}, predicted {prediction.coverage or 'complete'}"
+            )
+    if test["status"] == "FAIL" and sorted(set(prediction.findings)) != test["violations"]:
+        differences.append(
+            f"violations {', '.join(test['violations']) or 'none'}, "
+            f"predicted {', '.join(sorted(set(prediction.findings))) or 'none'}"
+        )
+    return differences
+
+
+def _fingerprint(test: dict[str, Any]) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """What a repeat must give again of one test: status, violations, finding titles."""
+    titles = tuple(sorted(f["title"] for f in test["findings"]))
+    return test["status"], tuple(test["violations"]), titles
+
+
+def compare_runs(first: dict[str, Any], repeat: dict[str, Any]) -> list[str]:
+    """How a repeat differs from the first run: exit code, and per test status and findings."""
+    if first["no_report"] or repeat["no_report"]:
+        return [f"no report: {repeat['no_report'] or first['no_report']}"]
+    differences: list[str] = []
+    if repeat["exit_code"] != first["exit_code"]:
+        differences.append(f"exit code {repeat['exit_code']}, first run {first['exit_code']}")
+    for test_id in sorted({*first["tests"], *repeat["tests"]}, key=_test_order):
+        before, after = first["tests"].get(test_id), repeat["tests"].get(test_id)
+        if before is None or after is None:
+            differences.append(f"{test_id}: run in only one of the two")
+            continue
+        status, violations, titles = _fingerprint(before)
+        status2, violations2, titles2 = _fingerprint(after)
+        if status2 != status:
+            differences.append(f"{test_id}: status {status2}, first run {status}")
+        elif violations2 != violations or titles2 != titles:
+            differences.append(
+                f"{test_id}: findings differ "
+                f"({len(titles2)} against {len(titles)} in the first run)"
+            )
+    return differences
 
 
 def _cell(test: dict[str, Any] | None, not_run: str | None) -> str:
@@ -146,7 +296,7 @@ def _cell(test: dict[str, Any] | None, not_run: str | None) -> str:
         count = len(test["findings"])
         return f"**FAIL**, {count} finding{'s' if count != 1 else ''}"
     if status == "PASS":
-        return "PASS" + (f" ({test['coverage']})" if test.get("coverage") == "partial" else "")
+        return "PASS" + (f" ({test['coverage']})" if test.get("coverage") == _PARTIAL else "")
     if status == "SKIP":
         reason = str(test.get("skip_reason") or "")
         short = reason if len(reason) <= _SHORT_REASON else reason[:_SHORT_REASON] + "..."
@@ -154,20 +304,121 @@ def _cell(test: dict[str, Any] | None, not_run: str | None) -> str:
     return status
 
 
-def markdown(stamp: Stamp, labs: dict[str, dict[str, Any]], origins: dict[str, str]) -> str:
-    """The readable result: the cost of each run, every test on every lab, each lab's findings."""
+def _predictions_section(
+    labs: dict[str, dict[str, Any]], predictions: dict[str, TestPrediction]
+) -> list[str]:
+    """Each lab's run against its prediction: the agreements counted, every difference listed."""
+    lines = [
+        "",
+        "## Against the predictions",
+        "",
+        "Each test's result compared with `predictions.yaml` (status, partial coverage, the "
+        "VIOLATION details of a FAIL); a prediction marked uncertain depends on timing, random "
+        "inputs or the lab's state. Every "
+        "difference is explained in the paper's account of the result.",
+        "",
+        "| Lab | As predicted | Different | Of which uncertain |",
+        "|---|---|---|---|",
+    ]
+    rows: list[str] = []
+    for lab, run in labs.items():
+        same = different = uncertain = 0
+        for test_id, prediction in sorted(predictions.items(), key=lambda p: _test_order(p[0])):
+            expected = prediction.on(lab)
+            differences = compare_prediction(run["tests"].get(test_id), expected)
+            if not differences:
+                same += 1
+                continue
+            different += 1
+            uncertain += expected.uncertain
+            mark = " (uncertain)" if expected.uncertain else ""
+            rows.append(f"| {lab} | {test_id}{mark} | {'; '.join(differences)} |")
+        lines.append(f"| {lab} | {same} | {different} | {uncertain} |")
+    if rows:
+        lines += ["", "| Lab | Test | Difference |", "|---|---|---|", *rows]
+    unpredicted = sorted(
+        {t for run in labs.values() for t in run["tests"]} - set(predictions), key=_test_order
+    )
+    if unpredicted:
+        lines += ["", f"Tests with no prediction: {', '.join(unpredicted)}."]
+    return lines
+
+
+def _repeats_section(labs: dict[str, dict[str, Any]]) -> list[str]:
+    """The repeats of each lab against its first run."""
+    if not any(run.get("repeats") for run in labs.values()):
+        return []
+    lines = [
+        "",
+        "## Repeated runs",
+        "",
+        "Each repeat: the lab reset, then the tool run from the `config_used.yaml` of the first "
+        "run; compared with it on the exit code and, per test, the status, the VIOLATION details "
+        "and the finding titles.",
+        "",
+        "| Lab | Repeat | Exit code | Differences |",
+        "|---|---|---|---|",
+    ]
+    for lab, run in labs.items():
+        for index, repeat in enumerate(run.get("repeats", []), start=2):
+            differences = repeat["differences"]
+            lines.append(
+                f"| {lab} | run {index} | {repeat['exit_code']} (first {run['exit_code']}) | "
+                f"{'; '.join(differences) if differences else 'none'} |"
+            )
+    return lines
+
+
+def _gateway_and_confidence_section(
+    labs: dict[str, dict[str, Any]], gateway: frozenset[str]
+) -> list[str]:
+    """Per lab: the findings of the tests that read the gateway, and the findings by confidence."""
+    lines = [
+        "",
+        "## Findings by source and confidence",
+        "",
+        "Tests that read the gateway: those declaring the gateway among their needs, required or "
+        "optional "
+        f"({', '.join(sorted(gateway, key=_test_order))}).",
+        "",
+        "| Lab | Of the tests that read the gateway | "
+        + " | ".join(_CONFIDENCES)
+        + " | Findings |",
+        "|---|---|" + "---|" * (len(_CONFIDENCES) + 1),
+    ]
+    for lab, run in labs.items():
+        found = [(t, f) for t, test in run["tests"].items() for f in test["findings"]]
+        side = sum(1 for t, _ in found if t in gateway)
+        counts = [sum(1 for _, f in found if f.get("confidence") == c) for c in _CONFIDENCES]
+        lines.append(
+            f"| {lab} | {side} | " + " | ".join(str(c) for c in counts) + f" | {len(found)} |"
+        )
+    return lines
+
+
+def markdown(
+    stamp: Stamp,
+    labs: dict[str, dict[str, Any]],
+    origins: dict[str, str],
+    predictions: dict[str, TestPrediction],
+    gateway: frozenset[str],
+) -> str:
+    """The readable result: each run, every test on every lab, predictions, repeats, findings."""
     lines = [f"# E2, complete run, {stamp.meta['date']}", "", header(stamp), ""]
     lines += [
-        "Each lab reset, then every test run once with the lab's committed configuration.",
+        "Each lab reset, then every test run with the lab's committed configuration; then the "
+        "repeats.",
         "",
         "## Each lab's run",
         "",
-        "| Lab | " + " | ".join(_STATUSES) + " | Not run | Findings | Duration | Requests |",
-        "|---|" + "---|" * (len(_STATUSES) + 4),
+        "| Lab | "
+        + " | ".join(_STATUSES)
+        + " | Not run | Findings | Exit code | Duration | Requests |",
+        "|---|" + "---|" * (len(_STATUSES) + 5),
     ]
     for lab, run in labs.items():
         if run["no_report"]:
-            lines.append(f"| {lab} | {run['no_report']} |" + " |" * (len(_STATUSES) + 3))
+            lines.append(f"| {lab} | {run['no_report']} |" + " |" * (len(_STATUSES) + 4))
             continue
         counts = [
             sum(1 for t in run["tests"].values() if t["status"] == status) for status in _STATUSES
@@ -176,7 +427,7 @@ def markdown(stamp: Stamp, labs: dict[str, dict[str, Any]], origins: dict[str, s
         duration = run["duration_seconds"] or 0.0
         lines.append(
             f"| {lab} | " + " | ".join(str(c) for c in counts) + f" | {len(run['not_run'])} | "
-            f"{findings} | {duration:.0f} s | {run['requests']} |"
+            f"{findings} | {run['exit_code']} | {duration:.0f} s | {run['requests']} |"
         )
     every = sorted(
         {test for run in labs.values() for test in (*run["tests"], *run["not_run"])},
@@ -188,6 +439,9 @@ def markdown(stamp: Stamp, labs: dict[str, dict[str, Any]], origins: dict[str, s
         name = next((r["tests"][test]["name"] for r in labs.values() if test in r["tests"]), "")
         cells = [_cell(run["tests"].get(test), run["not_run"].get(test)) for run in labs.values()]
         lines.append(f"| {test} {name} | " + " | ".join(cells) + " |")
+    lines += _predictions_section(labs, predictions)
+    lines += _repeats_section(labs)
+    lines += _gateway_and_confidence_section(labs, gateway)
     kinds = [*origins, TO_CLASSIFY]
     lines += ["", "## Where the findings come from", ""]
     lines += [f"- **{origin}**: {meaning}" for origin, meaning in origins.items()]
@@ -236,7 +490,8 @@ def reclassify() -> int:
         meta=meta,
     )
     path.write_text(json.dumps({"meta": meta, **data}, indent=2), encoding="utf-8")
-    path.with_suffix(".md").write_text(markdown(stamp, data["labs"], origins), encoding="utf-8")
+    text = markdown(stamp, data["labs"], origins, load_predictions(), gateway_tests())
+    path.with_suffix(".md").write_text(text, encoding="utf-8")
     _report_unclassified(unclassified)
     console.print(f"Result: {path.with_suffix('.md').relative_to(ROOT)}", highlight=False)
     return 0
@@ -259,10 +514,53 @@ def _test_order(test_id: str) -> tuple[int, ...]:
     return (int(test_id.startswith("ext.")), *numbers)
 
 
+def _verdicts(run: dict[str, Any]) -> str:
+    """One run's statuses counted, for the console."""
+    return run["no_report"] or ", ".join(
+        f"{status} {sum(1 for t in run['tests'].values() if t['status'] == status)}"
+        for status in _STATUSES
+    )
+
+
+def run_lab(lab: str, work: Path, label: str, repeats: int) -> dict[str, Any]:
+    """
+    Reset the lab and run it; then each repeat from the first run's config_used.yaml.
+
+    The other labs are stopped first (their containers kept, not removed), so that
+    the result depends on this lab alone: no other lab answers an address a test
+    tries, and none loads the host while a test measures timing.
+    """
+    for other in LABS:
+        if other != lab:
+            compose(other, "stop")
+    reset_lab(lab)
+    first = summarize(run_tool(copy.deepcopy(lab_config(lab)), work / lab, label))
+    console.print(f"  {_verdicts(first)}", highlight=False)
+    first["repeats"] = []
+    used = work / lab / _CONFIG_USED
+    for index in range(2, repeats + 1):
+        if first["no_report"] or not used.exists():
+            break
+        reset_lab(lab)
+        config: dict[str, Any] = yaml.safe_load(used.read_text(encoding="utf-8"))
+        repeat = summarize(run_tool(config, work / f"{lab}-run{index}", f"{label}, run {index}"))
+        differences = compare_runs(first, repeat)
+        first["repeats"].append({"exit_code": repeat["exit_code"], "differences": differences})
+        console.print(
+            f"  run {index}: {_verdicts(repeat)}; "
+            f"{len(differences)} difference(s) from the first run",
+            highlight=False,
+        )
+    return first
+
+
 def main() -> int:
-    """Reset each lab, run every test on it, write the result."""
+    """Reset each lab, run every test on it (and its repeats), write the result."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[1] if __doc__ else None)
     parser.add_argument("--lab", choices=LABS, help="Only this lab (a trial).")
+    parser.add_argument(
+        "--repeats", type=int, default=REPEATS, help=f"Runs of each lab (default {REPEATS})."
+    )
     parser.add_argument(
         "--classify", action="store_true", help="Read the origins of the latest result again."
     )
@@ -270,28 +568,24 @@ def main() -> int:
     if args.classify:
         return reclassify()
     origins, rules = load_origins()
-    stamp = start(partial=args.lab is not None)
+    predictions = load_predictions()
+    gateway = gateway_tests()
+    stamp = start(partial=args.lab is not None or args.repeats != REPEATS)
     labs = [args.lab] if args.lab else list(LABS)
     console.print(
-        f"{header(stamp)} Every test on {', '.join(labs)}, each lab reset first.", highlight=False
+        f"{header(stamp)} Every test on {', '.join(labs)}, each lab reset first, "
+        f"{args.repeats} run(s) each.",
+        highlight=False,
     )
     work = RESULTS_DIR / f"{stamp.name}{RUNS_SUFFIX}"
     results: dict[str, dict[str, Any]] = {}
     for index, lab in enumerate(labs, start=1):
-        console.print(f"[{index}/{len(labs)}] {lab}", highlight=False)
-        reset_lab(lab)
-        report = run_tool(
-            copy.deepcopy(lab_config(lab)), work / lab, f"[{index}/{len(labs)}] {lab}"
-        )
-        results[lab] = summarize(report)
-        run = results[lab]
-        verdicts = ", ".join(
-            f"{status} {sum(1 for t in run['tests'].values() if t['status'] == status)}"
-            for status in _STATUSES
-        )
-        console.print(f"  {run['no_report'] or verdicts}", highlight=False)
+        label = f"[{index}/{len(labs)}] {lab}"
+        console.print(label, highlight=False)
+        results[lab] = run_lab(lab, work, label, args.repeats)
     unclassified = classify(results, rules)
-    path = write_result(RESULTS_DIR, stamp, {"labs": results}, markdown(stamp, results, origins))
+    text = markdown(stamp, results, origins, predictions, gateway)
+    path = write_result(RESULTS_DIR, stamp, {"labs": results}, text)
     _report_unclassified(unclassified)
     console.print(f"Result: {path.relative_to(ROOT)}", highlight=False)
     return 0 if all(not run["no_report"] for run in results.values()) else 1

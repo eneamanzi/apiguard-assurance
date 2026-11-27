@@ -330,8 +330,9 @@ sub_tests:
       variant: kong-1-2-mechanic-degraded-429
 
     - id: NOT_VERIFIABLE/SERVER_ERROR
-      situation: 'an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application
-        failed. It says nothing about the guarantee (one rule for every test)'
+      situation: 'an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status
+        outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one
+        rule for every test)'
       expected:
         outcome: NOT_VERIFIABLE
         detail: SERVER_ERROR
