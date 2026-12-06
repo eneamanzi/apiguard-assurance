@@ -109,7 +109,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.3.1.schemathesis", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `57668e8`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -134,6 +134,9 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
 
 ## 5. Limitations
 
+- **What a generated write leaves is not named.** Without a credential Schemathesis sends the writes the
+  specification declares, and it does not report which of them succeeded: the test cannot name in its result what
+  they created (rule 7), only say in its note that writes were sent. With user_a's credential it sends reads only.
 - **A failure is judged by its test cases.** Schemathesis lists, per operation, the test cases that failed, each
   with the command that reproduces it. A case quoting only `502`, `503` or `504` is set aside as an unavailable
   backend; the operation is a finding on its other cases, and the finding quotes each with its command.

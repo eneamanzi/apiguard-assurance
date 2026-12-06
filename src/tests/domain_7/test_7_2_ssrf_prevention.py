@@ -54,6 +54,7 @@ from src.core.client import SecurityClient
 from src.core.context import ROLE_USER_A, TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import AuthenticationSetupError, SecurityClientError
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
     EvidenceRecord,
@@ -177,6 +178,11 @@ _PROBE_TIMEOUT: str = "SSRF_PROBE_TIMEOUT"
 # The payloads not sent once the endpoint hung or its backend went out of
 # service.
 _NOT_SENT: str = "NOT_SENT_AFTER_TIMEOUT"
+# Why an accepted URL stays when no prepared resource holds it: what the
+# endpoint created with it (a webhook, a job) is not removed.
+_WHY_URL_ACCEPTED: str = (
+    "a URL the endpoint accepted, with no prepared resource to remove what it created"
+)
 _UPSTREAM_UNAVAILABLE: str = "UPSTREAM_UNAVAILABLE"
 _BASELINE_REJECTED: str = "BASELINE_REJECTED"
 _LIKE_UNREACHABLE: str = "REJECTED_LIKE_UNREACHABLE"
@@ -423,6 +429,11 @@ class _Payload(NamedTuple):
 class Test72SSRFPrevention(BaseTest[Test72Params]):
     """Test 7.2 -- whether a URL-accepting endpoint rejects SSRF payloads."""
 
+    # The registry an accepted URL is named in (rule 7), set by execute() when no
+    # prepared resource holds what the endpoint creates; None with one (the
+    # objects go with it at teardown).
+    _leaves: TestContext | None = None
+
     info = TestInfo(
         id="7.2",
         name="Server-Side Request Forgery Prevention",
@@ -500,6 +511,7 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             auth = auth_parts(target, context, ROLE_USER_A)
             headers, params = dict(auth.headers), dict(auth.params)
             enabled = [c for c in _CATEGORIES if c in cfg.payload_categories]
+            self._leaves = context if endpoint.resource is None else None
             try:
                 values = self._resource_values(target, context, client, endpoint)
             except (ResourceSetupError, SecurityClientError) as exc:
@@ -650,6 +662,8 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             )
         except SecurityClientError as exc:
             return exc.record
+        if self._leaves is not None:
+            record_accepted_write(self._leaves, self.info.id, record, _WHY_URL_ACCEPTED)
         return record
 
     def _probe(

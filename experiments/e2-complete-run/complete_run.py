@@ -8,12 +8,17 @@ For each lab: reset it, run the tool with every test, keep the report; then
 reset it again and run it from the config_used.yaml the first run wrote, as many
 times as REPEATS asks, comparing each repeat with the first run. The result
 (results/) is one table of every test on every lab (its status, its findings,
-the reason of a SKIP), each lab's run compared with its prediction
-(predictions.yaml), the repeats compared with the first run, the findings of the
-tests that read the gateway, the findings by confidence, the findings of each
-lab with where each comes from (finding_origins.yaml: the application, the lab,
-the specification; a finding no rule covers is "to classify"), and each run's
-cost (duration, requests). E3 reads crAPI's first run from it.
+the reason of a SKIP), per test and lab the status of each run with the
+prediction, the coverage of a PASS and the symbols of its findings' origins,
+each lab's run compared with its prediction (predictions.yaml), the repeats
+compared with the first run, the findings of the tests that read the gateway,
+the findings by confidence, where each finding's fix goes (finding_origins.yaml:
+the service, the gateway, either of the two, the specification; a finding that
+depends on where the tool runs from is set aside, not counted; a finding no rule
+covers is "to classify", and a service finding behind one Forgejo gateway only
+is a classification to review), the kinds of finding with their origin,
+confidences and labs, and each run's cost (duration, requests). E3 reads crAPI's
+first run from it.
 
 Usage: hatch run dev:e2-complete-run [--lab LAB] [--repeats N]
        hatch run dev:e2-complete-run --classify   (the latest result, its origins read again)
@@ -30,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
 
@@ -60,6 +65,12 @@ ORIGINS_FILE: Path = HERE / "finding_origins.yaml"
 PREDICTIONS_FILE: Path = HERE / "predictions.yaml"
 # The origin of a finding no rule covers.
 TO_CLASSIFY: str = "to classify"
+# What a set-aside finding gets in place of an origin (finding_origins.yaml, set_aside).
+SET_ASIDE: str = "set aside"
+# The origin of a finding whose fix goes in the API's code (finding_origins.yaml).
+SERVICE: str = "service"
+# The labs with the same application behind two gateways: a service finding appears on both.
+FORGEJO_LABS: tuple[str, str] = ("forgejo-kong", "forgejo-apisix")
 # Runs of each lab: the first from the committed configuration, the others from
 # the config_used.yaml it wrote, each after a reset (the repeatability of a run).
 REPEATS: int = 3
@@ -73,15 +84,45 @@ _SHORT_REASON: int = 90
 
 
 class OriginRule(BaseModel):
-    """Where one kind of finding comes from: its test, its title, the labs it holds on."""
+    """Where one kind of finding's fix goes: its test, its title, the labs it holds on."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     test: str
     finding: str = Field(description="A regular expression the finding's title matches.")
+    kind: str = Field(description="The kind of finding, a short name for the paper's table.")
     labs: list[str] = Field(default_factory=list, description="The labs it holds on; empty: all.")
-    origin: str
+    origin: str | None = None
+    set_aside: bool = Field(
+        default=False, description="No origin: not counted, the why says why (listed apart)."
+    )
     why: str
+    evidence: list[str] = Field(min_length=1, description="Where the why is verified.")
+
+    @model_validator(mode="after")
+    def _origin_or_set_aside(self) -> OriginRule:
+        """A rule gives an origin, or sets the finding aside: one of the two."""
+        if (self.origin is None) != self.set_aside:
+            raise ValueError(f"rule on {self.test} {self.finding!r}: an origin or set_aside")
+        return self
+
+
+class OriginClass(BaseModel):
+    """One origin: the symbol of the paper's tables and its meaning."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    symbol: str
+    meaning: str
+
+
+class Origins(BaseModel):
+    """The origins and the rules."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    classes: dict[str, OriginClass]
+    rules: list[OriginRule]
 
 
 class LabPrediction(BaseModel):
@@ -119,19 +160,24 @@ class TestPrediction(BaseModel):
         return prediction
 
 
-def load_origins() -> tuple[dict[str, str], list[OriginRule]]:
-    """The origins and their meaning, and the rules (finding_origins.yaml)."""
+def load_origins() -> Origins:
+    """
+    The origins and the rules (finding_origins.yaml).
+
+    Raises:
+        ValueError: A rule with an origin or a lab that is not one.
+    """
     data = yaml.safe_load(ORIGINS_FILE.read_text(encoding="utf-8"))
-    origins = {str(k): str(v) for k, v in data["origins"].items()}
+    classes = {str(k): OriginClass.model_validate(v) for k, v in data["origins"].items()}
     rules = [OriginRule.model_validate(rule) for rule in data["rules"]]
     for rule in rules:
-        if rule.origin not in origins:
+        if rule.origin is not None and rule.origin not in classes:
             raise ValueError(
                 f"rule on {rule.test} {rule.finding!r}: unknown origin {rule.origin!r}"
             )
         if unknown := set(rule.labs) - set(LABS):
             raise ValueError(f"rule on {rule.test} {rule.finding!r}: unknown labs {unknown}")
-    return origins, rules
+    return Origins(classes=classes, rules=rules)
 
 
 def _declarations() -> dict[str, TestInfo]:
@@ -173,7 +219,7 @@ def gateway_tests() -> frozenset[str]:
 
 
 def classify(labs: dict[str, dict[str, Any]], rules: list[OriginRule]) -> int:
-    """Give every finding its origin and why (the first matching rule); count those none covers."""
+    """Give every finding its origin, kind and why (the first matching rule); count the rest."""
     unclassified = 0
     for lab, run in labs.items():
         for test_id, test in run["tests"].items():
@@ -188,7 +234,11 @@ def classify(labs: dict[str, dict[str, Any]], rules: list[OriginRule]) -> int:
                     ),
                     None,
                 )
-                finding["origin"] = rule.origin if rule else TO_CLASSIFY
+                if rule is None:
+                    finding["origin"], finding["kind"] = TO_CLASSIFY, finding["title"]
+                else:
+                    finding["origin"] = rule.origin or SET_ASIDE
+                    finding["kind"] = rule.kind
                 finding["why"] = rule.why if rule else ""
                 unclassified += rule is None
     return unclassified
@@ -356,14 +406,16 @@ def _repeats_section(labs: dict[str, dict[str, Any]]) -> list[str]:
         "run; compared with it on the exit code and, per test, the status, the VIOLATION details "
         "and the finding titles.",
         "",
-        "| Lab | Repeat | Exit code | Differences |",
-        "|---|---|---|---|",
+        "| Lab | Repeat | Exit code | Duration | Requests | Differences |",
+        "|---|---|---|---|---|---|",
     ]
     for lab, run in labs.items():
         for index, repeat in enumerate(run.get("repeats", []), start=2):
             differences = repeat["differences"]
+            duration = repeat.get("duration_seconds") or 0.0
             lines.append(
                 f"| {lab} | run {index} | {repeat['exit_code']} (first {run['exit_code']}) | "
+                f"{duration:.0f} s | {repeat.get('requests', '-')} | "
                 f"{'; '.join(differences) if differences else 'none'} |"
             )
     return lines
@@ -396,10 +448,172 @@ def _gateway_and_confidence_section(
     return lines
 
 
+def _symbol(origin: str, origins: Origins) -> str:
+    """An origin's symbol; a finding set aside or to classify keeps its words."""
+    found = origins.classes.get(origin)
+    return found.symbol if found else origin
+
+
+def _origins_section(labs: dict[str, dict[str, Any]], origins: Origins) -> list[str]:
+    """Where each finding's fix goes, counted per lab; the set-aside findings apart."""
+    kinds = [*origins.classes, TO_CLASSIFY]
+    lines = [
+        "",
+        "## Where the fix goes",
+        "",
+        "One question per finding, where does the fix go, answered by the first rule of "
+        "`finding_origins.yaml` that matches it (each rule with its evidence):",
+        "",
+    ]
+    lines += [f"- **{o}** (`{c.symbol}`): {c.meaning}" for o, c in origins.classes.items()]
+    lines += [
+        f"- **{TO_CLASSIFY}**: no rule covers it yet",
+        f"- **{SET_ASIDE}**: no origin, not counted (the rule's why says why)",
+        "",
+        "| Lab | "
+        + " | ".join(f"{k} ({origins.classes[k].symbol})" for k in origins.classes)
+        + f" | {TO_CLASSIFY}"
+        + f" | Counted | {SET_ASIDE} |",
+        "|---|" + "---|" * (len(kinds) + 2),
+    ]
+    for lab, run in labs.items():
+        found = [f for t in run["tests"].values() for f in t["findings"]]
+        counts = [sum(1 for f in found if f.get("origin") == kind) for kind in kinds]
+        apart = sum(1 for f in found if f.get("origin") == SET_ASIDE)
+        lines.append(
+            f"| {lab} | " + " | ".join(str(c) for c in counts) + f" | {sum(counts)} | {apart} |"
+        )
+    lines += _service_check(labs)
+    return lines
+
+
+def _runs_of(run: dict[str, Any], test_id: str) -> list[str]:
+    """One test's status in each run of a lab, the first run first."""
+    first = run["tests"].get(test_id)
+    statuses = [first["status"] if first else "-"]
+    for repeat in run.get("repeats", []):
+        statuses.append(str(repeat.get("statuses", {}).get(test_id, "-")))
+    return statuses
+
+
+def _per_test_section(
+    labs: dict[str, dict[str, Any]], predictions: dict[str, TestPrediction], origins: Origins
+) -> list[str]:
+    """
+    Per test and lab, the row of the paper's verdict table.
+
+    The status of each run, the prediction, the coverage of a PASS, the symbols of
+    the origins of the first run's findings (a set-aside finding apart), the reason
+    of a SKIP.
+    """
+    lines = [
+        "",
+        "## Per test and lab",
+        "",
+        "Runs: the status of each run, the first first (`=` when all agree). Coverage: of a "
+        "PASS, from the first run. Origins: the symbols of the first run's findings.",
+        "",
+        "| Test | Lab | Runs | Predicted | Coverage | Origins | Reason of a SKIP |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    every = sorted({t for run in labs.values() for t in run["tests"]}, key=_test_order)
+    for test_id in every:
+        for lab, run in labs.items():
+            test = run["tests"].get(test_id)
+            if test is None:
+                continue
+            statuses = _runs_of(run, test_id)
+            runs = f"= {statuses[0]}" if len(set(statuses)) == 1 else " / ".join(statuses)
+            prediction = predictions.get(test_id)
+            predicted = prediction.on(lab).status if prediction else "-"
+            coverage = (test.get("coverage") or "complete") if test["status"] == "PASS" else ""
+            symbols = sorted({_symbol(f.get("origin", ""), origins) for f in test["findings"]})
+            reason = " ".join(str(test.get("skip_reason") or "").split())
+            lines.append(
+                f"| {test_id} | {lab} | {runs} | {predicted} | {coverage} | "
+                f"{', '.join(symbols)} | {reason} |"
+            )
+    return lines
+
+
+def _kinds_section(labs: dict[str, dict[str, Any]], origins: Origins) -> list[str]:
+    """Per kind of finding, the row of the paper's table of the kinds: origin, confidence, labs."""
+    kinds: dict[tuple[str, str], dict[str, Any]] = {}
+    for lab, run in labs.items():
+        for test_id, test in run["tests"].items():
+            for f in test["findings"]:
+                key = (test_id, str(f.get("kind", f["title"])))
+                entry = kinds.setdefault(
+                    key, {"origin": f.get("origin", ""), "confidence": set(), "labs": {}}
+                )
+                entry["confidence"].add(str(f.get("confidence")))
+                entry["labs"][lab] = entry["labs"].get(lab, 0) + 1
+    lines = [
+        "",
+        "## Kinds of finding",
+        "",
+        "Each kind of finding of the first runs (one rule of `finding_origins.yaml`), with its "
+        "origin, its confidences and how many findings on each lab.",
+        "",
+        "| Test | Kind | Origin | Confidence | Labs |",
+        "|---|---|---|---|---|",
+    ]
+    ordered = sorted(kinds.items(), key=lambda item: (_test_order(item[0][0]), item[0][1]))
+    for apart in (False, True):
+        rows = [(k, e) for k, e in ordered if (e["origin"] == SET_ASIDE) == apart]
+        if apart and rows:
+            lines += ["", "Set aside, not counted:", "", "| Test | Kind | Labs |", "|---|---|---|"]
+        for (test_id, kind), entry in rows:
+            on = ", ".join(f"{lab} {n}" for lab, n in entry["labs"].items())
+            if apart:
+                lines.append(f"| {test_id} | {kind} | {on} |")
+                continue
+            confidence = ", ".join(c for c in _CONFIDENCES if c in entry["confidence"])
+            lines.append(
+                f"| {test_id} | {kind} | {_symbol(entry['origin'], origins)} | {confidence} | "
+                f"{on} |"
+            )
+    return lines
+
+
+def _service_check(labs: dict[str, dict[str, Any]]) -> list[str]:
+    """
+    Behind both gateways, the same service findings: the check of the classification.
+
+    A finding whose fix goes in the service belongs to the application, so on the
+    two Forgejo labs (same application, Kong and APISIX) it must appear behind
+    both. One that appears behind one only is a classification to review. crAPI
+    has one gateway: no such check.
+    """
+    pair = [lab for lab in FORGEJO_LABS if lab in labs]
+    lines = ["", "### Service findings behind both gateways", ""]
+    if len(pair) != len(FORGEJO_LABS):
+        return [*lines, "Not checked: the run does not hold both Forgejo labs."]
+    sides = [
+        {
+            (test_id, f["title"])
+            for test_id, test in labs[lab]["tests"].items()
+            for f in test["findings"]
+            if f.get("origin") == SERVICE
+        }
+        for lab in pair
+    ]
+    only = [(pair[i], key) for i, side in enumerate(sides) for key in sorted(side - sides[1 - i])]
+    lines.append(
+        f"On {' and '.join(pair)}, {len(sides[0] & sides[1])} service findings appear behind both "
+        f"gateways, {len(only)} behind one only (each a classification to review). crAPI runs "
+        "behind one gateway: not checked."
+    )
+    if only:
+        lines += ["", "| Only on | Test | Finding |", "|---|---|---|"]
+        lines += [f"| {lab} | {test} | {title} |" for lab, (test, title) in only]
+    return lines
+
+
 def markdown(
     stamp: Stamp,
     labs: dict[str, dict[str, Any]],
-    origins: dict[str, str],
+    origins: Origins,
     predictions: dict[str, TestPrediction],
     gateway: frozenset[str],
 ) -> str:
@@ -439,22 +653,12 @@ def markdown(
         name = next((r["tests"][test]["name"] for r in labs.values() if test in r["tests"]), "")
         cells = [_cell(run["tests"].get(test), run["not_run"].get(test)) for run in labs.values()]
         lines.append(f"| {test} {name} | " + " | ".join(cells) + " |")
+    lines += _per_test_section(labs, predictions, origins)
     lines += _predictions_section(labs, predictions)
     lines += _repeats_section(labs)
     lines += _gateway_and_confidence_section(labs, gateway)
-    kinds = [*origins, TO_CLASSIFY]
-    lines += ["", "## Where the findings come from", ""]
-    lines += [f"- **{origin}**: {meaning}" for origin, meaning in origins.items()]
-    lines += [
-        f"- **{TO_CLASSIFY}**: no rule of `finding_origins.yaml` covers it yet",
-        "",
-        "| Lab | " + " | ".join(kinds) + " | Findings |",
-        "|---|" + "---|" * (len(kinds) + 1),
-    ]
-    for lab, run in labs.items():
-        found = [f for t in run["tests"].values() for f in t["findings"]]
-        counts = [sum(1 for f in found if f.get("origin") == kind) for kind in kinds]
-        lines.append(f"| {lab} | " + " | ".join(str(c) for c in counts) + f" | {len(found)} |")
+    lines += _origins_section(labs, origins)
+    lines += _kinds_section(labs, origins)
     lines += ["", "## Findings", ""]
     for lab, run in labs.items():
         found = [
@@ -481,8 +685,8 @@ def reclassify() -> int:
         console.print("[red]No E2 result yet.[/red]")
         return 2
     data = json.loads(path.read_text(encoding="utf-8"))
-    origins, rules = load_origins()
-    unclassified = classify(data["labs"], rules)
+    origins = load_origins()
+    unclassified = classify(data["labs"], origins.rules)
     meta = data.pop("meta")
     stamp = Stamp(
         name=path.stem,
@@ -545,7 +749,15 @@ def run_lab(lab: str, work: Path, label: str, repeats: int) -> dict[str, Any]:
         config: dict[str, Any] = yaml.safe_load(used.read_text(encoding="utf-8"))
         repeat = summarize(run_tool(config, work / f"{lab}-run{index}", f"{label}, run {index}"))
         differences = compare_runs(first, repeat)
-        first["repeats"].append({"exit_code": repeat["exit_code"], "differences": differences})
+        first["repeats"].append(
+            {
+                "exit_code": repeat["exit_code"],
+                "differences": differences,
+                "statuses": {t: test["status"] for t, test in repeat["tests"].items()},
+                "duration_seconds": repeat["duration_seconds"],
+                "requests": repeat["requests"],
+            }
+        )
         console.print(
             f"  run {index}: {_verdicts(repeat)}; "
             f"{len(differences)} difference(s) from the first run",
@@ -567,7 +779,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.classify:
         return reclassify()
-    origins, rules = load_origins()
+    origins = load_origins()
     predictions = load_predictions()
     gateway = gateway_tests()
     stamp = start(partial=args.lab is not None or args.repeats != REPEATS)
@@ -583,7 +795,7 @@ def main() -> int:
         label = f"[{index}/{len(labs)}] {lab}"
         console.print(label, highlight=False)
         results[lab] = run_lab(lab, work, label, args.repeats)
-    unclassified = classify(results, rules)
+    unclassified = classify(results, origins.rules)
     text = markdown(stamp, results, origins, predictions, gateway)
     path = write_result(RESULTS_DIR, stamp, {"labs": results}, text)
     _report_unclassified(unclassified)

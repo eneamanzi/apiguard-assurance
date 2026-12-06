@@ -15,6 +15,52 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
 
 ### Added
 
+- **E3 says where each challenge's endpoint comes from (2026-11-27, owner).** `challenges.yaml` gives each measured
+  challenge `endpoint_from` (`solution` 1, 8, 9, 15; `partial_solution` 2; `feature_named` 3, 5, 6, 7, 10, 12, 13;
+  `our_reading` 4, 11, 14), with the line of crAPI's `docs/challenges.md` or `docs/challengeSolutions.md` it rests on,
+  read at commit 700f03d (the lab's crAPI; the source was the develop branch). E3's result carries it, and the
+  generated table has its column.
+- **What a run leaves on the target is named in the result (2026-11-27, owner).** Rule 7 now reads: who creates
+  cleans up or names in its result what is left; a prepared resource without a delete request is named
+  automatically; a test names every accepted write whose effect it does not undo; a delete that fails at teardown is
+  named in the report. One format for all (`src/core/left_on_target.py`, `LeftOnTarget` in `core/models`): the run's
+  context keeps generic entries (test, what, why; what passes through the secret redaction), the engine adds one note
+  "Left on the target (N)" to each test's result whatever its status (each entry says what it is: a resource, an
+  accepted request, a credential its login cannot revoke), and the report gets a run-level
+  section "Left on the Target" (`left_on_target`: deletes failed at teardown, entries registered outside a test). A
+  prepared object is named by its resource and identifier (`id`, `*_id`) only. 2.2 and 2.5 lose their own note (the
+  automatic one replaces it; a delete that fails at once is retried at teardown and named only if that fails too); 0.1
+  and 1.1 move onto the same format (0.1 also names a write served like its random siblings); 7.1, 7.3, 7.2 (without
+  a resource), 6.1, 4.4 and 7.4 name their accepted writes. Not named: the calibration's writes on random siblings
+  (sent by `core/references.py`, 0.1 Limitations) and what Schemathesis's generated writes leave (ext.3.1
+  Limitations). The verdicts do not change.
+- **7.3 runs on the two Forgejo labs (2026-11-27, owner).** Forgejo has no coupon, stock or balance; the once-only
+  operation is forking a repository into an organization (a second fork by the same owner is refused). The
+  resource `repository` gives a fresh repository of user A on every run, and the burst forks it into the lab's
+  organization (owned by user A): one role, no new parameter. Forgejo refuses the second fork by an application
+  check before its transaction, then by the unique name per owner, which answers 500 when it trips
+  (`services/repository/fork.go`, `models/repo/repo.go`, `routers/api/v1/repo/fork.go` on `v14.0/forgejo`). A run
+  on both labs: one fork accepted (202), the others 409, and 2 or 4 answers 500, so INCONCLUSIVE
+  (`SERVER_ERROR`). Deleting the repository at teardown leaves the fork, detached, in the organization; the lab's
+  reset removes it (checked on both labs).
+- **7.1 runs on the two Forgejo labs (2026-11-27, owner).** Forgejo's API has no sign-up, password reset or OTP;
+  the flow is opening an issue in user A's test repository (OWASP API6:2023, "Creating a comment/post flow"), so a
+  SKIP of E2 now means only that the lab lacks what the test checks. The login token's scopes gain `write:issue`
+  (the ordinary permission of a user who opens issues), on every account. Of the tests that use the token, only
+  2.2 changes as expected: the owner is now served the repository's issues, comments, pinned issues, labels and
+  milestones, so user B's reads of them are judged too (E1 case `OWNER_NOT_SERVED_HERE`: 9 reads not served to the
+  owner, were 14); ext.3.1's generated GETs reach the issue reads. Checked: E1 on 2.2, 6.1, 4.4, 7.1 and ext.3.1
+  (73 cases as expected), and a run of 7.1, 2.2, 6.1, ext.3.1 on both labs (7.1 FAIL, the others PASS; the lab's
+  reset leaves only issue 1). 7.4 stays SKIP: Forgejo receives no HMAC-signed deliveries (only HTTP Signatures on
+  its ActivityPub inboxes, federation off by default).
+- **E2 classifies each finding by where its fix goes (2026-11-27, owner).** `finding_origins.yaml` asks one
+  question, where does the fix go, with four exclusive origins and their symbols: service `S`, gateway `G`, service
+  or gateway `SG` (was `both`), specification `Sp`; the old `lab` rules are gateway (0.1 and 3.3 say the route was
+  added for test 3.3), 0.4 is set aside (it depends on where the tool runs from, not counted). Each rule names its
+  evidence and the kind's short name. The result gives, per test and lab, the status of each run, the prediction,
+  the coverage of a PASS, the origins' symbols and the reason of a SKIP, and the kinds of finding with origin,
+  confidences and labs. On the two Forgejo labs a service finding must appear behind both gateways, or it
+  is listed as a classification to review.
 - **E2 predicts and repeats (2026-11-26, owner).** `experiments/e2-complete-run/predictions.yaml` states, for each
   test and lab, the expected status and why, from the test's page, code and the lab's configuration, before the
   campaign; E2 compares each run with it and lists every difference. Each lab is run three times, the repeats

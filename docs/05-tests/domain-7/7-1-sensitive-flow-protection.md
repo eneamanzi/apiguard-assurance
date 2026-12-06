@@ -88,7 +88,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -162,7 +162,8 @@ the flow refused or could not serve the burst; PASS when a throttle or a challen
 ## 10. Effects on the target
 
 `CHANGES_DATA`: a small burst of the real flow (e.g. password-reset requests trigger OTP mail). The test creates no
-object of its own; each accepted submission has the flow's effect (an account, a redemption), not removed.
+object of its own; each accepted submission has the flow's effect (an account, a redemption), not removed, and is
+named in a note of the result (rule 7).
 
 ## 11. Per gateway
 

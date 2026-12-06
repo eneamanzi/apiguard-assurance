@@ -90,7 +90,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -165,7 +165,9 @@ serialized.
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: a concurrent burst of the real operation (which, by definition, changes data). Runs last.
+`STRESSES_TARGET`: a concurrent burst of the real operation (which, by definition, changes data). Runs last. Each
+accepted request of the burst has the operation's effect, not undone, and is named in a note of the result; a
+prepared resource with no delete request (crAPI's coupon) is named there too (rule 7).
 
 ## 11. Per gateway
 

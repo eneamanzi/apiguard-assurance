@@ -66,7 +66,6 @@ from src.tests.helpers.owned_object import (
     SAFE_METHODS,
     PreparedResource,
     create_owned_object,
-    not_deleted_note,
     object_operations,
 )
 from src.tests.helpers.resources import ResourceSetupError, delete_resource
@@ -284,10 +283,9 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
             if missing is not None:
                 return missing
             user_b = auth_parts(target, context, ROLE_USER_B)
-            left: list[str] = []
             for name in self.params(target).owned_object_resources:
-                self._run_resource(target, context, client, store, (name, left), user_b)
-            return self._finish(notes=not_deleted_note(left) or None)
+                self._run_resource(target, context, client, store, name, user_b)
+            return self._finish()
         except AuthenticationSetupError as exc:
             return self._error(exc)
         except SecurityClientError as exc:
@@ -299,14 +297,10 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-        resource: tuple[str, list[str]],
+        name: str,
         user_b: RequestAuthParts,
     ) -> None:
-        """Create one owned object, run the cross-user sub-tests on it, delete it.
-
-        resource is the resource's name and the list of objects left behind.
-        """
-        name, left = resource
+        """Create one owned object of resource `name`, run the cross-user sub-tests, delete it."""
         try:
             owned = create_owned_object(target, context, client, name, ROLE_USER_A, self.info.id)
         except (ResourceSetupError, SecurityClientError) as exc:
@@ -324,7 +318,7 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         try:
             self._probe_object(target, context, client, store, owned.values, user_b)
         finally:
-            self._cleanup(target, context, client, owned, left)
+            self._cleanup(target, context, client, owned)
 
     def _probe_object(
         self,
@@ -674,21 +668,24 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         context: TestContext,
         client: SecurityClient,
         owned: PreparedResource,
-        left: list[str],
     ) -> None:
-        """Delete the created object now, or name it in `left` (not_deleted_note)."""
+        """
+        Delete the created object now.
+
+        An object whose resource has no delete request (a crAPI order) is named
+        as left on the target by create_resource (rule 7). A delete that fails
+        here is retried at teardown, and named in the report only if that fails
+        too.
+        """
         resource = target.resources.get(owned.name)
         if resource is None or resource.delete is None:
-            # The object type has no delete operation (e.g. a crAPI order).
             log.info("test_2_2_object_not_deletable", resource=owned.name)
-            left.append(f"{owned.name} {owned.values}")
             return
         try:
             _response, record = delete_resource(target, context, client, owned, self.info.id)
             self._step(record)
         except (ResourceSetupError, SecurityClientError) as exc:
-            log.warning("test_2_2_cleanup_failed", error=str(exc))
-            left.append(f"{owned.name} {owned.values}")
+            log.warning("test_2_2_cleanup_failed_retried_at_teardown", error=str(exc))
 
 
 def _send(

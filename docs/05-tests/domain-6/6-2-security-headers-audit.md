@@ -134,7 +134,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("6.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 17 of 17 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -146,10 +146,11 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `framing_protection/VIOLATION/INCONSISTENT/CERTAIN` | crapi-kong: crAPI's response-transformer sets X-Frame-Options under replace only, so the community service's answers lack it while identity's and workshop's carry it | OK |
 | `framing_protection/ENFORCED/XFO_ONLY` | forgejo-kong: the lab as built: X-Frame-Options: DENY on the sampled answer and a CSP default-src 'self' without frame-ancestors | OK |
 | `cors_not_wildcard/VIOLATION/CORS_ORIGIN_REFLECTED/CERTAIN` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends back the request's Origin with Access-Control-Allow-Credentials true on Forgejo's answer | OK |
+| `cors_not_wildcard/VIOLATION/CORS_NULL_ORIGIN/CERTAIN` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends Access-Control-Allow-Origin: null with Access-Control-Allow-Credentials true to Origin: null only, on Forgejo's answer | OK |
 | `cors_not_wildcard/VIOLATION/CORS_WILDCARD_CREDENTIALS/FIRM` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials true on Forgejo's answer | OK |
 | `cors_not_wildcard/ENFORCED/CORS_BOUNDED` | crapi-kong: the lab as built: crAPI's answers grant CORS, none to the arbitrary origin with credentials | OK |
 | `cors_not_wildcard/ENFORCED/ORIGIN_NOT_ALLOWED` | forgejo-kong: the lab as built: Forgejo serves GET /api/v1/orgs to the arbitrary Origin with no CORS header | OK |
-| `cors_not_wildcard/NOT_VERIFIABLE/PROBE_NOT_SERVED` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination, with no CORS header, to the plain GET and to the cross-origin probe | OK |
+| `cors_not_wildcard/NOT_VERIFIABLE/PROBE_NOT_SERVED` | forgejo-kong: a temporary route GET and OPTIONS ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination, with no CORS header, to the plain GET and to the three cross-origin probes | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary route on the sampled read GET ~/api/v1/orgs$ answers 503 itself, to the plain GET and to the cross-origin probe | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary route on the sampled read GET ~/api/v1/orgs$ answers 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ answers 500 itself | OK |

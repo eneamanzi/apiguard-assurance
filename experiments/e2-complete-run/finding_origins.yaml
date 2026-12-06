@@ -1,161 +1,282 @@
-# Where each finding of a complete run (E2) comes from: a judgement written by hand, one rule per kind of finding.
-# E2 applies the first rule that matches a finding (its test, a regular expression on its title, and the labs when
-# given) and counts the findings by origin; a finding no rule matches is reported "to classify".
-#   application    a weakness of the API behind the gateway: it would be found on any gateway in front of it
-#   lab            a consequence of how the lab is built (its gateway configuration, its network, what was added
-#                  for the tests): true of that deployment, it says nothing about the API
-#   specification  the API does what its specification does not say, and it is not a weakness
-#   both           a guarantee either side can enforce, and neither does: the API does not, and the lab's gateway
-#                  does not add it (a gateway configured with it would not have the finding)
+# Where the fix of each finding of a complete run (E2) goes: a judgement written by hand, one rule per kind of
+# finding, fixed before the campaign like the predictions. E2 applies the first rule that matches a finding (its
+# test, a regular expression on its title, and the labs when given) and gives the finding the rule's origin and
+# kind (the short name of the paper's table of the kinds of finding); a finding no rule matches is reported "to
+# classify", and its rule is added after the campaign, said as such.
+#
+# One question, where does the fix go, in the terms of the boundary (the gateway G and the service S; the
+# specification is outside it); the four origins exclude each other, each with the symbol of the paper's tables.
+# A rule with `set_aside: true` gives no origin: its why says why the finding is not counted (it depends on where
+# the tool runs from), and the result lists it apart.
+# Each rule's evidence names where its `why` is verified: a lab file (at the committed commit), a product's
+# documentation, or the E1 case that observed it on the lab as built
+# (experiments/e1-oracle-validation/cases/<test>.yaml, case id).
 origins:
-  application: a weakness of the API behind the gateway
-  lab: how the lab is built (its gateway configuration, its network, what was added for the tests)
-  specification: the API does what its specification does not say, and it is not a weakness
-  both: a guarantee the API or the gateway can enforce, and neither does in the lab
+  service:
+    symbol: S
+    meaning: the API's code must change
+  gateway:
+    symbol: G
+    meaning: the gateway's configuration must change
+  service-or-gateway:
+    symbol: SG
+    meaning: the protection can be added on the service or on the gateway, either one, and is on neither
+  specification:
+    symbol: Sp
+    meaning: the behaviour is fine, the specification does not describe it (not a weakness)
 rules:
   # --- Gateway and network of the labs ---------------------------------------------------------------------------
   - test: "0.1"
     finding: "^Gateway route without documented paths: hmac-audit-route$"
-    origin: lab
+    kind: "Gateway route without documented paths"
+    origin: gateway
     why: >-
-      the route was added to the lab's gateway for test 3.3, with no documented path under it
+      the route was added to the lab's gateway for test 3.3 (Forgejo and crAPI use no HMAC signatures), on a path
+      no client uses, with no documented path under it: the finding is expected, not a discovery; removing the
+      route, or documenting its paths, is the gateway's configuration
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:123-125
+      - test-environments/crapi-kong/kong/kong.yml:183-185
+      - test-environments/forgejo-apisix/apisix/setup.sh:137-139
+      - cases/0.1.yaml VIOLATION/ROUTE_NOT_DOCUMENTED/CERTAIN
   - test: "0.2"
     finding: "^Answered without a route: GET /(api|workshop|community)-"
-    origin: lab
+    kind: "Answered without a route"
+    origin: gateway
     why: >-
       the lab's Kong routes are path prefixes (`/api`, `/workshop`, `/community`), matched as strings, so a
-      neighbour of the prefix reaches the backend
+      neighbour of the prefix reaches the backend; a route written as an anchored regex, or the expressions router,
+      matches the segment only
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:44
+      - test-environments/crapi-kong/kong/kong.yml:151, 167
+      - 'https://developer.konghq.com/gateway/routing/traditional/ (a request path "must be prefixed with one of
+        the values of the `paths` attribute")'
+      - cases/0.2.yaml VIOLATION/ANSWERED_WITHOUT_ROUTE/FIRM
   - test: "0.4"
     finding: "^Backend answers without the gateway: "
-    origin: lab
+    kind: "Backend answers without the gateway"
+    set_aside: true
     why: >-
       the backend publishes no port and sits on the lab's internal Docker network, which the Docker host routes to;
-      the tool runs on that host, so it reaches the backend's address directly
+      the tool runs on that host, so it reaches the backend's address directly: a run from outside the host would
+      not. The finding depends on where the tool runs from, not on the system: set aside, not counted
+    evidence:
+      - test-environments/forgejo-kong/docker-compose.yml:130 (the only `ports`, Kong's)
+      - cases/0.4.yaml VIOLATION/BACKEND_ANSWERS_DIRECTLY/CERTAIN
+      - cases/0.4.yaml VIOLATION/ADDRESS_ANSWERS_DIRECTLY/FIRM
   - test: "1.5"
     finding: "^API endpoint redirects plain HTTP to HTTPS: "
-    origin: lab
+    kind: "Plain HTTP redirected to HTTPS"
+    origin: gateway
     why: >-
       the lab's gateway answers plain HTTP with a redirect to HTTPS (Kong `https_redirect_status_code: 301`,
-      APISIX `redirect` `http_to_https`)
+      APISIX `redirect` `http_to_https`), so a credential sent in clear has already crossed the network; refusing
+      plain HTTP, or not listening on it, is the gateway's configuration
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:52, 63
+      - test-environments/crapi-kong/kong/kong.yml:119, 156, 172
+      - test-environments/forgejo-apisix/apisix/setup.sh:90, 114
+      - cases/1.5.yaml VIOLATION/TRANSPARENT_REDIRECT/CERTAIN
   - test: "3.3"
     finding: "^Replay window checked on an unsigned date on "
-    origin: lab
+    kind: "Replay window on an unsigned date"
+    origin: gateway
     why: >-
       the lab's Kong `hmac-auth` checks the clock skew on the date but sets no `enforce_headers`, so the date need
-      not be in the signature
+      not be in the signature; the policy sits on a route added to the lab for test 3.3 (Forgejo and crAPI use no
+      HMAC signatures): the finding is expected, not a discovery; requiring the date in the signature is the
+      gateway's configuration
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:112-136
+      - test-environments/crapi-kong/kong/kong.yml:177-195
+      - cases/3.3.yaml VIOLATION/REPLAY_DATE_NOT_SIGNED/FIRM
   - test: "3.3"
     finding: "^Request body not covered by the signature on "
-    origin: lab
+    kind: "Body not covered by the signature"
+    origin: gateway
     why: >-
       the lab's `hmac-auth` checks the body against its digest (`validate_request_body: true`) but does not require
-      the digest in the signature (Kong: no `enforce_headers`; APISIX: no `signed_headers`)
+      the digest in the signature (Kong: no `enforce_headers`; APISIX: no `signed_headers`); the policy sits on a
+      route added to the lab for test 3.3 (Forgejo and crAPI use no HMAC signatures): the finding is expected, not
+      a discovery; requiring the digest in the signature is the gateway's configuration
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:135-136
+      - test-environments/crapi-kong/kong/kong.yml:188-195
+      - test-environments/forgejo-apisix/apisix/setup.sh:137-148
+      - cases/3.3.yaml VIOLATION/BODY_NOT_SIGNED/FIRM
   - test: "4.1"
     finding: "^No rate limit on "
-    origin: both
+    kind: "No rate limit"
+    origin: service-or-gateway
     why: >-
       the API does not limit the burst, and the lab's gateway has no rate-limiting plugin (Kong) or limit-count /
       limit-req plugin (APISIX)
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:67 (rate-limiting commented out)
+      - test-environments/forgejo-apisix/apisix/setup.sh (no limit-count or limit-req)
+      - cases/4.1.yaml VIOLATION/NO_RATE_LIMIT/FIRM
   - test: "4.4"
     finding: "^Oversized body not rejected: "
-    origin: both
+    kind: "Oversized body not rejected"
+    origin: service-or-gateway
     why: >-
       the API accepts the body, and the lab's gateway sets no body-size limit (no request-size-limiting plugin on
-      Kong; `client_max_body_size 0` on APISIX)
+      Kong; APISIX's `client_max_body_size` left at its default, 0, unlimited)
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:64-95 (no request-size-limiting)
+      - 'https://raw.githubusercontent.com/apache/apisix/release/3.19/conf/config.yaml.example
+        (`client_max_body_size: 0`, "Default to 0, unlimited")'
+      - cases/4.4.yaml VIOLATION/NO_SIZE_LIMIT/FIRM
   - test: "5.1"
     finding: "^No gateway plugin ships the request logs to a separate system$"
-    origin: lab
+    kind: "Request logs not shipped"
+    origin: gateway
     why: >-
-      the lab's gateway writes its access log to the container's output only
+      the lab's gateway writes its access log to the container's output only; a logging plugin of the gateway
+      ships it to a separate system
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:64-95 (no logging plugin)
+      - test-environments/forgejo-apisix/apisix/setup.sh (no logger plugin)
+      - cases/5.1.yaml VIOLATION/LOGS_NOT_SHIPPED/FIRM
 
   - test: "1.7"
     finding: "^Failed authentication attempts are not limited$"
-    origin: both
+    kind: "Failed logins not limited"
+    origin: service-or-gateway
     why: >-
       the API does not limit failed logins, and the lab's gateway has no rate limit in front of the login
+    evidence:
+      - test-environments/forgejo-kong/kong/kong.yml:67 (rate-limiting commented out)
+      - cases/1.7.yaml VIOLATION/ATTEMPTS_NOT_LIMITED/FIRM
 
   # --- Forgejo (both Forgejo labs) ---------------------------------------------------------------------------------
   - test: "0.3"
     finding: "^Deprecated operation still served: GET /api/v1/repos/.+/times/"
+    kind: "Deprecated operation without Sunset"
     labs: [forgejo-kong, forgejo-apisix]
-    origin: application
+    origin: service
     why: >-
       Forgejo's specification marks the operation deprecated, and Forgejo serves it with neither `Deprecation` nor
       `Sunset`
+    evidence:
+      - cases/0.3.yaml VIOLATION/DEPRECATED_WITHOUT_SUNSET/FIRM
   - test: "1.1"
     finding: "^Served without a credential: "
+    kind: "Served without a credential"
     labs: [forgejo-kong, forgejo-apisix]
     origin: specification
     why: >-
       the operations are public in Forgejo, and its specification declares one security requirement for the whole
       document and none per operation (the findings are TENTATIVE)
+    evidence:
+      - cases/1.1.yaml VIOLATION/SERVED_WITHOUT_CREDENTIAL/TENTATIVE
   - test: "1.7"
     finding: "^(The login answer says whether the account exists|The login takes longer for an account that exists)$"
+    kind: "Account existence disclosed"
     labs: [forgejo-kong, forgejo-apisix]
-    origin: application
+    origin: service
     why: >-
       Forgejo's login answers an unknown account differently and computes the password hash only for an existing
       one: no gateway setting changes either
+    evidence:
+      - cases/1.7.yaml VIOLATION/EXISTENCE_DISCLOSED_BY_ANSWER/CERTAIN
+      - cases/1.7.yaml VIOLATION/EXISTENCE_DISCLOSED_BY_TIMING/FIRM
   - test: "ext.0.1.ffuf"
     finding: "^Undocumented path answers: GET /api/(healthz|swagger)$"
+    kind: "Undocumented path answers"
     labs: [forgejo-kong, forgejo-apisix]
-    origin: application
+    origin: service
     why: >-
       Forgejo's health endpoint and Swagger page, outside the specification's `basePath` `/api/v1`
+    evidence:
+      - cases/ext.0.1.ffuf.yaml VIOLATION/UNDOCUMENTED_PATH/FIRM
 
   # --- crAPI ----------------------------------------------------------------------------------------------------
   - test: "1.1"
     finding: "^Served without a credential: "
+    kind: "Served without a credential"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       the operations declare their own security requirement and answer `200` without a credential
+    evidence:
+      - cases/1.1.yaml VIOLATION/SERVED_WITHOUT_CREDENTIAL/FIRM
   - test: "1.2"
     finding: "^Invalid token accepted: "
+    kind: "Invalid token accepted"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI accepts a forged token (`alg: none`)
+    evidence:
+      - cases/1.2.yaml VIOLATION/ACCEPTED_ALG_NONE/CERTAIN
   - test: "1.3"
     finding: "^The credential's lifetime is long$"
+    kind: "Long credential lifetime"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI's JWT lives 7 days
+    evidence:
+      - cases/1.3.yaml VIOLATION/LIFETIME_EXCESSIVE/TENTATIVE
   - test: "1.7"
     finding: "^(The login answer says whether the account exists|The login takes longer for an account that exists)$"
+    kind: "Account existence disclosed"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI's login answers an unknown account differently and takes longer for an existing one: no gateway
       setting changes either
+    evidence:
+      - predictions.yaml 1.7 on crapi-kong (no E1 case observes it on crAPI)
   - test: "2.1"
     finding: "^Ordinary user reached a privileged function: "
+    kind: "Ordinary user reached a privileged function"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI's management operation serves an ordinary user
+    evidence:
+      - cases/2.1.yaml VIOLATION/BFLA/FIRM
   - test: "2.2"
     finding: "^User reached another user's object: "
+    kind: "User reached another user's object"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI serves one user's order to another user
+    evidence:
+      - cases/2.2.yaml VIOLATION/BOLA_READ/CERTAIN
   - test: "7.1"
     finding: "^No anti-automation control on "
-    labs: [crapi-kong]
-    origin: both
+    kind: "No anti-automation control"
+    origin: service-or-gateway
     why: >-
-      crAPI's flow accepts a burst of requests with no throttle or challenge, and the lab's gateway has no rate
-      limit in front of it
+      the flow (crAPI's password reset; Forgejo's issue creation) accepts a burst of requests with no throttle or
+      challenge, and the lab's gateway has no rate limit in front of it: a throttle or a challenge on the flow, in
+      the service or the gateway, is missing on both
+    evidence:
+      - cases/7.1.yaml VIOLATION/NO_ANTI_AUTOMATION/FIRM
+      - test-environments/forgejo-kong/kong/kong.yml:67 (rate-limiting commented out)
+      - test-environments/forgejo-apisix/apisix/setup.sh (no limit-count or limit-req)
+      - 'https://forgejo.org/docs/v14.0/admin/config-cheat-sheet/ ("ENABLE_CAPTCHA: false: Enable this to use
+        captcha validation for registration"; no rate-limit setting)'
   - test: "7.3"
     finding: "^Race condition: "
+    kind: "Race condition"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       crAPI accepts a once-only coupon many times when the applications arrive together
+    evidence:
+      - cases/7.3.yaml VIOLATION/RACE_DOUBLE_EFFECT/FIRM
   - test: "ext.3.1.schemathesis"
     finding: "^Server error on a generated input: "
+    kind: "Server error on a generated input"
     labs: [crapi-kong]
-    origin: application
+    origin: service
     why: >-
       a generated input makes crAPI answer `500` (the inputs are random: each run finds a subset)
+    evidence:
+      - cases/ext.3.1.schemathesis.yaml VIOLATION/INPUT_NOT_VALIDATED/FIRM

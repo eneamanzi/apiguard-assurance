@@ -37,7 +37,7 @@ a run predictable and repeatable. The batches of the dependency graph are the na
 | Traceability | A FAIL of an HTTP test points to the transaction that proves it (`evidence_ref`, set by `_judge()`); a configuration-audit finding references the gateway concept it read. | D4.P1, D5.P1 |
 | Prioritisation | A run can be limited to the most important tests (`execution.min_priority`), or stop at the first critical failure (`execution.fail_fast`). | [assessment model](03-assessment-model.md#priorities) |
 | Robustness | A test that raises an exception does not stop the others: it returns ERROR. | D4.P3 |
-| Cleanliness | What a test creates on the target is removed at the end (teardown, in reverse order). | D4.P6 |
+| Cleanliness | What a test creates on the target is removed at the end (teardown, in reverse order), or named in the result when it is not (rule 7). | D4.P6 |
 | Reproducibility | The same configuration on the same unchanged target gives the same results. | D3.P4 |
 
 No database or external service is needed at runtime: all state is in memory or in local files
@@ -137,13 +137,13 @@ The import graph, computed from the source at every `hatch run dev:gen`. The dir
 ```
 cli                    -> cli_console, config, connectors, core/exceptions, core/models, discovery, engine
 cli_console            -> connectors, core/models, engine (types only)
-engine                 -> config, core/assessment_test, core/auth_placement, core/client, core/context, core/dag, core/evidence, core/exceptions, core/gateway, core/models, core/redaction, core/references, core/test_metadata, core/test_needs, core/tls, discovery, external_tests, report, tests
+engine                 -> config, core/assessment_test, core/auth_placement, core/client, core/context, core/dag, core/evidence, core/exceptions, core/gateway, core/left_on_target, core/models, core/redaction, core/references, core/test_metadata, core/test_needs, core/tls, discovery, external_tests, report, tests
 config                 -> core/assessment_test, core/exceptions, core/gateway, core/models, core/test_metadata
 discovery              -> core/exceptions, core/models, core/tls
-tests                  -> core/assessment_test, core/auth_placement, core/client, core/context, core/evidence, core/exceptions, core/gateway, core/jwt_tokens, core/models, core/path_variants, core/references, core/response_category, core/sensitive_paths, core/templating, core/test_discovery, core/test_metadata, core/test_needs
+tests                  -> core/assessment_test, core/auth_placement, core/client, core/context, core/evidence, core/exceptions, core/gateway, core/jwt_tokens, core/left_on_target, core/models, core/path_variants, core/references, core/response_category, core/sensitive_paths, core/templating, core/test_discovery, core/test_metadata, core/test_needs
 external_tests         -> connectors, core/assessment_test, core/client, core/context, core/evidence, core/exceptions, core/models, core/references, core/response_category, core/sensitive_paths, core/test_discovery, core/test_metadata
 connectors             -> core/exceptions
-report                 -> config, core/models, core/redaction, core/references
+report                 -> config, core/left_on_target, core/models, core/redaction, core/references
 core/assessment_test   -> core/context (types only), core/evidence, core/models, core/references, core/response_category, core/test_metadata
 core/auth_placement    -> core/exceptions, core/models
 core/client            -> core/exceptions, core/models, core/redaction, core/tls
@@ -152,6 +152,7 @@ core/dag               -> core/exceptions, core/models
 core/evidence          -> core/models
 core/exceptions        -> core/models (types only)
 core/gateway           -> core/exceptions, core/tls
+core/left_on_target    -> core/context, core/models, core/response_category
 core/models            -> core/redaction, core/templating
 core/references        -> core/client, core/evidence, core/exceptions, core/models, core/response_category
 core/response_category -> core/models
@@ -260,8 +261,12 @@ A test's `execute()` must always return a `TestResult` and never raise; unexpect
 ## Teardown
 
 Tests register every persistent resource they create (`context.register_resource_for_teardown(method, path,
-headers)`) immediately after creation. Phase 6 replays them in LIFO order through `SecurityClient`; `200`, `204`
-and `404` are accepted (404 = already gone). Failures are logged and never stop the cleanup of the rest.
+headers, test_id)`) immediately after creation. Phase 6 replays them in LIFO order through `SecurityClient`; `200`,
+`204` and `404` are accepted (404 = already gone). Failures are logged, never stop the cleanup of the rest, and are
+named in the report's `left_on_target` with the test that created the resource. What is not removed by design (a
+prepared resource with no delete request, an accepted write a test does not undo) is registered in the run's
+context (`context.register_left_on_target`) and named in a note of the test's result, added by the engine
+(`src/core/left_on_target.py`, rule 7).
 
 ## Packaging
 

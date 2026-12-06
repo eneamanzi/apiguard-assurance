@@ -53,6 +53,7 @@ from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import SecurityClientError
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
     EvidenceRecord,
@@ -90,6 +91,11 @@ _NOT_INTERPRETED: str = "ANSWER_NOT_INTERPRETED"
 _INVALID_SIGNATURE: str = "0" * 64
 
 _CONTENT_TYPE: str = "application/json"
+# Why an accepted delivery stays: the receiver processed the event (an order
+# marked paid), which the test does not undo.
+_WHY_DELIVERY_ACCEPTED: str = (
+    "a delivery the receiver accepted, whose effect the test does not undo"
+)
 
 _REJECTS_ALL: str = "REJECTS_ALL"
 
@@ -195,6 +201,9 @@ def _cases(sub_test: str, forged: str, detail: str) -> tuple[OracleCase, ...]:
 class Test74WebhookVerification(BaseTest[Test74Params]):
     """Test 7.4 -- whether a webhook receiver verifies the delivery signature."""
 
+    # The registry an accepted delivery is named in (rule 7), set by execute().
+    _leaves: TestContext | None = None
+
     info = TestInfo(
         id="7.4",
         name="Webhook Signature Verification",
@@ -228,14 +237,14 @@ class Test74WebhookVerification(BaseTest[Test74Params]):
 
         Args:
             target:  The run's target.
-            context: Unused.
+            context: The run's context (an accepted delivery is named as left, rule 7).
             client:  The run's HTTP client.
             store:   The test's evidence store.
 
         Returns:
             self._finish(), self._skip(...), or self._error(exc).
         """
-        del context
+        self._leaves = context
         try:
             endpoint = self.params(target).webhook_endpoint
             if endpoint is None:  # NEEDED_TO_RUN; the engine normally SKIPs first.
@@ -380,6 +389,8 @@ class Test74WebhookVerification(BaseTest[Test74Params]):
             )
         except SecurityClientError as exc:
             return exc.record
+        if self._leaves is not None:
+            record_accepted_write(self._leaves, self.info.id, record, _WHY_DELIVERY_ACCEPTED)
         return record
 
 

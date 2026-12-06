@@ -119,7 +119,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("6.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -133,7 +133,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `no_debug_field/NOT_APPLICABLE/NO_READ_ENDPOINT` | forgejo-kong: the run reads a local copy of Forgejo's specification whose only path is POST /markup (no GET or HEAD documented) | OK |
 | `no_leaky_header/VIOLATION/LEAKY_HEADER/CERTAIN` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ answers 200 itself with the header X-AspNet-Version: 4.0.30319 | OK |
 | `no_leaky_header/VIOLATION/LEAKY_HEADER/FIRM` | forgejo-kong: a temporary route GET ~/api/v1/orgs$ whose post-function (header_filter, after the service's response-transformer) sets X-Powered-By: Express on Forgejo's answer | OK |
-| `no_leaky_header/ENFORCED/CLEAN` | forgejo-kong: the lab as built: the sampled answer carries no leaky header (the service's response-transformer removes X-Powered-By) | OK |
+| `no_leaky_header/ENFORCED/CLEAN` | forgejo-kong: the lab as built: neither the sampled read's answer nor the error probes' carry a leaky header (the service's response-transformer removes X-Powered-By) | OK |
 | `no_leaky_header/NOT_APPLICABLE/NO_READ_ENDPOINT` | forgejo-kong: the run reads a local copy of Forgejo's specification whose only path is POST /markup (no GET or HEAD documented) | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary route on the sampled read GET ~/api/v1/orgs$ answers 503 itself: no_debug_field and no_leaky_header have no usable answer | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary route on the sampled read GET ~/api/v1/orgs$ answers 429 itself | OK |
@@ -219,7 +219,8 @@ documented writes, those without path parameters first (a parametric one to a ra
 can build an object from it, so a `POST` creates nothing, and on the three labs nothing is created or changed. The
 declaration is `CHANGES_DATA` all the same, because a non-parametric `PUT` or `PATCH` addresses an existing object
 (a settings endpoint, for example), and a server that read an unparseable body as an empty one would replace it: what the test sends is a write, and the effects table an operator reads
-before a production run says what is sent, not what a well-behaved server does with it.
+before a production run says what is sent, not what a well-behaved server does with it. A write that accepts the
+malformed body (`2xx`) is named in a note of the result (rule 7).
 
 ## 11. Per gateway
 

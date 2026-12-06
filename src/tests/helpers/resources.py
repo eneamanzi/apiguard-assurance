@@ -20,6 +20,10 @@ Steps (docs/04-architecture/05-design-decisions.md, D6):
     5. Register the delete request for teardown as soon as it can be built,
        with the same role: teardown runs in reverse creation order, so a
        resource created with a credential is deleted before the credential.
+       A resource with no delete request is registered as left on the target
+       (rule 7): the creating test's result names it, by the resource's name
+       and its identifier (left_entry), never its other values; a login that
+       returns a credential is named as a credential that cannot be revoked.
 
 delete_resource() sends the delete request at once (test 1.4 revokes a
 credential this way); the teardown entry stays and accepts the 404.
@@ -48,12 +52,14 @@ from pydantic import BaseModel, Field
 from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.exceptions import ToolBaseError
+from src.core.left_on_target import WHY_CREDENTIAL_NOT_REVOKED, WHY_NO_DELETE
 from src.core.models import (
     CREDENTIAL_VALUE,
     PLACEHOLDER_PASSWORD,
     PLACEHOLDER_RANDOM,
     PLACEHOLDER_USERNAME,
     EvidenceRecord,
+    LeftOnTarget,
     ResourceAuth,
     ResourceConfig,
 )
@@ -73,6 +79,11 @@ _DOTTED_SEPARATOR: str = "."
 _BASIC_SECRET_LABEL: str = "Basic credentials of role"  # noqa: S105 -- a label, not a credential
 _PASSWORD_SECRET_LABEL: str = "password of role"  # noqa: S105 -- a label, not a credential
 _CREDENTIAL_SECRET_LABEL: str = "credential from resource"  # noqa: S105 -- a label, not a credential
+# The values that identify an object, named when it is left on the target: `id`
+# or a name ending in `_id` (`order_id`). Its other values are not named (a
+# coupon's code is a value a report should not carry).
+_IDENTIFIER_NAME: str = "id"
+_IDENTIFIER_SUFFIX: str = "_id"
 # Added to an error when the resource exists on the target but no teardown could be registered.
 _NOT_DELETED: str = "; it was created and is not deleted automatically"
 
@@ -179,7 +190,9 @@ def create_resource(
             (body, cookies), resource.values[value_name], value_name, name, created_not_deleted=True
         )
     if resource.delete is not None:
-        _register_teardown(target, context, resource.delete, {**fixed, **values}, name, role)
+        _register_teardown(
+            target, context, resource.delete, {**fixed, **values}, name, role, test_id
+        )
     for value_name, path in resource.values.items():
         if value_name not in values:
             values[value_name] = _read_value(
@@ -197,6 +210,18 @@ def create_resource(
         status_code=response.status_code,
         teardown_registered=resource.delete is not None,
     )
+    if resource.delete is None:
+        context.register_left_on_target(
+            # A login that returns a credential creates no object: what stays
+            # is the credential, valid until it expires.
+            LeftOnTarget(
+                test_id=test_id,
+                what=f"credential from resource '{name}' (role {role})",
+                why=WHY_CREDENTIAL_NOT_REVOKED,
+            )
+            if CREDENTIAL_VALUE in values
+            else left_entry(name, values, test_id)
+        )
     return PreparedResource(
         name=name,
         role=role,
@@ -342,6 +367,34 @@ def _auth_parts(
     return dict(parts.headers), dict(parts.params)
 
 
+def left_entry(
+    name: str, values: dict[str, str], test_id: str, why: str = WHY_NO_DELETE
+) -> LeftOnTarget:
+    """
+    The entry of a prepared object left on the target: its resource and its identifier.
+
+    Only the values that identify the object (`id`, or a name ending in `_id`)
+    are named, enough to find it by hand; the credential and any other value
+    (a coupon's code) are not. TestContext redacts the entry's secrets.
+
+    Args:
+        name:    The resource's name in config.yaml.
+        values:  The values read from its create response.
+        test_id: The test that created it.
+        why:     Why it stays (default: its resource has no delete request).
+
+    Returns:
+        The entry, e.g. "resource 'order' (order_id 13)".
+    """
+    identifiers = [
+        f"{key} {value}"
+        for key, value in sorted(values.items())
+        if key != CREDENTIAL_VALUE and (key == _IDENTIFIER_NAME or key.endswith(_IDENTIFIER_SUFFIX))
+    ]
+    shown = f" ({', '.join(identifiers)})" if identifiers else ""
+    return LeftOnTarget(test_id=test_id, what=f"resource '{name}'{shown}", why=why)
+
+
 def _register_teardown(
     target: TargetContext,
     context: TestContext,
@@ -349,13 +402,16 @@ def _register_teardown(
     values: dict[str, str],
     name: str,
     role: str,
+    test_id: str,
 ) -> None:
     """Register the delete request, authenticated as the role; query parameters go in the path."""
     headers, params = _auth_parts(target, context, request.auth, name, role, "delete")
     path = _fill(request.path, values, name)
     if params:
         path = f"{path}?{urlencode(params)}"
-    context.register_resource_for_teardown(method=request.method, path=path, headers=headers)
+    context.register_resource_for_teardown(
+        method=request.method, path=path, headers=headers, test_id=test_id
+    )
 
 
 def _delete_value_names(resource: ResourceConfig) -> frozenset[str]:

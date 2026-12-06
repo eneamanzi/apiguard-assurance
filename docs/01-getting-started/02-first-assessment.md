@@ -163,18 +163,18 @@ tool found violations, which is the normal result on this lab ([exit codes](../0
 
 ## 6. Check the result
 
-On this lab with the full run: exit code `1`, no `ERROR`, and seven tests return `SKIP` for two
+On this lab with the full run: exit code `1`, no `ERROR`, and five tests return `SKIP` for two
 different reasons.
 
-- A parameter the test cannot work without is not set in the lab's configuration: 7.1 (`sensitive_flow`), 7.3
-  (`race_operation`), 7.4 (`webhook_endpoint`). The run warns about these before it starts.
+- A parameter the test cannot work without is not set in the lab's configuration: 7.4 (`webhook_endpoint`), because
+  Forgejo receives no signed webhook. The run warns about it before it starts.
 - The target has nothing the test applies to: 1.2 and 1.3, because Forgejo's API token is an opaque value and not
   a JWT, so there is no signature to break and no `exp` claim to read (the test says so in a note on its card);
   1.6, because the login sets no cookie; 2.4, because the one sibling version the specification suggests
   (`/api/v2`, next to the documented `/api/v1`) does not exist on the target. The report explains each of these four
   by itself: 1.2, 1.3 and 2.4 in a note on the card, 1.6 in its skip reason.
 
-The rest PASS or FAIL. The exact number of tests and findings depends on the lab data and on which external tools
+The rest PASS, FAIL or INCONCLUSIVE. The exact number of tests and findings depends on the lab data and on which external tools
 are installed.
 
 Results are written to `outputs/forgejo/` (a previous run's files are replaced): the HTML report to open below, the

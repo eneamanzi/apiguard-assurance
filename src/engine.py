@@ -112,10 +112,12 @@ from src.core.exceptions import (
     raise_for_test_definition_problems,
 )
 from src.core.gateway import GATEWAY_ADAPTERS
+from src.core.left_on_target import WHY_TEARDOWN_FAILED, left_note
 from src.core.models import (
     AttackSurface,
     EvidenceRecord,
     ExitCode,
+    LeftOnTarget,
     NotRunEntry,
     NotRunReason,
     ResultSet,
@@ -149,6 +151,27 @@ from src.tests.helpers.auth import acquire_tokens
 from src.tests.registry import TestRegistry
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
+
+
+def _teardown_left(context: TestContext, method: str, path: str, outcome: str) -> LeftOnTarget:
+    """
+    The entry of a resource whose delete failed at teardown (rule 7).
+
+    Args:
+        context: The run's context (the tests that registered the delete).
+        method:  The delete request's method.
+        path:    The delete request's path.
+        outcome: What the delete got (a status, or the error's type).
+
+    Returns:
+        The entry, attributed to the tests that created the resource.
+    """
+    tests = context.teardown_test_ids(method, path)
+    return LeftOnTarget(
+        test_id=", ".join(tests) or None,
+        what=f"{method} {path} {outcome}",
+        why=WHY_TEARDOWN_FAILED,
+    )
 
 
 def _complete_transaction_log(
@@ -985,7 +1008,11 @@ class AssessmentEngine:
                         context=context,
                         client=client,
                         target=target,
+                        left=result_set.left_on_target,
                     )
+                    # What was registered outside a test (a credential its login
+                    # cannot revoke) is named in the report's list too.
+                    result_set.left_on_target.extend(context.take_all_left_on_target())
                     if self._observer is not None:
                         self._observer.cleanup_finished(removed=removed, failed=failed)
 
@@ -1579,7 +1606,8 @@ class AssessmentEngine:
 
         The store.begin_test() / end_test() lifecycle is managed by each
         hierarchy's execute() method, not here -- to avoid double-calling.
-        This method only measures wall-clock time and attaches duration_ms.
+        This method measures wall-clock time and attaches duration_ms, and adds
+        the note of what the test left on the target (rule 7, left_note).
         """
         test_id = test.info.id
         test_name = test.info.name
@@ -1658,10 +1686,15 @@ class AssessmentEngine:
             sent = client.collected_requests()
 
         elapsed_ms = (time.monotonic() - wall_start) * 1000.0
+        # What the test left on the target (rule 7), named in one note whatever
+        # its status: here, the one place every test passes through, native and
+        # external, and an exception turned into ERROR too.
+        left = left_note(context.take_left_on_target(test_id))
         result = result.model_copy(
             update={
                 "duration_ms": round(elapsed_ms, 2),
                 "transaction_log": _complete_transaction_log(result.transaction_log, sent),
+                "notes": [*result.notes, *left],
             }
         )
 
@@ -1714,13 +1747,21 @@ class AssessmentEngine:
         context: TestContext,
         client: SecurityClient,
         target: TargetContext,
+        left: list[LeftOnTarget],
     ) -> tuple[int, int]:
         """
         Delete all resources registered during Phase 5 in LIFO order.
 
         Each DELETE request is attempted via SecurityClient. Failures are
         caught, logged as WARNING, and execution continues. A teardown failure
-        does not affect the ResultSet or the exit code.
+        does not affect the verdicts or the exit code: it is named in the
+        report's list of what was left on the target (rule 7).
+
+        Args:
+            context: The run's context (the teardown registry).
+            client:  The HTTP client.
+            target:  The run's target.
+            left:    Filled with an entry per delete that failed.
 
         Returns:
             (resources removed, resources whose removal failed).
@@ -1769,6 +1810,9 @@ class AssessmentEngine:
 
             except TeardownError as exc:
                 failure_count += 1
+                left.append(
+                    _teardown_left(context, method, path, f"answered {exc.failed_status_code}")
+                )
                 log.warning(
                     "teardown_resource_deletion_failed",
                     method=exc.resource_method,
@@ -1780,6 +1824,7 @@ class AssessmentEngine:
 
             except Exception as exc:  # noqa: BLE001
                 failure_count += 1
+                left.append(_teardown_left(context, method, path, type(exc).__name__))
                 log.warning(
                     "teardown_resource_unexpected_error",
                     method=method,

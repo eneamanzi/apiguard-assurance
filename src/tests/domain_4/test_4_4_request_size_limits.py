@@ -40,6 +40,7 @@ from src.core.context import ROLE_USER_A, TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import SecurityClientError
 from src.core.gateway.base import CONCEPT_BODY_SIZE_LIMITS, CONCEPT_ROUTES
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
     EvidenceRecord,
@@ -80,6 +81,11 @@ _SIZE_MARGIN_BYTES: int = 1024
 
 # Answers that do not say who refused (the application or the gateway before
 # its size check): the probe is retried with a credential.
+# Why an accepted oversized body stays: the body holds no field a real write
+# expects, but a write that accepts it may still have created an object.
+_WHY_OVERSIZED_ACCEPTED: str = (
+    "a write the target accepted with the oversized body, whose effect the test does not undo"
+)
 _REFUSED: frozenset[ResponseCategory] = frozenset(
     {ResponseCategory.UNAUTHENTICATED, ResponseCategory.FORBIDDEN}
 )
@@ -269,6 +275,9 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
                         record, store, sub_test, Outcome.NOT_VERIFIABLE, "REFUSED_BEFORE_SIZE_CHECK"
                     )
                     return
+        if record is not None:
+            # An accepted oversized body may have created an object (rule 7).
+            record_accepted_write(context, self.info.id, record, _WHY_OVERSIZED_ACCEPTED)
         self._judge_oversized(record, store, sub_test, probe, basis, certain)
 
     def _probe(self, target: TargetContext) -> tuple[str, str] | None:

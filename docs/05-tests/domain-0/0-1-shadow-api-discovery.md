@@ -160,7 +160,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -209,6 +209,9 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
+- **The calibration's writes are not named.** The random siblings a write is compared with are asked with the same
+  method and no body (`src/core/references.py`); on a target that serves a random path (a catch-all), such a write
+  may create something, which the result does not name (rule 7): the calibration is sent outside the test.
 - A service that refuses every unauthenticated request before it looks at the method (crAPI's identity: 401 to any
   path and any method) cannot be judged from outside: those cases are `NOT_VERIFIABLE`, and the sub-test's coverage
   becomes partial. Judging them would need a credential, which this test does not use (that is tests 1.1 and 2.1).
@@ -281,7 +284,7 @@ Each names the method and path, or the route; `evidence_ref` the answer, or the 
 `STRESSES_TARGET`: on an API with many documented paths the method probes are its largest part: per path up to five
 probes, each answer that is not `405`/`501` nor uninformative followed by a calibration of its random siblings for that method (two requests, when no other test
 measured it), plus a `DELETE` for a write it cleans up. **It also changes data:** undeclared `POST`, `PUT`, `PATCH` and `DELETE` are sent, on random
-non-existent identifiers for a path with parameters, and with an empty body on a path without them. What a write judged a violation surely created is deleted at once, and what cannot be deleted is named in the result; a write served like its random siblings, and the calibration's writes on random siblings, are neither undone nor named.
+non-existent identifiers for a path with parameters, and with an empty body on a path without them. What a write judged a violation surely created is deleted at once, and what cannot be deleted is named in a note of the result, as is a write served like its random siblings; the calibration's writes on random siblings are neither undone nor named (section 5).
 The run order puts this test after the read-only ones.
 
 ## 11. Per gateway

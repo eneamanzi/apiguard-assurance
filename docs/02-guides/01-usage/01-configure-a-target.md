@@ -240,7 +240,7 @@ resources:
       auth: basic
       body:
         name: "apiguard-{random}"
-        scopes: ["read:repository", "read:user", "write:repository", "write:user", "read:admin"]
+        scopes: ["read:repository", "read:user", "write:repository", "write:user", "read:admin", "write:issue"]
     values:
       credential: sha1
       id: id

@@ -44,7 +44,7 @@
     why: A candidate answering unlike its random siblings is UNDOCUMENTED_PATH (docs/05-tests/external/domain-0/ext-0-1-ffuf.md:85);
       Forgejo serves /api/healthz and /api/swagger, which the specification does not hold (ffuf page:119; /api/healthz
       is also Kong's active health-check path, test-environments/forgejo-kong/kong/kong.yml:14), and the prefix route
-      /api forwards them (kong.yml:42-45). ffuf is enabled with 600 s (test-environments/forgejo-kong/config.yaml:252-255)
+      /api forwards them (kong.yml:42-45). ffuf is enabled with 600 s (test-environments/forgejo-kong/config.yaml:280-283)
       and the lab has no rate limit (kong.yml:65-67).
   crapi-kong:
     status: PASS
@@ -174,7 +174,7 @@
 - test: '1.2'
   forgejo-kong:
     status: SKIP
-    why: The login yields Forgejo's opaque sha1 token (test-environments/forgejo-kong/config.yaml:137-138), so every sub-test
+    why: The login yields Forgejo's opaque sha1 token (test-environments/forgejo-kong/config.yaml:140-141), so every sub-test
       is NOT_APPLICABLE/NOT_A_JWT and the test is SKIP (docs/05-tests/domain-1/1-2-credential-cryptographically-valid.md:28-30,
       223).
   crapi-kong:
@@ -188,12 +188,12 @@
       handling of alg none and an empty signature is crAPI code not in the repository (a 5xx would make it INCONCLUSIVE).
   forgejo-apisix:
     status: SKIP
-    why: 'Opaque sha1 token (test-environments/forgejo-apisix/config.yaml:135-136): NOT_A_JWT on every sub-test, SKIP
+    why: 'Opaque sha1 token (test-environments/forgejo-apisix/config.yaml:138-139): NOT_A_JWT on every sub-test, SKIP
       (1-2-credential-cryptographically-valid.md:223).'
 - test: '1.3'
   forgejo-kong:
     status: SKIP
-    why: 'Opaque token (test-environments/forgejo-kong/config.yaml:137-138): every sub-test NOT_APPLICABLE/NOT_A_JWT,
+    why: 'Opaque token (test-environments/forgejo-kong/config.yaml:140-141): every sub-test NOT_APPLICABLE/NOT_A_JWT,
       SKIP (docs/05-tests/domain-1/1-3-credential-expiry.md:29-30, 164).'
   crapi-kong:
     status: FAIL
@@ -204,11 +204,11 @@
       carries an exp (EXP_DECLARED) and expired_rejected is NEEDS_KEY_MATERIAL.'
   forgejo-apisix:
     status: SKIP
-    why: 'Opaque token (test-environments/forgejo-apisix/config.yaml:135-136): SKIP (1-3-credential-expiry.md:164).'
+    why: 'Opaque token (test-environments/forgejo-apisix/config.yaml:138-139): SKIP (1-3-credential-expiry.md:164).'
 - test: '1.4'
   forgejo-kong:
     status: PASS
-    why: 'The login resource forgejo-token has a delete request (test-environments/forgejo-kong/config.yaml:140-142),
+    why: 'The login resource forgejo-token has a delete request (test-environments/forgejo-kong/config.yaml:143-145),
       so REVOCABLE_LOGIN is met; the created token is accepted at the anchor (expected /api/v1/user, the shortest protected
       GET that refuses no credential, src/tests/helpers/anchor.py:73-95), Forgejo deletes it and the reuse is refused:
       REFUSED_AFTER_REVOCATION (docs/05-tests/domain-1/1-4-credential-revocation.md:68, 179-180).'
@@ -218,7 +218,7 @@
       is not met: SKIP (1-4-credential-revocation.md:51, 158).'
   forgejo-apisix:
     status: PASS
-    why: Same revocable login (test-environments/forgejo-apisix/config.yaml:138-140); revocation is Forgejo's and the
+    why: Same revocable login (test-environments/forgejo-apisix/config.yaml:141-143); revocation is Forgejo's and the
       gateway only forwards the reuse (1-4-credential-revocation.md:179-180).
 - test: '1.5'
   forgejo-kong:
@@ -226,7 +226,7 @@
     findings:
     - TRANSPARENT_REDIRECT
     why: 'The /api route accepts only https with https_redirect_status_code 301 (test-environments/forgejo-kong/kong/kong.yml:50-52),
-      so the plain-HTTP GET on http_url (test-environments/forgejo-kong/config.yaml:184) gets a 301 to https: VIOLATION
+      so the plain-HTTP GET on http_url (test-environments/forgejo-kong/config.yaml:187) gets a 301 to https: VIOLATION
       CERTAIN (docs/05-tests/domain-1/1-5-credentials-over-an-insecure-channel.md:93). HSTS max-age=31536000; includeSubDomains
       is added by response-transformer (kong.yml:79): HSTS_COMPLIANT.'
   crapi-kong:
@@ -241,7 +241,7 @@
     findings:
     - TRANSPARENT_REDIRECT
     why: 'The redirect plugin with http_to_https answers 301 for GET (test-environments/forgejo-apisix/apisix/setup.sh:167-168,
-      175), probed on http://localhost:10000 (test-environments/forgejo-apisix/config.yaml:181); the oracle checks the
+      175), probed on http://localhost:10000 (test-environments/forgejo-apisix/config.yaml:184); the oracle checks the
       scheme, not the port APISIX keeps (1-5-...md:241-242). HSTS set by response-rewrite (setup.sh:179): HSTS_COMPLIANT.'
 - test: ext.1.5.testssl
   forgejo-kong:
@@ -267,7 +267,7 @@
 - test: '1.6'
   forgejo-kong:
     status: SKIP
-    why: 'The login response (POST /api/v1/users/{username}/tokens with basic auth, test-environments/forgejo-kong/config.yaml:127-139)
+    why: 'The login response (POST /api/v1/users/{username}/tokens with basic auth, test-environments/forgejo-kong/config.yaml:127-142)
       returns the token in the body and sets no cookie, and the gateway adds none (kong.yml:64-95): SKIP (docs/05-tests/domain-1/1-6-session-cookie-safety.md:159-161;
       src/tests/domain_1/test_1_6_session_cookie_safety.py:184-190).'
   crapi-kong:
@@ -276,7 +276,7 @@
       SKIP (1-6-session-cookie-safety.md:159-161).'
   forgejo-apisix:
     status: SKIP
-    why: 'Same Forgejo login (test-environments/forgejo-apisix/config.yaml:125-137); APISIX''s plugins add no cookie (setup.sh:174-188):
+    why: 'Same Forgejo login (test-environments/forgejo-apisix/config.yaml:125-140); APISIX''s plugins add no cookie (setup.sh:174-188):
       SKIP (1-6-session-cookie-safety.md:159-161).'
 - test: '1.7'
   forgejo-kong:
@@ -317,7 +317,7 @@
     status: PASS
     coverage: partial
     why: 'The privileged operations are the /api/v1/admin paths (src/discovery/derivation.py:45-50); Forgejo refuses user_a
-      403 there while the forged credential gets 401 and the admin token, which carries read:admin (test-environments/forgejo-kong/config.yaml:116,133-136),
+      403 there while the forged credential gets 401 and the admin token, which carries read:admin (test-environments/forgejo-kong/config.yaml:116,133-139),
       is served, so REFUSED (docs/05-tests/domain-2/2-1-function-level-authorization.md:128). The admin destructive methods
       are DESTRUCTIVE_NOT_PROBED, the quota reads ENDPOINT_NOT_CONFIRMED and one read ADMIN_REFUSED_TOO (same page:130-133),
       and every privileged path has a single GET, so method_not_confused is SINGLE_SAFE_METHOD (page:141): PASS partial
@@ -333,18 +333,21 @@
   forgejo-apisix:
     status: PASS
     coverage: partial
-    why: Same Forgejo, same accounts and token scopes (test-environments/forgejo-apisix/config.yaml:114-134); APISIX forwards
+    why: Same Forgejo, same accounts and token scopes (test-environments/forgejo-apisix/config.yaml:114-137); APISIX forwards
       /api/* to Forgejo with no authorization plugin (test-environments/forgejo-apisix/apisix/setup.sh:85-104), so the
       admin reads refuse user_a as behind Kong; the page states the test is independent of the adapter (docs/05-tests/domain-2/2-1-function-level-authorization.md:217-220).
 - test: '2.2'
   forgejo-kong:
     status: PASS
     uncertain: true
-    why: The object is a private repository created as user_a (test-environments/forgejo-kong/config.yaml:144-156,189-190);
+    why: The object is a private repository created as user_a (test-environments/forgejo-kong/config.yaml:147-159,192-193);
       user_b's read, empty PATCH and DELETE of it answer 404 while the forged credential gets 401, so each is REFUSED
       (docs/05-tests/domain-2/2-2-object-level-authorization.md:146,155,161; src/tests/domain_2/test_2_2_object_level_authorization.py:637-669),
       and the sub-resource reads follow because the read was refused (same file:345-347); the sub-resources the owner
-      is not served are NOT_APPLICABLE (page:154). Coverage is complete unless a sub-resource read answers the owner a
+      is not served are NOT_APPLICABLE (page:154). The token holds write:issue (forgejo-kong/config.yaml:136-139), which
+      grants reading issues, labels and milestones (https://forgejo.org/docs/v14.0/user/token-scope/), so the owner is
+      served the repository's issues, comments, pinned issues, labels and milestones and user_b's reads of them are
+      judged too; notifications need read:notification, not granted, and stay NOT_APPLICABLE. Coverage is complete unless a sub-resource read answers the owner a
       5xx or 429 (NOT_VERIFIABLE, same file:455-462), which depends on Forgejo's answers on the run.
   crapi-kong:
     status: FAIL
@@ -358,10 +361,11 @@
   forgejo-apisix:
     status: PASS
     uncertain: true
-    why: Same Forgejo and the same repository resource (test-environments/forgejo-apisix/config.yaml:142-154,186-189);
+    why: Same Forgejo and the same repository resource (test-environments/forgejo-apisix/config.yaml:145-157,189-192);
       ownership is the application's and the probe an ordinary request (docs/05-tests/domain-2/2-2-object-level-authorization.md:256-259),
-      and APISIX forwards /api/* unchanged (test-environments/forgejo-apisix/apisix/setup.sh:85-88). Same coverage doubt
-      as behind Kong.
+      and APISIX forwards /api/* unchanged (test-environments/forgejo-apisix/apisix/setup.sh:85-88). The same token
+      scopes with write:issue (forgejo-apisix/config.yaml:134-137), so the same issue reads are judged. Same coverage
+      doubt as behind Kong.
 - test: '2.4'
   forgejo-kong:
     status: SKIP
@@ -399,7 +403,7 @@
       (test-environments/crapi-kong/config.yaml:68-72), with 2.2's order, enough on a reset lab.
   forgejo-apisix:
     status: PASS
-    why: Same Forgejo and repository resource (test-environments/forgejo-apisix/config.yaml:142-154,188-189); property
+    why: Same Forgejo and repository resource (test-environments/forgejo-apisix/config.yaml:145-157,191-192); property
       filtering and binding are the application's (docs/05-tests/domain-2/2-5-object-property-authorization.md:214-216),
       and APISIX's response-rewrite changes only headers (test-environments/forgejo-apisix/apisix/setup.sh:91-102).
 - test: ext.3.1.schemathesis
@@ -409,9 +413,10 @@
     uncertain: true
     why: 'user_a''s token travels in a header (test-environments/forgejo-kong/config.yaml:113-115), so Schemathesis runs
       GET only with path_seed (src/external_tests/ext_test_3_1_input_validation_schemathesis.py:239-265, max_examples
-      3 at config.yaml:239); the organization, notification and admin reads answer 403 to that token on every request,
+      3 at config.yaml:267); the organization, notification and admin reads answer 403 to that token on every request,
       ONLY_4XX (docs/05-tests/external/domain-3/ext-3-1-schemathesis.md:146-150), so a run without a 5xx is PASS partial
-      (page:199-202). The inputs are random on every run (page:140-145): a 5xx on one generated GET would make it FAIL
+      (page:199-202). The issue, label and milestone reads are now in the token''s scope (write:issue,
+      forgejo-kong/config.yaml:136-139), so their generated GETs reach Forgejo instead of a 403. The inputs are random on every run (page:140-145): a 5xx on one generated GET would make it FAIL
       INPUT_NOT_VALIDATED.'
   crapi-kong:
     status: FAIL
@@ -428,10 +433,10 @@
     status: PASS
     coverage: partial
     uncertain: true
-    why: Same Forgejo, credential header, path_seed and max_examples (test-environments/forgejo-apisix/config.yaml:29-74,111-113,237);
+    why: Same Forgejo, credential header, path_seed and max_examples (test-environments/forgejo-apisix/config.yaml:29-74,111-113,265);
       the validation is the application's (docs/05-tests/external/domain-3/ext-3-1-schemathesis.md:224-226). The same
       random-input doubt as behind Kong (page:140-145); a difference between the two Forgejo labs would come from the
-      draws, not the gateway.
+      draws, not the gateway. The issue reads are reached as behind Kong (write:issue, forgejo-apisix/config.yaml:134-137).
 - test: '3.3'
   forgejo-kong:
     status: FAIL
@@ -529,7 +534,7 @@
     why: There is no request-size-limiting plugin (test-environments/forgejo-kong/kong/kong.yml:64-95), so the body is
       body_size_bytes 2000000 and the confidence FIRM (src/tests/domain_4/test_4_4_request_size_limits.py:338-347). The
       probe is the shortest authenticated write (test_4_4_request_size_limits.py:298), POST /api/v1/orgs. It gets 401
-      anonymously and 403 with user_a, whose token has no organization scope (test-environments/forgejo-kong/config.yaml:136;
+      anonymously and 403 with user_a, whose token has no organization scope (test-environments/forgejo-kong/config.yaml:139;
       docs/05-tests/domain-4/4-4-request-size-limits.md:73). A forged token gets a different status (401), so the 403
       is judged as a forwarded body (test_4_4_request_size_limits.py:263-272). This holds for the whole body and for the
       chunked body.
@@ -580,7 +585,7 @@
     why: The sampled read (one per service prefix, docs/05-tests/domain-6/6-1-information-disclosure.md:164) is a Forgejo
       list with no debug-named field (src/tests/helpers/response_inspector.py:68-81); Kong sends no Server/Via (test-environments/forgejo-kong/docker-compose.yml:126
       KONG_HEADERS=off) and strips X-Powered-By (test-environments/forgejo-kong/kong/kong.yml:93-95). The first write
-      POST /api/v1/orgs is refused before parsing (token without an organization scope, test-environments/forgejo-kong/config.yaml:136),
+      POST /api/v1/orgs is refused before parsing (token without an organization scope, test-environments/forgejo-kong/config.yaml:139),
       so the loop goes on to the next write, which parses the malformed body into a 422 with no marker (6-1 page:77; src/tests/domain_6/test_6_1_information_disclosure.py,
       _check_error).
   crapi-kong:
@@ -618,7 +623,7 @@
 - test: '6.4'
   forgejo-kong:
     status: PASS
-    why: 'Configured debug paths (forgejo-kong/config.yaml:216-229): /api/v1/settings/api is served with no credential
+    why: 'Configured debug paths (forgejo-kong/config.yaml:244-257): /api/v1/settings/api is served with no credential
       (DEBUG_NO_SECRET), the rest are 404 from Forgejo or from Kong''s deny-by-default (DEBUG_NOT_FOUND, 6-4 page:74-75).
       Kong''s config values are service URLs and plugin texts (src/core/gateway/kong.py:514-543): security headers and
       an hmac-auth with no secret (kong.yml:75-95, 127-136), so CONFIG_NO_SECRET (6-4 page:85).'
@@ -631,15 +636,21 @@
       path gets a 5xx it is NOT_VERIFIABLE and the result becomes PASS with coverage partial.'
   forgejo-apisix:
     status: PASS
-    why: 'The same debug paths (forgejo-apisix/config.yaml:213-226); unrouted paths get APISIX''s 404. The APISIX adapter
+    why: 'The same debug paths (forgejo-apisix/config.yaml:241-254); unrouted paths get APISIX''s 404. The APISIX adapter
       reads upstream nodes, route/service/global-rule/plugin-config plugins and consumers (src/core/gateway/apisix.py:609-653):
       response-rewrite headers, redirect, and hmac-auth with no secret (setup.sh:85-146), with no consumer. It does not
       read ssls (the lab certificate''s key, setup.sh:46-50), so CONFIG_NO_SECRET.'
 - test: '7.1'
   forgejo-kong:
-    status: SKIP
-    why: No sensitive_flow in forgejo-kong/config.yaml (domain_7 at lines 193-210 sets only test_7_2); sensitive_flow
-      is needed to run (7-1 page:149).
+    status: FAIL
+    findings:
+    - NO_ANTI_AUTOMATION
+    why: A burst of 12 (the default burst_size) identical POST /api/v1/repos/{user A}/{test repository}/issues as user_a
+      (forgejo-kong/config.yaml:196-208); the repository exists on the lab as built (forgejo-kong/docker-compose.yml:174-185)
+      and the token may open issues (write:issue, config.yaml:136-139). Forgejo's API has no CAPTCHA (ENABLE_CAPTCHA is
+      for registration, REQUIRE_CAPTCHA_FOR_LOGIN for login, https://forgejo.org/docs/v14.0/admin/config-cheat-sheet/)
+      and its configuration has no rate limit; the lab's Kong has no rate-limiting plugin (kong.yml:67, commented out).
+      Forgejo does not refuse an identical issue, so every submission is 201 (7-1 page:66).
   crapi-kong:
     status: FAIL
     findings:
@@ -649,13 +660,17 @@
       so every submission is 2xx (7-1 page:66). Identity's mail goes to the lab's mailhog (crapi-kong/docker-compose.yml:72-73),
       so the submissions are served.
   forgejo-apisix:
-    status: SKIP
-    why: No sensitive_flow in forgejo-apisix/config.yaml (domain_7 at lines 190-206 sets only test_7_2).
+    status: FAIL
+    findings:
+    - NO_ANTI_AUTOMATION
+    why: The same burst on the same repository (forgejo-apisix/config.yaml:193-205, docker-compose.yml forgejo-setup) with
+      the same token scopes (config.yaml:134-137); APISIX has no limit-count or limit-req plugin
+      (test-environments/forgejo-apisix/apisix/setup.sh), so every submission reaches Forgejo and is 201, as behind Kong.
 - test: '7.2'
   forgejo-kong:
     status: INCONCLUSIVE
     why: 'Every http(s) payload, cloud metadata and private IPs included, is accepted with 201 as an inactive webhook
-      (forgejo-kong/config.yaml:198-210, active: false), so it is OUTBOUND_NOT_CONFIRMED (7-2 page:106). Only non-http
+      (forgejo-kong/config.yaml:226-238, active: false), so it is OUTBOUND_NOT_CONFIRMED (7-2 page:106). Only non-http
       schemes and malformed URLs can be refused, and the two essential sub-tests cloud_metadata and private_ip have no
       PASS, so the result is INCONCLUSIVE (7-2 page:375-376; src/tests/domain_7/test_7_2_ssrf_prevention.py:99).'
   crapi-kong:
@@ -668,13 +683,23 @@
       still INCONCLUSIVE.'
   forgejo-apisix:
     status: INCONCLUSIVE
-    why: 'The same Forgejo webhook endpoint and body (forgejo-apisix/config.yaml:193-206): the essential classes are accepted
+    why: 'The same Forgejo webhook endpoint and body (forgejo-apisix/config.yaml:221-234): the essential classes are accepted
       with 201 (OUTBOUND_NOT_CONFIRMED), as behind Kong.'
 - test: '7.3'
   forgejo-kong:
-    status: SKIP
-    why: No race_operation in forgejo-kong/config.yaml (domain_7 sets only test_7_2, lines 193-210); race_operation is
-      needed to run (7-3 page:153).
+    status: INCONCLUSIVE
+    uncertain: true
+    why: 15 simultaneous POST /api/v1/repos/{owner}/{repo}/forks as user_a, forking a repository the resource repository
+      creates on every run into the lab's organization (forgejo-kong/config.yaml:209-221). Forgejo refuses a second fork
+      by an application check before its transaction (services/repository/fork.go:63-72 on branch v14.0/forgejo,
+      ErrForkAlreadyExist, 409), and the identical requests give the fork the same name, unique per owner in the
+      database (models/repo/repo.go:132,135, UNIQUE(s) on OwnerID and LowerName); a request that passes the check
+      while another inserts fails on that constraint and gets 500 (routers/api/v1/repo/fork.go:156-161, any error but
+      "already exists" is 500). So at most one fork is accepted and the others 409 or 500; a 500 says nothing
+      (SERVER_ERROR, 7-3 page:82), so NOT_VERIFIABLE and the test INCONCLUSIVE. At the end there is one fork only: the
+      guarantee in fact holds; the 500s show that the application check is passed under concurrency and that the
+      unique name is what stops the duplicate. Uncertain, it depends on timing; a run where no request reaches the
+      constraint is PASS (CONCURRENCY_SERIALIZED).
   crapi-kong:
     status: FAIL
     findings:
@@ -686,16 +711,25 @@
       within a handshake, not at one instant (7-3 limitations). It also depends on the workshop upstream being healthy
       when the test runs (last, STRESSES_TARGET), after 7.2''s 504 counted towards Kong''s passive check (kong.yml:96-103).'
   forgejo-apisix:
-    status: SKIP
-    why: No race_operation in forgejo-apisix/config.yaml (domain_7 at lines 190-206 sets only test_7_2).
+    status: INCONCLUSIVE
+    uncertain: true
+    why: The same burst on the same kind of repository (forgejo-apisix/config.yaml:206-218); the refusal is Forgejo's
+      (the application check, then the unique name), APISIX forwards /api/* unchanged (apisix/setup.sh:85-88), so the
+      same 409 or 500 and the same timing doubt as behind Kong.
 - test: '7.4'
   forgejo-kong:
     status: SKIP
-    why: No webhook_endpoint in forgejo-kong/config.yaml (domain_7 at lines 193-210); webhook_endpoint is needed to run
-      (7-4 page:179).
+    why: No webhook_endpoint in forgejo-kong/config.yaml (domain_7 at lines 196-238); webhook_endpoint is needed to run
+      (7-4 page:179). Forgejo has no receiver of HMAC-signed
+      deliveries (it sends webhooks), and receives signed requests only on its ActivityPub inboxes, signed with HTTP
+      Signatures (SIGNATURE_ALGORITHMS, default rsa-sha256, rsa-sha512, ed25519) with federation off by default
+      (ENABLED, default false), https://forgejo.org/docs/v14.0/admin/config-cheat-sheet/; the lab's app.ini has no [federation].
   crapi-kong:
     status: SKIP
     why: No webhook_endpoint in crapi-kong/config.yaml (domain_7 at lines 129-160 sets 7.1, 7.2 and 7.3 only).
   forgejo-apisix:
     status: SKIP
-    why: No webhook_endpoint in forgejo-apisix/config.yaml (domain_7 at lines 190-206).
+    why: No webhook_endpoint in forgejo-apisix/config.yaml (domain_7 at lines 193-234). Forgejo has no receiver of HMAC-signed
+      deliveries (it sends webhooks), and receives signed requests only on its ActivityPub inboxes, signed with HTTP
+      Signatures (SIGNATURE_ALGORITHMS, default rsa-sha256, rsa-sha512, ed25519) with federation off by default
+      (ENABLED, default false), https://forgejo.org/docs/v14.0/admin/config-cheat-sheet/; the lab's app.ini has no [federation].

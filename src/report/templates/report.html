@@ -2245,6 +2245,25 @@
       {% endif %}
     </section>
 
+    <!-- LEFT ON THE TARGET: what the run left that no test's note names (rule 7) -->
+    <section class="section" id="left-on-target-section">
+      <div class="section-header">
+        <h2>Left on the Target ({{ report.left_on_target | length }})</h2>
+      </div>
+      <p style="color:var(--color-muted);padding:0 0 0.75rem;">
+        What the run created or changed on the target and did not remove, beyond what each
+        test names in its own note: the deletes that failed at teardown, and what was
+        created outside a test (a credential its login cannot revoke).
+      </p>
+      {% if report.left_on_target_note %}
+      <div class="table-wrapper">
+        <p>{{ report.left_on_target_note.detail }}</p>
+      </div>
+      {% else %}
+      <p style="color:var(--color-muted);padding:1rem 0;">Teardown removed everything the run registered for deletion.</p>
+      {% endif %}
+    </section>
+
     <!-- DERIVED KNOWLEDGE: what the tool deduced from the specification before the tests -->
     <section class="section" id="derived-section">
       <div class="section-header">

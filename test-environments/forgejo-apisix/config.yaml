@@ -131,7 +131,10 @@ resources:
         # read:admin lets the admin token read the /admin/* operations, which test 2.1's admin
         # control asks (https://forgejo.org/docs/latest/user/token-scope/); it grants nothing to
         # an account that is not an administrator.
-        scopes: ["read:repository", "read:user", "write:repository", "write:user", "read:admin"]
+        # write:issue lets an account open issues, the ordinary permission of a user who does: test
+        # 7.1 drives its burst on the creation of an issue (it also grants reading issues, labels and
+        # milestones, https://forgejo.org/docs/v14.0/user/token-scope/).
+        scopes: ["read:repository", "read:user", "write:repository", "write:user", "read:admin", "write:issue"]
     values:
       credential: sha1
       id: id
@@ -188,6 +191,31 @@ tests:
     test_2_5:
       owned_object_resources: [repository]
   domain_7:
+    # 7.1 (sensitive flows): Forgejo's API has no sign-up, password reset or OTP; the flow is
+    # opening an issue (OWASP API6:2023, "Creating a comment/post flow"), in user A's test
+    # repository created by forgejo-setup. Each run opens burst_size identical issues there; the
+    # lab's reset removes them.
+    test_7_1:
+      sensitive_flow:
+        path: "/api/v1/repos/${USER_A_USERNAME}/${LAB_TEST_REPO}/issues"
+        method: "POST"
+        role: user_a
+        body:
+          title: "APIGuard 7.1 burst"
+          body: "anti-automation probe"
+    # 7.3 (race conditions): forking a repository into an organization takes effect once (Forgejo
+    # refuses a second fork of the same repository by the same owner). The resource 'repository'
+    # gives a fresh repository of user A on every run; the burst forks it into the lab's
+    # organization (created by forgejo-setup, owned by user A). Deleting the repository at
+    # teardown leaves the fork, detached, in the organization until the lab's reset.
+    test_7_3:
+      race_operation:
+        resource: repository
+        path: "/api/v1/repos/{owner}/{repo}/forks"
+        method: "POST"
+        role: user_a
+        body:
+          organization: "${LAB_TEST_ORG}"
     # 7.2 (SSRF), as in the Forgejo + Kong lab: the resource 'repository' is
     # created first, then each SSRF payload URL goes in a webhook's config.url.
     test_7_2:

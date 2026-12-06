@@ -118,7 +118,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -224,7 +224,8 @@ body is refused before the size check and cannot be retried past it, or whose an
 `STRESSES_TARGET`: up to six requests with an oversized body (unauthenticated, then with user_a's credential, then
 with a forged one; whole, then in chunks), each resent on a transport failure up to the client's retry attempts
 (twice more by default): a PUT on any transport failure, a POST or PATCH only when it was never sent. Nothing
-created: the body holds no field a write expects.
+is meant to be created: the body holds no field a write expects; a write that accepts it (`2xx`) is named in a note of
+the result all the same (rule 7).
 
 ## 11. Per gateway
 

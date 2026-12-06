@@ -44,9 +44,9 @@ Safety of the method probes (more discovery, with cleanup):
     - of a write judged a violation, what it surely created (the object a
       Location names, or the random path a PUT on a path with parameters wrote
       to) is deleted at once, and any other such write is named in the result
-      (rule 7); a write served like its random siblings (SERVED_LIKE_UNKNOWN),
-      and the calibration's writes on random siblings, are neither undone nor
-      named.
+      (rule 7), as is a write served like its random siblings
+      (SERVED_LIKE_UNKNOWN); the calibration's writes on random siblings are
+      neither undone nor named (they are sent by src/core/references.py).
 
 Dependency rule: imports from stdlib, structlog, pydantic and src.core, plus
 src.tests.base and src.tests.helpers. The name of the derivation rule is a
@@ -67,12 +67,14 @@ from src.core.evidence import EvidenceStore
 from src.core.exceptions import SecurityClientError
 from src.core.gateway.base import CONCEPT_ROUTES
 from src.core.gateway.concepts import ConceptStatus, RouteMatch, RoutePath
+from src.core.left_on_target import WHY_DELETE_FAILED
 from src.core.models import (
     Confidence,
     EndpointRecord,
     EvidenceRecord,
     Finding,
     InfoNote,
+    LeftOnTarget,
     Outcome,
     Reference,
     ResponseCategory,
@@ -137,6 +139,12 @@ _LOCATION_HEADER: str = "location"
 
 # How many items a note lists by name.
 _NOTE_EXAMPLES: int = 12
+# Why an accepted write stays: it is named, never undone, since a DELETE on a
+# real path, sent after an accepted write, could remove a real resource.
+_WHY_NOT_UNDONE: str = (
+    "an accepted undeclared write the test does not undo (a DELETE on a real path could remove "
+    "a real resource)"
+)
 
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API9:2023"),
@@ -378,8 +386,8 @@ class Test01ShadowApiDiscovery(BaseTest):
             missing = self._requires_attack_surface(target)
             if missing is not None:
                 return missing
+            self._methods(target, context, client, store)
             notes: list[InfoNote] = []
-            notes += self._methods(target, context, client, store)
             notes += self._versions(target, context, client, store)
             notes += self._routes(target, store)
             return self._finish(notes=notes)
@@ -396,19 +404,19 @@ class Test01ShadowApiDiscovery(BaseTest):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-    ) -> list[InfoNote]:
+    ) -> None:
         """
         Probe every method the specification does not declare, path by path,
         and TRACE once per service (_trace).
 
+        What a probe created or changed and could not undo is registered as
+        left on the target (rule 7): the result names it in one note.
+
         Args:
             target:  The run's target.
-            context: The run's context (the calibration).
+            context: The run's context (the calibration, the left-on-target registry).
             client:  The HTTP client.
             store:   The evidence store.
-
-        Returns:
-            The note of anything a probe created and could not delete.
         """
         surface = target.attack_surface
         declared: dict[str, set[str]] = {}
@@ -416,7 +424,7 @@ class Test01ShadowApiDiscovery(BaseTest):
         for endpoint in surface.endpoints if surface is not None else []:
             declared.setdefault(endpoint.path, set()).add(endpoint.method)
             endpoints.setdefault(endpoint.path, endpoint)
-        left_behind: list[str] = []
+        left_behind: list[LeftOnTarget] = []
         captured = _captured_by_a_template(declared)
         for template, methods in declared.items():
             endpoint = endpoints[template]
@@ -433,22 +441,8 @@ class Test01ShadowApiDiscovery(BaseTest):
                     sibling_captured=template in captured,
                 )
         self._trace(target, client, store)
-        if not left_behind:
-            return []
-        more = len(left_behind) - _NOTE_EXAMPLES
-        return [
-            InfoNote(
-                title=f"{len(left_behind)} accepted write(s) not undone",
-                detail=(
-                    "An undeclared write method was accepted, and what it created or changed was "
-                    f"not removed: {', '.join(left_behind[:_NOTE_EXAMPLES])}"
-                    + (f" and {more} more" if more > 0 else "")
-                    + ". Check them by hand. Only an object the probe surely created (a Location, "
-                    "or a PUT on a random path) is deleted: a DELETE on a real path could remove "
-                    "a real resource."
-                ),
-            )
-        ]
+        for entry in left_behind:
+            context.register_left_on_target(entry)
 
     def _trace(self, target: TargetContext, client: SecurityClient, store: EvidenceStore) -> None:
         """
@@ -548,7 +542,7 @@ class Test01ShadowApiDiscovery(BaseTest):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-        left_behind: list[str],
+        left_behind: list[LeftOnTarget],
         *,
         sibling_captured: bool = False,
     ) -> None:
@@ -632,7 +626,19 @@ class Test01ShadowApiDiscovery(BaseTest):
             return
         if served and similarity == Similarity.SAME_AS_UNKNOWN and not parametric:
             # Random siblings are served the same 2xx (a catch-all answers every
-            # path): this path does not treat the method specially.
+            # path): this path does not treat the method specially. A write is
+            # still not undone: it is named (rule 7).
+            if record.request_method in _WRITE_METHODS:
+                left_behind.append(
+                    LeftOnTarget(
+                        test_id=self.info.id,
+                        what=(
+                            f"{record.request_method} {path} accepted "
+                            f"({record.response_status_code})"
+                        ),
+                        why=_WHY_NOT_UNDONE,
+                    )
+                )
             self._judge(record, store, _SUB_METHODS, Outcome.NOT_VERIFIABLE, "SERVED_LIKE_UNKNOWN")
             return
         if served:
@@ -677,7 +683,7 @@ class Test01ShadowApiDiscovery(BaseTest):
         path: str,
         client: SecurityClient,
         store: EvidenceStore,
-        left_behind: list[str],
+        left_behind: list[LeftOnTarget],
         *,
         parametric: bool,
     ) -> None:
@@ -696,7 +702,7 @@ class Test01ShadowApiDiscovery(BaseTest):
             path:        The path probed.
             client:      The HTTP client.
             store:       The evidence store.
-            left_behind: Filled with what was not undone.
+            left_behind: Filled with what was not undone (an entry each).
             parametric:  Whether the path was built from random values.
         """
         method = record.request_method
@@ -705,7 +711,13 @@ class Test01ShadowApiDiscovery(BaseTest):
         location = record.response_headers.get(_LOCATION_HEADER)
         created = location or (path if method == "PUT" and parametric else None)
         if created is None:
-            left_behind.append(f"{method} {path}")
+            left_behind.append(
+                LeftOnTarget(
+                    test_id=self.info.id,
+                    what=f"{method} {path} accepted ({record.response_status_code})",
+                    why=_WHY_NOT_UNDONE,
+                )
+            )
             return
         target_path = (
             "/" + created.split("://", 1)[-1].split("/", 1)[-1] if "://" in created else created
@@ -713,15 +725,23 @@ class Test01ShadowApiDiscovery(BaseTest):
         try:
             _response, removal = client.request("DELETE", target_path, test_id=self.info.id)
         except SecurityClientError:
-            left_behind.append(target_path)
+            left_behind.append(self._not_removed(target_path, method, path))
             return
         self._step(removal)
         if category_of(removal) not in (
             ResponseCategory.SERVED,
             ResponseCategory.NOT_FOUND,
         ):
-            left_behind.append(target_path)
+            left_behind.append(self._not_removed(target_path, method, path))
         store.pin_evidence(removal)
+
+    def _not_removed(self, created: str, method: str, path: str) -> LeftOnTarget:
+        """The entry of an object a probe created whose DELETE did not remove it."""
+        return LeftOnTarget(
+            test_id=self.info.id,
+            what=f"{created}, created by {method} {path}",
+            why=WHY_DELETE_FAILED,
+        )
 
     # ------------------------------------------------------------------
     # Sub-test: undocumented_versions

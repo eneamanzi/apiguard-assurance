@@ -49,6 +49,7 @@ from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import AuthenticationSetupError, SecurityClientError
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     PLACEHOLDER_RANDOM,
     Confidence,
@@ -73,6 +74,8 @@ log: structlog.BoundLogger = structlog.get_logger(__name__)
 _BARRIER_TIMEOUT_SECONDS: float = 10.0
 
 _SUB: str = "concurrent_requests_safe"
+# Why an accepted request of the burst stays: it had the operation's effect.
+_WHY_OPERATION_EFFECT: str = "an accepted request of the burst, whose effect the test does not undo"
 
 _RACE: str = "RACE_DOUBLE_EFFECT"
 _OPERATION_FAILED: str = "OPERATION_FAILED"
@@ -287,6 +290,10 @@ class Test73RaceConditions(BaseTest[Test73Params]):
             records = self._fire(
                 client, op, path, dict(parts.headers), dict(parts.params), cfg.concurrency
             )
+            # What an accepted request did (a redemption, a fork) stays: the
+            # test does not undo it, and names it (rule 7).
+            for record in records:
+                record_accepted_write(context, self.info.id, record, _WHY_OPERATION_EFFECT)
             self._judge_race(store, op, path, records, cfg.concurrency, cfg.max_successful)
             return self._finish(message=f"{cfg.concurrency} concurrent {op.method} {path}.")
         except Exception as exc:  # noqa: BLE001 -- top-level guard (BaseTest contract)

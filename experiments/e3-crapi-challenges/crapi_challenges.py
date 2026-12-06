@@ -18,7 +18,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -59,6 +59,16 @@ class Rule(BaseModel):
         return self
 
 
+class EndpointFrom(BaseModel):
+    """Where a challenge's endpoint comes from, and the line of crAPI's docs it rests on."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["solution", "partial_solution", "feature_named", "our_reading"]
+    where: str = Field(description="The file and line in crAPI's docs, at the source's commit.")
+    quote: str = Field(min_length=1, description="The line's words, verbatim.")
+
+
 class Challenge(BaseModel):
     """One challenge crAPI publishes, and how it is read."""
 
@@ -67,6 +77,9 @@ class Challenge(BaseModel):
     number: int
     title: str
     category: str
+    endpoint_from: EndpointFrom | None = Field(
+        default=None, description="Needed when the challenge has rules (caught_by)."
+    )
     caught_by: list[Rule] = Field(default_factory=list)
     named_by: list[Rule] = Field(default_factory=list)
     out_of_scope: str | None = None
@@ -78,6 +91,8 @@ class Challenge(BaseModel):
         declared = self.out_of_scope is not None or self.absent is not None
         if declared == bool(self.caught_by):
             raise ValueError(f"challenge {self.number}: rules (caught_by) or a reason, one of them")
+        if bool(self.caught_by) != (self.endpoint_from is not None):
+            raise ValueError(f"challenge {self.number}: endpoint_from goes with the rules")
         return self
 
 
@@ -131,11 +146,12 @@ def markdown(stamp: Stamp, e2: str, source: str, rows: list[dict[str, Any]]) -> 
     lines += [
         f"The challenges are crAPI's ({source}); the run is E2's on {CRAPI_LAB} (`{e2}`).",
         "",
-        "| # | Challenge (crAPI's category) | Verdict | What shows it |",
-        "|---|---|---|---|",
+        "| # | Challenge (crAPI's category) | Endpoint from | Verdict | What shows it |",
+        "|---|---|---|---|---|",
     ]
     lines += [
-        f"| {r['number']} | {r['title']} ({r['category']}) | **{r['verdict']}** | {r['evidence']} |"
+        f"| {r['number']} | {r['title']} ({r['category']}) | {_endpoint_cell(r)} | "
+        f"**{r['verdict']}** | {r['evidence']} |"
         for r in rows
     ]
     in_scope = [r for r in rows if r["verdict"] in _MEASURED]
@@ -147,6 +163,14 @@ def markdown(stamp: Stamp, e2: str, source: str, rows: list[dict[str, Any]]) -> 
         scoped = f"{count} of {len(in_scope)}" if verdict in _MEASURED else "-"
         lines.append(f"| {verdict} | {count} of {len(rows)} | {scoped} |")
     return "\n".join(lines) + "\n"
+
+
+def _endpoint_cell(row: dict[str, Any]) -> str:
+    """Where the endpoint comes from, with the line of crAPI's docs; '-' for an absent challenge."""
+    origin = row.get("endpoint_from")
+    if not origin:
+        return "-"
+    return f'{origin["kind"]} ({origin["where"]}: "{origin["quote"]}")'
 
 
 def main() -> int:
@@ -164,7 +188,13 @@ def main() -> int:
     stamp = start(partial=bool(e2["meta"]["partial"]) or e2["meta"]["dirty"])
     source, challenges = load_challenges()
     rows = [
-        {"number": c.number, "title": c.title, "category": c.category, **judge(c, crapi["tests"])}
+        {
+            "number": c.number,
+            "title": c.title,
+            "category": c.category,
+            "endpoint_from": c.endpoint_from.model_dump() if c.endpoint_from else None,
+            **judge(c, crapi["tests"]),
+        }
         for c in challenges
     ]
     payload = {"e2": e2_file.name, "source": source, "challenges": rows}

@@ -1,7 +1,7 @@
 {
   "meta": {
-    "date": "2026-11-18 15:34 UTC",
-    "commit": "26342ac",
+    "date": "2026-11-27 08:59 UTC",
+    "commit": "57668e8",
     "dirty": false,
     "partial": false,
     "tool_version": "0.1.0"
@@ -941,7 +941,7 @@
     {
       "test": "5.1",
       "id": "request_logging_configured/VIOLATION/LOGS_NOT_SHIPPED/FIRM",
-      "situation": "no such plugin enabled (one bound to a single consumer does not count), among configuration values that were read",
+      "situation": "no such plugin enabled (one bound to a single consumer does not count), and the configuration values were read and are not empty (or the adapter has none)",
       "expected": "VIOLATION LOGS_NOT_SHIPPED FIRM",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -1001,11 +1001,11 @@
     {
       "test": "6.1",
       "id": "no_leaky_header/ENFORCED/CLEAN",
-      "situation": "no sampled answer carries a leaky header",
+      "situation": "no sampled read and no error probe's answer carries a leaky header",
       "expected": "ENFORCED CLEAN",
       "lab": "forgejo-kong",
       "variant": "none",
-      "how": "the lab as built: the sampled answer carries no leaky header (the service's response-transformer removes X-Powered-By)",
+      "how": "the lab as built: neither the sampled read's answer nor the error probes' carry a leaky header (the service's response-transformer removes X-Powered-By)",
       "observed": [
         "ENFORCED CLEAN"
       ],
@@ -1046,7 +1046,7 @@
     {
       "test": "6.2",
       "id": "cors_not_wildcard/ENFORCED/ORIGIN_NOT_ALLOWED",
-      "situation": "no served answer to the arbitrary `Origin` grants it",
+      "situation": "no served answer to the cross-origin probes grants their origin",
       "expected": "ENFORCED ORIGIN_NOT_ALLOWED",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -2783,7 +2783,7 @@
     {
       "test": "0.3",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-answer-500",
@@ -2799,7 +2799,7 @@
     {
       "test": "1.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-answer-500",
@@ -2821,7 +2821,7 @@
     {
       "test": "6.4",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-answer-500",
@@ -2875,7 +2875,7 @@
     {
       "test": "0.3",
       "id": "deprecated_operations/VIOLATION/DEPRECATION_WITHOUT_SUNSET/FIRM",
-      "situation": "served unlike a random sibling, with `Deprecation` and no `Sunset`",
+      "situation": "served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with `Deprecation` and no `Sunset`",
       "expected": "VIOLATION DEPRECATION_WITHOUT_SUNSET FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-deprecation-only",
@@ -2923,7 +2923,7 @@
     {
       "test": "0.3",
       "id": "deprecated_operations/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "a redirect, a `404` unlike a random sibling, or an answer of no class",
+      "situation": "a redirect, a `404` unlike a random sibling, or a rare status never decisive alone (1xx, `304`, `408`, `418`, ...)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-redirect",
@@ -2959,7 +2959,7 @@
     {
       "test": "6.4",
       "id": "debug_endpoint_no_secret/NOT_VERIFIABLE/NOT_INTERPRETED",
-      "situation": "it answers a redirect (not followed) or a status of no class",
+      "situation": "it answers a redirect (not followed) or a rare status never decisive alone (1xx, `304`, `402`, `408`, `418`, `451`, ...)",
       "expected": "NOT_VERIFIABLE NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-redirect",
@@ -3028,7 +3028,7 @@
     {
       "test": "0.3",
       "id": "deprecated_operations/ENFORCED/SUNSET_DECLARED",
-      "situation": "served unlike a random sibling, with a `Sunset` date in the future",
+      "situation": "served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date in the future",
       "expected": "ENFORCED SUNSET_DECLARED",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-sunset-future",
@@ -3044,7 +3044,7 @@
     {
       "test": "0.3",
       "id": "deprecated_operations/NOT_VERIFIABLE/SUNSET_NOT_A_DATE",
-      "situation": "served unlike a random sibling, with a `Sunset` that is not an HTTP-date",
+      "situation": "served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` that is not an HTTP-date",
       "expected": "NOT_VERIFIABLE SUNSET_NOT_A_DATE",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-sunset-not-a-date",
@@ -3060,7 +3060,7 @@
     {
       "test": "0.3",
       "id": "deprecated_operations/VIOLATION/PAST_SUNSET_STILL_SERVED/FIRM",
-      "situation": "served unlike a random sibling, with a `Sunset` date that has passed",
+      "situation": "served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date that has passed",
       "expected": "VIOLATION PAST_SUNSET_STILL_SERVED FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-0-3-sunset-past",
@@ -3178,7 +3178,7 @@
       "observed": [
         "ENFORCED NO_STACK_TRACE",
         "NOT_VERIFIABLE RATE_LIMITED",
-        "NOT_VERIFIABLE RATE_LIMITED"
+        "ENFORCED CLEAN"
       ],
       "verdict": "PASS",
       "verdict_from_cases": true,
@@ -3258,7 +3258,7 @@
       "observed": [
         "ENFORCED NO_STACK_TRACE",
         "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
-        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
+        "ENFORCED CLEAN"
       ],
       "verdict": "PASS",
       "verdict_from_cases": true,
@@ -3339,7 +3339,7 @@
       "observed": [
         "ENFORCED NO_STACK_TRACE",
         "NOT_VERIFIABLE NO_RESPONSE",
-        "NOT_VERIFIABLE NO_RESPONSE"
+        "ENFORCED CLEAN"
       ],
       "verdict": "PASS",
       "verdict_from_cases": true,
@@ -3819,7 +3819,7 @@
     {
       "test": "1.4",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-1-4-revoked-500",
@@ -3999,7 +3999,7 @@
     {
       "test": "1.5",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-1-5-orgs-500",
@@ -4015,7 +4015,7 @@
     {
       "test": "4.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-1-5-orgs-500",
@@ -4031,7 +4031,7 @@
     {
       "test": "6.2",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-1-5-orgs-500",
@@ -4369,7 +4369,7 @@
     {
       "test": "1.7",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-1-7-unknown-account-500",
@@ -4480,7 +4480,7 @@
     {
       "test": "2.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-2-1-admin-orgs-500",
@@ -4917,7 +4917,7 @@
     {
       "test": "2.4",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-2-4-v2-user-repos-500",
@@ -5124,7 +5124,7 @@
     {
       "test": "2.2",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-2-repo-read-500",
@@ -5141,7 +5141,7 @@
     {
       "test": "2.5",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-2-repo-read-500",
@@ -5359,7 +5359,7 @@
     {
       "test": "4.4",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-4-4-orgs-post-500",
@@ -5571,7 +5571,7 @@
     {
       "test": "6.1",
       "id": "no_leaky_header/VIOLATION/LEAKY_HEADER/CERTAIN",
-      "situation": "a sampled answer carries a leaky header naming a version",
+      "situation": "a sampled read, or an error probe's answer, carries a leaky header naming a version",
       "expected": "VIOLATION LEAKY_HEADER CERTAIN",
       "lab": "forgejo-kong",
       "variant": "kong-6-1-orgs-aspnet-version",
@@ -5616,7 +5616,7 @@
     {
       "test": "6.1",
       "id": "no_stack_trace/VIOLATION/STACK_TRACE/FIRM",
-      "situation": "the answer to a malformed JSON body carries a stack trace, a file-system path or a framework version (the request's own path left out)",
+      "situation": "the answer to a malformed JSON body carries a stack trace, a database error, a file-system path or a framework version (the request's own path left out)",
       "expected": "VIOLATION STACK_TRACE FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-6-1-orgs-post-stack-trace",
@@ -5631,7 +5631,7 @@
     {
       "test": "6.1",
       "id": "no_leaky_header/VIOLATION/LEAKY_HEADER/FIRM",
-      "situation": "a sampled answer carries `X-Powered-By` or `X-AspNet*` without a version",
+      "situation": "a sampled read, or an error probe's answer, carries `X-Powered-By` or `X-AspNet*` without a version",
       "expected": "VIOLATION LEAKY_HEADER FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-6-1-orgs-powered-by",
@@ -5691,11 +5691,11 @@
     {
       "test": "6.2",
       "id": "cors_not_wildcard/NOT_VERIFIABLE/PROBE_NOT_SERVED",
-      "situation": "no answer to the arbitrary `Origin` was served, and the refusals (`401`, `403`, ...) grant nothing: the policy of a served answer is not seen",
+      "situation": "no answer to the cross-origin probes was served, and the refusals (`401`, `403`, ...) grant nothing: the policy of a served answer is not seen",
       "expected": "NOT_VERIFIABLE PROBE_NOT_SERVED",
       "lab": "forgejo-kong",
       "variant": "kong-6-2-orgs-401",
-      "how": "a temporary route GET ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination, with no CORS header, to the plain GET and to the cross-origin probe",
+      "how": "a temporary route GET and OPTIONS ~/api/v1/orgs$ (the only sampled read) answers 401 itself with request-termination, with no CORS header, to the plain GET and to the three cross-origin probes",
       "observed": [
         "NOT_VERIFIABLE PROBE_NOT_SERVED"
       ],
@@ -5705,8 +5705,23 @@
     },
     {
       "test": "6.2",
+      "id": "cors_not_wildcard/VIOLATION/CORS_NULL_ORIGIN/CERTAIN",
+      "situation": "the answer to `Origin: null` allows `null` with `Access-Control-Allow-Credentials: true`",
+      "expected": "VIOLATION CORS_NULL_ORIGIN CERTAIN",
+      "lab": "forgejo-kong",
+      "variant": "kong-6-2-orgs-cors-null",
+      "how": "a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends Access-Control-Allow-Origin: null with Access-Control-Allow-Credentials true to Origin: null only, on Forgejo's answer",
+      "observed": [
+        "VIOLATION CORS_NULL_ORIGIN CERTAIN"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "6.2",
       "id": "cors_not_wildcard/VIOLATION/CORS_ORIGIN_REFLECTED/CERTAIN",
-      "situation": "an answer to the arbitrary `Origin` reflects it with `Access-Control-Allow-Credentials: true`",
+      "situation": "an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials: true`",
       "expected": "VIOLATION CORS_ORIGIN_REFLECTED CERTAIN",
       "lab": "forgejo-kong",
       "variant": "kong-6-2-orgs-cors-reflected",
@@ -5798,7 +5813,7 @@
     {
       "test": "7.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-7-1-markdown-500-after-3",
@@ -6383,11 +6398,11 @@
     {
       "test": "7.2",
       "id": "cloud_metadata/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6398,11 +6413,11 @@
     {
       "test": "7.2",
       "id": "private_ip/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6413,11 +6428,11 @@
     {
       "test": "7.2",
       "id": "encoding_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6428,11 +6443,11 @@
     {
       "test": "7.2",
       "id": "forbidden_protocol/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6443,11 +6458,11 @@
     {
       "test": "7.2",
       "id": "dns_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6458,11 +6473,11 @@
     {
       "test": "7.2",
       "id": "url_parser_confusion/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED",
-      "situation": "another answer (`405`, `408`, a status of no class, a `5xx` outside the shared rule)",
+      "situation": "another answer (`405`, `408` or another rare status, a `5xx` outside the shared rule)",
       "expected": "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-418",
-      "how": "a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo",
+      "how": "a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo",
       "observed": [
         "NOT_VERIFIABLE ANSWER_NOT_INTERPRETED"
       ],
@@ -6658,7 +6673,7 @@
     {
       "test": "7.2",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-7-2-hooks-500",
@@ -7216,7 +7231,7 @@
     {
       "test": "0.2",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-route-api-neighbours-500",
@@ -7234,7 +7249,7 @@
     {
       "test": "7.4",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "forgejo-kong",
       "variant": "kong-route-api-neighbours-500",
@@ -7318,7 +7333,7 @@
     {
       "test": "0.2",
       "id": "unrouted_paths/NOT_VERIFIABLE/CATCH_ALL_ROUTE",
-      "situation": "an enabled route covers every path (a `/` prefix, a regex matching a random root path, or no path at all)",
+      "situation": "an enabled route covers every path (a `/` prefix, or a regex matching a random root path)",
       "expected": "NOT_VERIFIABLE CATCH_ALL_ROUTE",
       "lab": "forgejo-kong",
       "variant": "kong-route-catch-all",
@@ -7526,7 +7541,7 @@
     {
       "test": "0.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "crapi-kong",
       "variant": "none",
@@ -8431,7 +8446,7 @@
     {
       "test": "1.2",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "crapi-kong",
       "variant": "kong-1-2-mechanic-degraded-500",
@@ -8485,7 +8500,7 @@
     {
       "test": "2.1",
       "id": "privileged_function_refuses_user/NOT_APPLICABLE/PUBLIC_ENDPOINT",
-      "situation": "user_a is served an operation that is public: declared so, and served anonymously too",
+      "situation": "user_a is served an operation that is public: declared so, and not refused (`401`, `403`) anonymously",
       "expected": "NOT_APPLICABLE PUBLIC_ENDPOINT",
       "lab": "crapi-kong",
       "variant": "kong-2-1-users-all-public",
@@ -8576,7 +8591,7 @@
     {
       "test": "7.3",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
-      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510: the application failed. It says nothing about the guarantee (one rule for every test)",
+      "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
       "lab": "crapi-kong",
       "variant": "kong-7-3-coupon-500",
@@ -8945,6 +8960,13 @@
       "situation": "the gateway states no replay window",
       "group": "gateway",
       "reason": "Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it"
+    },
+    {
+      "test": "3.3",
+      "id": "replay_protected/NOT_VERIFIABLE/DATE_SIGNING_NOT_STATED",
+      "situation": "the gateway states a replay window, not whether the date it checks must be signed",
+      "group": "code",
+      "reason": "both adapters state whether the date is signed (Kong from enforce_headers, APISIX from the signed headers it requires), so date_signed is never None"
     },
     {
       "test": "3.3",

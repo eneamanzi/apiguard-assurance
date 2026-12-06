@@ -31,7 +31,7 @@ sub_tests:
         outcome: NOT_VERIFIABLE
         detail: ONLY_4XX
       how: 'same run as INPUT_VALIDATED: the organization, admin and notification reads answer 403 to user_a''s
-        token (repository and user scopes) on every generated request'
+        token (repository, user and issue scopes) on every generated request'
       lab: forgejo-kong
       variant: none
 

@@ -8,6 +8,7 @@ accumulated by the engine over a pipeline run.
 
     Finding        -- Unit of technical evidence produced by a FAIL result.
     InfoNote       -- Informational annotation for PASS results (non-violation context).
+    LeftOnTarget   -- What a run created on the target and did not remove (rule 7).
     CaseCount      -- One case of a test's oracle, as judged in a run, and how often.
     SubTestResult  -- Counters, cases and status of one declared sub-test.
     TestResult     -- Complete outcome of a single BaseTest.execute() call.
@@ -178,6 +179,48 @@ class InfoNote(BaseModel):
         if duplicates:
             raise ValueError(f"references cited more than once: {duplicates}")
         return value
+
+
+# ---------------------------------------------------------------------------
+# LeftOnTarget: what a run created on the target and did not remove (rule 7)
+# ---------------------------------------------------------------------------
+
+
+class LeftOnTarget(BaseModel):
+    """
+    One thing a run created or changed on the target and did not remove.
+
+    Generic on purpose: it names a request or an object and why it stays, and
+    knows nothing of the test that made it. A test's entries become one note of
+    its result; the deletes that fail at teardown are listed in the report.
+    """
+
+    model_config = {"frozen": True, "extra": "forbid"}
+
+    test_id: str | None = Field(
+        default=None, description="The test that created it; None when not known."
+    )
+    what: str = Field(
+        description=(
+            "The object or the request, e.g. \"resource 'coupon' {'code': 'X'}\" or "
+            '"POST /api/v1/repos/a/b/forks accepted (202)".'
+        )
+    )
+    why: str = Field(
+        description=(
+            "Why it stays, e.g. 'its resource has no delete request' or 'the test does not "
+            "undo an accepted write'."
+        )
+    )
+
+    @field_validator("what", "why")
+    @classmethod
+    def must_not_be_empty(cls, value: str) -> str:
+        """Reject empty strings: an entry says what stays and why."""
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field must not be empty or whitespace-only.")
+        return stripped
 
 
 # ---------------------------------------------------------------------------
@@ -729,6 +772,14 @@ class ResultSet(BaseModel):
         description=(
             "Tests of the tool not executed in this run, with the reason "
             "(filters from Phase 4, fail-fast from Phase 5), sorted by test_id."
+        ),
+    )
+    left_on_target: list[LeftOnTarget] = Field(
+        default_factory=list,
+        description=(
+            "What the run left on the target that no test's note names: the deletes that "
+            "failed at teardown (Phase 6), and what was registered outside a test (a "
+            "credential its login cannot revoke). Rule 7."
         ),
     )
 

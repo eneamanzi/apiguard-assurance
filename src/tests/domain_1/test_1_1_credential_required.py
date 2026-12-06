@@ -74,6 +74,7 @@ from src.core.models import (
     EvidenceRecord,
     Finding,
     InfoNote,
+    LeftOnTarget,
     Outcome,
     Reference,
     ResponseCategory,
@@ -127,8 +128,13 @@ _REFUSING: frozenset[ResponseCategory] = frozenset(
 # The header a created object's address comes in (RFC 9110 section 10.2.2).
 _LOCATION_HEADER: str = "location"
 
-# How many items a note lists by name.
-_NOTE_EXAMPLES: int = 12
+# Why an accepted write without a credential stays: its path was filled with
+# random values, so no object of the operator's was addressed.
+_WHY_NOT_DELETED: str = (
+    "a write sent without a credential was accepted and the test could not delete what it may "
+    "have created (no Location in the answer, or its DELETE not served); its path was filled "
+    "with random values, so no object of the operator's was addressed"
+)
 
 # Each one read on its source (rule 8). ASVS 8.2.1 is the function-level
 # access control this test checks; NIST SP 800-228 section 3.2.1 holds
@@ -341,14 +347,15 @@ class Test11CredentialRequired(BaseTest):
             )
             notes: list[InfoNote] = []
             enforced: list[EndpointRecord] = []
-            left_behind: list[str] = []
+            left_behind: list[LeftOnTarget] = []
             undeclared = [e for e in endpoints if e.auth_declaration == AuthDeclaration.OPERATION]
             for endpoint in endpoints:
                 self._probe_endpoint(
                     target, context, client, store, endpoint, enforced, left_behind
                 )
             notes += self._declaration_note(endpoints, undeclared)
-            notes += _cleanup_note(left_behind)
+            for entry in left_behind:
+                context.register_left_on_target(entry)
             sample = _sample(enforced)
             for endpoint in sample:
                 self._probe_malformed(target, context, client, store, endpoint)
@@ -372,7 +379,7 @@ class Test11CredentialRequired(BaseTest):
         store: EvidenceStore,
         endpoint: EndpointRecord,
         enforced: list[EndpointRecord],
-        left_behind: list[str],
+        left_behind: list[LeftOnTarget],
     ) -> None:
         """
         Ask one documented operation with no credential and judge the answer.
@@ -731,7 +738,7 @@ class Test11CredentialRequired(BaseTest):
         client: SecurityClient,
         record: EvidenceRecord,
         path: str,
-        left_behind: list[str],
+        left_behind: list[LeftOnTarget],
     ) -> None:
         """
         Delete what an accepted write created, or record that it stays.
@@ -745,16 +752,24 @@ class Test11CredentialRequired(BaseTest):
         created = record.response_headers.get(_LOCATION_HEADER)
         target_path = created if created and created.startswith("/") else None
         if target_path is None:
-            left_behind.append(path)
+            left_behind.append(self._left(f"{record.request_method} {path}", record))
             return
         try:
             _response, removal = client.request("DELETE", target_path, test_id=self.info.id)
         except SecurityClientError:
-            left_behind.append(target_path)
+            left_behind.append(self._left(target_path, record))
             return
         self._step(removal)
         if category_of(removal) != ResponseCategory.SERVED:
-            left_behind.append(target_path)
+            left_behind.append(self._left(target_path, record))
+
+    def _left(self, what: str, record: EvidenceRecord) -> LeftOnTarget:
+        """The entry of what an accepted write without a credential left (rule 7)."""
+        return LeftOnTarget(
+            test_id=self.info.id,
+            what=f"{what} (the write answered {record.response_status_code})",
+            why=_WHY_NOT_DELETED,
+        )
 
 
 def _malformed_credentials(target: TargetContext) -> list[tuple[str, RequestAuthParts]]:
@@ -834,29 +849,3 @@ def _sample(enforced: list[EndpointRecord]) -> list[EndpointRecord]:
         first = endpoint.path.lstrip("/").split("/", 1)[0]
         groups.setdefault(first, endpoint)
     return [groups[key] for key in sorted(groups)]
-
-
-def _cleanup_note(left_behind: list[str]) -> list[InfoNote]:
-    """
-    The note of what a write created and the test could not delete.
-
-    Args:
-        left_behind: The paths.
-
-    Returns:
-        One note, or none.
-    """
-    if not left_behind:
-        return []
-    return [
-        InfoNote(
-            title="Objects a write may have left on the target",
-            detail=(
-                f"{len(left_behind)} write(s) sent without a credential were accepted and the "
-                "test could not delete what they may have created (the answer carried no "
-                "Location, or the DELETE of the Location was not served): "
-                f"{', '.join(left_behind[:_NOTE_EXAMPLES])}. The paths were filled with "
-                "random values, so no object of the operator's was addressed."
-            ),
-        )
-    ]

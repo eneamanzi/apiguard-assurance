@@ -94,6 +94,7 @@ from src.core.models import (
     EvidenceRecord,
     Finding,
     InfoNote,
+    LeftOnTarget,
     NotRunEntry,
     Reference,
     SubTestResult,
@@ -796,6 +797,7 @@ _REPORT_MODELS: dict[str, type[BaseModel]] = {
         ConnectionTrust,
         ExecutiveSummary,
         NotRunEntry,
+        LeftOnTarget,
         DomainSummary,
         TestResultRow,
         SubTestResult,
@@ -1336,11 +1338,12 @@ def crapi_challenges(page: str) -> str:
         f"E2's run `{result['e2']}`. The challenges and their categories are crAPI's "
         f"([source]({result['source']})); the rule that reads each is fixed before the run.",
         "",
-        "| # | Challenge (crAPI's category) | Verdict | What shows it |",
-        "|---|---|---|---|",
+        "| # | Challenge (crAPI's category) | Endpoint from | Verdict | What shows it |",
+        "|---|---|---|---|---|",
     ]
     lines += [
-        f"| {r['number']} | {_cell(r['title'])} ({r['category']}) | **{r['verdict']}** | "
+        f"| {r['number']} | {_cell(r['title'])} ({r['category']}) | "
+        f"{(r.get('endpoint_from') or {}).get('kind', '-')} | **{r['verdict']}** | "
         f"{_cell(r['evidence'])} |"
         for r in rows
     ]
@@ -1387,9 +1390,10 @@ def lab_results(test_id: str, page: str) -> str:
     if result is None:
         return _block([f"No E2 campaign yet ([experiments]({readme}))."])
     lines = [
-        f"Each lab as built, reset, every test run once: E2, [complete run]({readme}), campaign "
-        f"at commit `{result['meta']['commit']}`. A finding's origin: the application, the lab "
-        "(how it is built), the specification, or both (a limit either side can enforce).",
+        f"Each lab as built, reset, every test run (the first of the runs): E2, [complete "
+        f"run]({readme}), campaign at commit `{result['meta']['commit']}`. After each finding, "
+        "where its fix goes: the service, the gateway, the service or the gateway, or the "
+        "specification; set aside when it depends on where the tool runs from (not counted).",
         "",
         "| Lab | Status | Findings (where each comes from), or why |",
         "|---|---|---|",

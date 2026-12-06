@@ -51,7 +51,13 @@ from pydantic import AnyHttpUrl, BaseModel, Field, PrivateAttr, computed_field, 
 
 from src.core.auth_placement import CredentialPlacement
 from src.core.gateway.base import BaseGatewayAdapter
-from src.core.models import AttackSurface, EvidenceRecord, ResourceConfig, RuntimeCredentials
+from src.core.models import (
+    AttackSurface,
+    EvidenceRecord,
+    LeftOnTarget,
+    ResourceConfig,
+    RuntimeCredentials,
+)
 from src.core.models.external_tools import ExternalToolsConfig
 from src.core.redaction import MIN_SECRET_LENGTH, SecretRegistry
 from src.core.references import ReferenceResponses
@@ -422,6 +428,10 @@ class TestContext(BaseModel):
        convention is "{test_id}.{data_name}" (e.g. "2.1.owner_repo_full_name")
        to make the producing test explicit and avoid naming collisions.
 
+    4. What a test created or changed on the target and does not remove
+       (rule 7): generic entries (test, what, why) that the test's result names
+       in one note. The registry knows nothing of the tests.
+
     It also holds the run's reference responses (src/core/references.py):
     the calibration points and positive controls, attached once by the engine
     and reached through the ``references`` property, in a place of their own
@@ -440,6 +450,11 @@ class TestContext(BaseModel):
     _secrets: SecretRegistry = PrivateAttr(default_factory=SecretRegistry)
     _references: ReferenceResponses | None = PrivateAttr(default=None)
     _login_artefacts: dict[str, LoginArtefact] = PrivateAttr(default_factory=dict)
+    _left_on_target: list[LeftOnTarget] = PrivateAttr(default_factory=list)
+    # The tests that registered each teardown request, by (method, path), in
+    # the order registered: two resources may share a delete request (one with
+    # no value of its own in the delete path).
+    _teardown_tests: dict[tuple[str, str], list[str]] = PrivateAttr(default_factory=dict)
 
     # ------------------------------------------------------------------
     # Login artefacts (what a login returned, per role)
@@ -626,6 +641,7 @@ class TestContext(BaseModel):
         method: str,
         path: str,
         headers: dict[str, str] | None = None,
+        test_id: str | None = None,
     ) -> None:
         """
         Register a resource for cleanup during Phase 6 (Teardown).
@@ -646,6 +662,8 @@ class TestContext(BaseModel):
                      Example: '/api/v1/repos/user-a/test-repo-1234'.
                      Must start with '/'.
             headers: Optional HTTP headers to include in the cleanup request.
+            test_id: The test that created the resource, named when its delete
+                     fails at teardown (teardown_test_ids); None when not known.
 
         Raises:
             ValueError: If method or path is empty, or path does not start
@@ -662,6 +680,8 @@ class TestContext(BaseModel):
             raise ValueError(f"Teardown resource path must start with '/'. Got: '{path_stripped}'.")
 
         self._resources.append((method_upper, path_stripped, headers or {}))
+        if test_id is not None:
+            self._teardown_tests.setdefault((method_upper, path_stripped), []).append(test_id)
         log.debug(
             "resource_registered_for_teardown",
             method=method_upper,
@@ -697,6 +717,81 @@ class TestContext(BaseModel):
             order="LIFO",
         )
         return lifo_ordered
+
+    def teardown_test_ids(self, method: str, path: str) -> list[str]:
+        """
+        The tests that registered a teardown request (register_resource_for_teardown).
+
+        Args:
+            method: The request's method, as drain_resources returns it.
+            path:   The request's path, as drain_resources returns it.
+
+        Returns:
+            Their IDs in the order registered (each once); empty when none was given.
+        """
+        return list(dict.fromkeys(self._teardown_tests.get((method, path), [])))
+
+    # ------------------------------------------------------------------
+    # Left on the target (rule 7)
+    # ------------------------------------------------------------------
+
+    def register_left_on_target(self, entry: LeftOnTarget) -> None:
+        """
+        Record something created or changed on the target that is not removed.
+
+        Called by the helper that creates prepared resources (a resource with
+        no delete request) and by a test for what its own requests leave (an
+        accepted write it does not undo). The test's result names its entries
+        in one note (take_left_on_target).
+
+        What and why pass through the run's secret redaction here, as the
+        evidence and the report do: a token in a query parameter of a path is
+        never kept in clear (the report is redacted again when written, for a
+        secret learned later).
+
+        Args:
+            entry: What stays, why, and the test that created it.
+        """
+        redact = self._secrets.redact
+        self._left_on_target.append(
+            entry.model_copy(update={"what": redact(entry.what), "why": redact(entry.why)})
+        )
+        # `what` may hold values read from the target: the log keeps the test and the count.
+        log.info(
+            "left_on_target_registered",
+            test_id=entry.test_id,
+            total_registered=len(self._left_on_target),
+        )
+
+    def take_left_on_target(self, test_id: str) -> list[LeftOnTarget]:
+        """
+        The entries of one test, in the order registered, removed from the registry.
+
+        Taken once, when the test's result is built, so that each entry is named
+        in one note only.
+
+        Args:
+            test_id: The test's ID.
+
+        Returns:
+            Its entries; empty when it left nothing.
+        """
+        mine = [e for e in self._left_on_target if e.test_id == test_id]
+        self._left_on_target = [e for e in self._left_on_target if e.test_id != test_id]
+        return mine
+
+    def take_all_left_on_target(self) -> list[LeftOnTarget]:
+        """
+        Every entry no test took (one registered outside a test: a login), removed.
+
+        Called once by the engine after teardown, for the report's run-level list.
+
+        Returns:
+            The entries in the order registered; empty when none is left.
+        """
+        rest = list(self._left_on_target)
+        self._left_on_target.clear()
+        return rest
 
     def registered_resource_count(self) -> int:
         """

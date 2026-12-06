@@ -18,6 +18,7 @@ the standard library, Pydantic and structlog.
 
 ```
 ResultSet
+├── left_on_target: [LeftOnTarget]   test_id, what, why: deletes failed at teardown, entries no test named (rule 7)
 └── results: [TestResult]
       ├── status: PASS | FAIL | SKIP | ERROR | INCONCLUSIVE   (computed from the sub-tests, not chosen by the test)
       ├── coverage: COMPLETE | PARTIAL | None                 (set on a PASS: PARTIAL when some cases were not verifiable)
@@ -25,7 +26,8 @@ ResultSet
       ├── declaration copied from the test's info (TestInfo): test_id, test_name, domain, priority, strategy, cwe_id, references, tags, tool_name; source
       ├── sub_tests: [SubTestResult]    name, status, coverage, counters (violations, enforced, not_verifiable, not_applicable), not_verifiable_reasons
       ├── findings: [Finding]           title, detail, references, confidence, evidence_ref ──► EvidenceRecord.record_id, supporting_refs
-      ├── notes: [InfoNote]             title, detail, references (context, not a violation)
+      ├── notes: [InfoNote]             title, detail, references (context, not a violation; the engine adds the
+      │                                 note of what the test left on the target, rule 7)
       └── transaction_log: [TransactionSummary]   every HTTP request of the test (PASS included; one entry per judgement)
 ```
 
@@ -145,7 +147,7 @@ by `core` (`TargetContext`), the connectors and the external registry.
 ## Exported models
 
 `src/core/models/__init__.py` is the shared vocabulary and lists the exports authoritatively. They cover the
-results (`TestResult`, `SubTestResult`, `ResultSet`, `Finding`, `InfoNote`), the assessment enums (`TestStatus`,
+results (`TestResult`, `SubTestResult`, `ResultSet`, `Finding`, `InfoNote`, `LeftOnTarget`), the assessment enums (`TestStatus`,
 `Outcome`, `Confidence`, `Coverage`, `ResponseCategory`, `ExitCode`), the audit trail (`EvidenceRecord`,
 `TransactionSummary`), the attack surface (`AttackSurface`, `EndpointRecord`, `ParameterInfo`, derived facts), the
 references (`Reference`, `Standard`), the credentials and resources, and the external-tool configs

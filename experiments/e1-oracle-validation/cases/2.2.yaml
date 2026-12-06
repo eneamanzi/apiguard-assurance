@@ -93,7 +93,7 @@ sub_tests:
       expected:
         outcome: NOT_APPLICABLE
         detail: OWNER_NOT_SERVED_HERE
-      how: 'the lab as built: of the repository''s sub-resource reads, 14 are not served to the owner either'
+      how: 'the lab as built: of the repository''s sub-resource reads, 9 are not served to the owner either'
       lab: forgejo-kong
       variant: none
 

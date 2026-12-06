@@ -218,7 +218,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 90 of 90 produced cases gave the declared outcome; 3 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 90 of 90 produced cases gave the declared outcome; 3 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -233,7 +233,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `cloud_metadata/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `cloud_metadata/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `cloud_metadata/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `cloud_metadata/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `cloud_metadata/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `cloud_metadata/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only cloud_metadata enabled, so its first payload gets no answer | OK |
 | `cloud_metadata/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `cloud_metadata/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -248,7 +248,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `private_ip/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `private_ip/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `private_ip/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `private_ip/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `private_ip/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `private_ip/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only private_ip enabled, so its first payload gets no answer | OK |
 | `private_ip/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `private_ip/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -263,7 +263,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `encoding_bypass/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `encoding_bypass/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `encoding_bypass/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `encoding_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `encoding_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `encoding_bypass/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only encoding_bypass enabled, so its first payload gets no answer | OK |
 | `encoding_bypass/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `encoding_bypass/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -278,7 +278,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `forbidden_protocol/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `forbidden_protocol/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `forbidden_protocol/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `forbidden_protocol/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `forbidden_protocol/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `forbidden_protocol/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only forbidden_protocol enabled, so its first payload gets no answer | OK |
 | `forbidden_protocol/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `forbidden_protocol/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -293,7 +293,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `dns_bypass/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `dns_bypass/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `dns_bypass/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `dns_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `dns_bypass/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `dns_bypass/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only dns_bypass enabled, so its first payload gets no answer | OK |
 | `dns_bypass/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `dns_bypass/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -308,7 +308,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `url_parser_confusion/NOT_VERIFIABLE/CREDENTIAL_REFUSED` | forgejo-kong: a route on the webhook creation answers every payload 401 while the controls reach Forgejo | OK |
 | `url_parser_confusion/NOT_VERIFIABLE/REDIRECTED` | forgejo-kong: a route on the webhook creation answers every payload 302 to http://example.com/ while the controls reach Forgejo | OK |
 | `url_parser_confusion/NOT_VERIFIABLE/NOT_FOUND` | forgejo-kong: a route on the webhook creation answers every payload 404 while the controls reach Forgejo | OK |
-| `url_parser_confusion/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a status of no class) while the controls reach Forgejo | OK |
+| `url_parser_confusion/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a route on the webhook creation answers every payload 418 (a rare status, never decisive alone) while the controls reach Forgejo | OK |
 | `url_parser_confusion/NOT_VERIFIABLE/SSRF_PROBE_TIMEOUT` | forgejo-kong: a route on the webhook creation answers every payload after 7 s, the run's read timeout 5 s and only url_parser_confusion enabled, so its first payload gets no answer | OK |
 | `url_parser_confusion/NOT_VERIFIABLE/NOT_SENT_AFTER_TIMEOUT` | crapi-kong: the lab as built: contact_mechanic hangs on the first non-loopback private_ip URL (10.0.0.1), Kong answers 504, and every later payload is not sent | OK |
 | `url_parser_confusion/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create path points at a path Forgejo answers 404, so the prepared resource is not created | OK |
@@ -390,7 +390,7 @@ A finding only for a proven SSRF (`SSRF_CONTENT_REFLECTED`), one per payload, `e
 ## 10. Effects on the target
 
 `CHANGES_DATA`: submits the configured body once per URL. With a `resource`, the objects the accepted URLs create go
-with it at teardown; without one they stay. Whether a webhook fires depends on the configured body (the Forgejo labs
+with it at teardown; without one they stay, and each accepted URL is named in a note of the result (rule 7). Whether a webhook fires depends on the configured body (the Forgejo labs
 set `active: false`). The payload URLs are never fetched by the tool.
 
 ## 11. Per gateway

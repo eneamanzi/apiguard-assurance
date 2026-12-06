@@ -65,7 +65,6 @@ from src.tests.helpers.owned_object import (
     SAFE_METHODS,
     PreparedResource,
     create_owned_object,
-    not_deleted_note,
     object_operations,
 )
 from src.tests.helpers.resources import ResourceSetupError, delete_resource
@@ -304,10 +303,9 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
             if missing is not None:
                 return missing
             user_a = auth_parts(target, context, ROLE_USER_A)
-            left: list[str] = []
             for name in self.params(target).owned_object_resources:
-                self._run_resource(target, context, client, store, (name, left), user_a)
-            return self._finish(notes=not_deleted_note(left) or None)
+                self._run_resource(target, context, client, store, name, user_a)
+            return self._finish()
         except AuthenticationSetupError as exc:
             return self._error(exc)
         except SecurityClientError as exc:
@@ -319,20 +317,19 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-        resource: tuple[str, list[str]],
+        name: str,
         user_a: RequestAuthParts,
     ) -> None:
-        """Run both property sub-tests on one owned-object resource (its name, the objects left)."""
-        name, left = resource
+        """Run both property sub-tests on one owned-object resource, by its name."""
         created = False
         try:
-            self._sensitive(target, context, client, store, (name, left), user_a)
+            self._sensitive(target, context, client, store, name, user_a)
             created = True
         except (ResourceSetupError, SecurityClientError) as exc:
             log.warning("test_2_5_object_not_created", resource=name, error=str(exc))
             self._record(_SUB_SENSITIVE, Outcome.NOT_VERIFIABLE, self._not_created(exc))
         try:
-            self._mass_assignment(target, context, client, store, (name, left), user_a)
+            self._mass_assignment(target, context, client, store, name, user_a)
         except (ResourceSetupError, SecurityClientError) as exc:
             log.warning("test_2_5_object_not_created", resource=name, error=str(exc))
             record = exc.record
@@ -365,11 +362,10 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-        resource_and_left: tuple[str, list[str]],
+        resource: str,
         user_a: RequestAuthParts,
     ) -> None:
         """Create the object, read it, and scan its fields for sensitive names."""
-        resource, left = resource_and_left
         owned = create_owned_object(target, context, client, resource, ROLE_USER_A, self.info.id)
         try:
             read = self._read_object(target, client, owned.values, user_a)
@@ -408,7 +404,7 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
             else:
                 self._judge(record, store, _SUB_SENSITIVE, Outcome.ENFORCED, "NO_SENSITIVE_FIELD")
         finally:
-            self._cleanup(target, context, client, owned, left)
+            self._cleanup(target, context, client, owned)
 
     def _mass_assignment(  # noqa: PLR0913 -- the probe needs all of it
         self,
@@ -416,11 +412,10 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
         context: TestContext,
         client: SecurityClient,
         store: EvidenceStore,
-        resource_and_left: tuple[str, list[str]],
+        resource: str,
         user_a: RequestAuthParts,
     ) -> None:
         """Create an object with injected privileged fields, read it, check reflection."""
-        resource, left = resource_and_left
         definition = target.resources.get(resource)
         if definition is None or not isinstance(definition.create.json_body(), dict):
             # The fields are merged only into a JSON object body (helpers/
@@ -480,7 +475,7 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
             else:
                 self._judge(record, store, _SUB_MASS, Outcome.ENFORCED, "NO_MASS_ASSIGNMENT")
         finally:
-            self._cleanup(target, context, client, owned, left)
+            self._cleanup(target, context, client, owned)
 
     def _read_object(
         self,
@@ -518,21 +513,24 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
         context: TestContext,
         client: SecurityClient,
         owned: PreparedResource,
-        left: list[str],
     ) -> None:
-        """Delete the created object now, or name it in `left` (not_deleted_note)."""
+        """
+        Delete the created object now.
+
+        An object whose resource has no delete request (a crAPI order) is named
+        as left on the target by create_resource (rule 7). A delete that fails
+        here is retried at teardown, and named in the report only if that fails
+        too.
+        """
         resource = target.resources.get(owned.name)
         if resource is None or resource.delete is None:
-            # The object type has no delete operation (e.g. a crAPI order).
             log.info("test_2_5_object_not_deletable", resource=owned.name)
-            left.append(f"{owned.name} {owned.values}")
             return
         try:
             _response, record = delete_resource(target, context, client, owned, self.info.id)
             self._step(record)
         except (ResourceSetupError, SecurityClientError) as exc:
-            log.warning("test_2_5_cleanup_failed", error=str(exc))
-            left.append(f"{owned.name} {owned.values}")
+            log.warning("test_2_5_cleanup_failed_retried_at_teardown", error=str(exc))
 
 
 def _json(response: httpx.Response) -> object:

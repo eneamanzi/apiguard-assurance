@@ -29,6 +29,7 @@ from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import AuthenticationSetupError, SecurityClientError
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
     EvidenceRecord,
@@ -47,6 +48,9 @@ from src.tests.helpers.auth import acquire_tokens, auth_parts
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
 _SUB: str = "anti_automation_present"
+# Why an accepted submission stays: it had the flow's effect (an object, a
+# message sent), which the test does not undo.
+_WHY_FLOW_EFFECT: str = "an accepted submission of the flow, whose effect the test does not undo"
 
 # A 4xx whose body carries one of these is a human-verification challenge, an
 # anti-automation control even when it is not a 429.
@@ -220,7 +224,9 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             if flow is None:  # NEEDED_TO_RUN; the engine normally SKIPs first.
                 return self._skip("No sensitive_flow configured for test 7.1.")
             headers, params = self._auth(target, context, client, flow.role)
-            self._probe(client, store, flow, self.params(target).burst_size, headers, params)
+            self._probe(
+                client, context, store, flow, self.params(target).burst_size, (headers, params)
+            )
             return self._finish(message=f"{flow.method} {flow.path}.")
         except AuthenticationSetupError as exc:
             return self._error(exc)
@@ -242,24 +248,28 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
         parts = auth_parts(target, context, role)
         return dict(parts.headers), dict(parts.params)
 
-    def _probe(
+    def _probe(  # noqa: PLR0913 -- the burst needs all of it
         self,
         client: SecurityClient,
+        context: TestContext,
         store: EvidenceStore,
         flow: Test71SensitiveFlow,
         burst_size: int,
-        headers: dict[str, str],
-        params: dict[str, str],
+        auth: tuple[dict[str, str], dict[str, str]],
     ) -> None:
         """
         Send the burst: ENFORCED at the first control, else VIOLATION only if every
         submission was accepted.
+
+        Each accepted submission has the flow's effect, which the test does not
+        undo: it is registered as left on the target (rule 7).
 
         A burst the flow refused (a 401, a 404, a validation error without a
         challenge) did not exercise the flow, and one the target could not serve
         (unavailable, a server error, no answer) proves nothing about a control:
         both are NOT_VERIFIABLE, never "all accepted".
         """
+        headers, params = auth
         records: list[EvidenceRecord] = []
         served = False
         for sent in range(1, burst_size + 1):
@@ -268,6 +278,7 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
                 continue
             records.append(record)
             self._step(record)  # every submission is logged; a judged one replaces its step
+            record_accepted_write(context, self.info.id, record, _WHY_FLOW_EFFECT)
             detail = self._control(record, served_before=served)
             served = served or category_of(record) == ResponseCategory.SERVED
             if detail is not None:

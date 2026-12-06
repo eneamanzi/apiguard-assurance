@@ -33,12 +33,14 @@ import structlog
 from pydantic import BaseModel, Field
 
 from src.config.schema import ToolConfig
+from src.core.left_on_target import left_note
 from src.core.models import (
     Coverage,
     DerivedFact,
     ExitCode,
     Finding,
     InfoNote,
+    LeftOnTarget,
     NotRunEntry,
     Reference,
     ResultSet,
@@ -426,6 +428,20 @@ class ReportData(BaseModel):
             "`all_rows` + `not_run` = every test of the tool."
         ),
     )
+    left_on_target: list[LeftOnTarget] = Field(
+        default_factory=list,
+        description=(
+            "What the run left on the target that no test's note names: the deletes that "
+            "failed at teardown, and what was registered outside a test (a credential its "
+            "login cannot revoke). Each test names its own in a note (rule 7)."
+        ),
+    )
+    left_on_target_note: InfoNote | None = Field(
+        default=None,
+        description=(
+            "`left_on_target` named in the same format as a test's note; none when empty."
+        ),
+    )
     derived: list[DerivedFact] = Field(
         default_factory=list,
         description=(
@@ -520,6 +536,8 @@ def build_report_data(
         domains=domains,
         all_rows=all_rows,
         not_run=list(result_set.not_run),
+        left_on_target=list(result_set.left_on_target),
+        left_on_target_note=next(iter(left_note(result_set.left_on_target)), None),
         references=_references_summary(references),
         derived=list(derived or []),
     )

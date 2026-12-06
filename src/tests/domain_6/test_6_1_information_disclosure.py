@@ -40,6 +40,7 @@ from src.core.client import SecurityClient
 from src.core.context import ROLE_USER_A, TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import AuthenticationSetupError, SecurityClientError
+from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
     EvidenceRecord,
@@ -72,6 +73,11 @@ _SAYS_NOTHING_WITHOUT_MARKERS: frozenset[ResponseCategory] = frozenset(
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 _SUB_TRACE: str = "no_stack_trace"
+# Why an error probe the target accepted stays: a write that took the malformed
+# body (a PUT or PATCH on an existing object) may have changed it.
+_WHY_MALFORMED_ACCEPTED: str = (
+    "a write the target accepted with a malformed body, whose effect the test does not undo"
+)
 _SUB_DEBUG: str = "no_debug_field"
 _SUB_HEADER: str = "no_leaky_header"
 
@@ -287,7 +293,7 @@ class Test61InformationDisclosure(BaseTest):
             headers = dict(parts.headers)
             params = dict(parts.params)
             seen = self._check_normal(target, client, store, headers, params)
-            self._check_error(target, client, store, headers, params, seen)
+            self._check_error(target, (client, context), store, headers, params, seen)
             if seen is not None:
                 self._judge_headers(store, seen)
             return self._finish()
@@ -412,10 +418,10 @@ class Test61InformationDisclosure(BaseTest):
             return False
         return True
 
-    def _check_error(
+    def _check_error(  # noqa: PLR0913 -- the probes need all of it
         self,
         target: TargetContext,
-        client: SecurityClient,
+        client_and_context: tuple[SecurityClient, TestContext],
         store: EvidenceStore,
         headers: dict[str, str],
         params: dict[str, str],
@@ -428,8 +434,10 @@ class Test61InformationDisclosure(BaseTest):
         `422` or server error): a write refused before parsing (Forgejo's
         token scope, `403`) provokes nothing. Each informative answer's headers
         are added to `seen`: an error page may name the version a normal
-        answer hides.
+        answer hides. A write that accepts the malformed body (`2xx`) may have
+        changed an object: it is named as left on the target (rule 7).
         """
+        client, context = client_and_context
         probes = self._error_probes(target)
         if not probes:
             self._record(_SUB_TRACE, Outcome.NOT_APPLICABLE, "NO_ERROR_PROBE")
@@ -444,6 +452,7 @@ class Test61InformationDisclosure(BaseTest):
             )
             if record is None:
                 continue
+            record_accepted_write(context, self.info.id, record, _WHY_MALFORMED_ACCEPTED)
             if last is not None:
                 self._step(last)
             last = record

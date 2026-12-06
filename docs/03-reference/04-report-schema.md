@@ -35,6 +35,8 @@ The file has no format version of its own: `tool_version` is the version of the 
 | `domains` | array of [`DomainSummary`](#domainsummary) | The results by methodology domain, ordered by domain; domains without active tests are omitted. |
 | `all_rows` | array of [`TestResultRow`](#testresultrow) | Every test result, ordered by `test_id` as text. |
 | `not_run` | array of [`NotRunEntry`](#notrunentry) | The tests of the tool not executed in this run, ordered by `test_id` as text. `all_rows` + `not_run` = every test of the tool. |
+| `left_on_target` | array of [`LeftOnTarget`](#leftontarget) | What the run left on the target that no test's note names: the deletes that failed at teardown, and what was registered outside a test (a credential its login cannot revoke). Each test names its own in a note (rule 7). |
+| `left_on_target_note` | [`InfoNote`](#infonote) \| null | `left_on_target` named in the same format as a test's note; none when empty. |
 | `derived` | array of [`DerivedFact`](#derivedfact) | What the tool derived from the specification before the tests, by named rules (`rule`, `basis`): the configuration always prevails over it. |
 | `references` | [`ReferencesSummary`](#referencessummary) | The reference responses the tests asked for: calibration points and positive controls, each with its records (`ref_NNN`) in `evidence.json`. |
 
@@ -105,6 +107,23 @@ precondition, a not-run test was not selected or was stopped (`src/core/models/r
 | `source` | `native` \| `external` | `native` or `external`. |
 | `reason` | string | `priority` (above `min_priority`), `strategy` (not in `strategies`), `not_in_test_ids` (`test_ids` set and not listing it), `tool_disabled` (external tool or master switch off), `fail_fast` (the run stopped earlier). |
 | `detail` | string | The values that excluded it, e.g. `priority P2 is above execution.min_priority (P1)`, `external_tools.enabled is false`, `execution.fail_fast: the run stopped after 0.1 returned FAIL`. |
+
+<!-- [[[end]]] -->
+
+## `LeftOnTarget`
+
+Something the run created or changed on the target and did not remove (rule 7 of the
+[assessment model](../04-architecture/03-assessment-model.md)): a request or an object, why it stays, and the test that
+made it. A test's entries are named in a note of its result; `left_on_target` lists the deletes that failed at teardown
+and what was registered outside a test (`src/core/models/results.py`).
+
+<!-- [[[cog import generate_docs as g; cog.out(g.report_table("LeftOnTarget")) ]]] -->
+
+| Field | Type | Description |
+|---|---|---|
+| `test_id` | string \| null | The test that created it; None when not known. |
+| `what` | string | The object or the request, e.g. "resource 'coupon' {'code': 'X'}" or "POST /api/v1/repos/a/b/forks accepted (202)". |
+| `why` | string | Why it stays, e.g. 'its resource has no delete request' or 'the test does not undo an accepted write'. |
 
 <!-- [[[end]]] -->
 

@@ -115,7 +115,7 @@ None: a configuration audit. Every **enabled** policy is audited (not only the f
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("3.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `26342ac`. 15 of 15 produced cases gave the declared outcome; 4 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 5 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -130,6 +130,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `replay_protected/VIOLATION/REPLAY_DATE_NOT_SIGNED/FIRM` | forgejo-kong: the lab as built: hmac-auth checks the clock skew on X-Date or Date and requires neither in the signature | OK |
 | `replay_protected/ENFORCED/REPLAY_BOUNDED` | forgejo-apisix: the lab as built: APISIX checks Date, signed by default (signed_headers defaults to date) | OK |
 | `replay_protected/NOT_VERIFIABLE/REPLAY_WINDOW_NOT_STATED` | not producible (gateway): Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it | - |
+| `replay_protected/NOT_VERIFIABLE/DATE_SIGNING_NOT_STATED` | not producible (code): both adapters state whether the date is signed (Kong from enforce_headers, APISIX from the signed headers it requires), so date_signed is never None | - |
 | `replay_protected/NOT_APPLICABLE/NO_SIGNING` | forgejo-apisix: hmac-auth removed from the only route that has it | OK |
 | `replay_protected/NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | forgejo-kong: the run's gateway.admin.url points to a closed port | OK |
 | `content_signed/ENFORCED/CONTENT_SIGNED` | forgejo-kong: hmac-auth requires date, x-date, digest and request-line | OK |
