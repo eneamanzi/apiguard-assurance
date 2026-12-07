@@ -22,8 +22,8 @@ concepts](../../04-architecture/05-design-decisions.md#d7-neutral-gateway-concep
 | `config_values()` | `_read_config_values()` | `ConfigValue` | 5.1, 6.4 |
 | `health_checks()` | `_read_health_checks()` | `HealthCheck` | 4.3 |
 | `log_shipping()` | `_read_log_shipping()` | `LogShipper` | 5.1 |
-| `rate_limits()` | `_read_rate_limits()` | `RateLimit` | 1.7, 4.1 |
-| `routes()` | `_read_routes()` | `GatewayRoute` | 0.1, 0.2, 4.1, 4.4 |
+| `rate_limits()` | `_read_rate_limits()` | `RateLimit` | 1.7, 4.1, 7.1 |
+| `routes()` | `_read_routes()` | `GatewayRoute` | 0.1, 0.2, 1.7, 4.1, 4.3, 4.4, 7.1 |
 | `signing_policies()` | `_read_signing_policies()` | `SigningPolicy` | 3.3 |
 | `target_health()` | `_read_target_health()` | `TargetHealth` | 0.4 |
 

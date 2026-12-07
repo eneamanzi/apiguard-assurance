@@ -139,11 +139,10 @@ class Confidence(StrEnum):
                  proven by a reference of the same request (a positive control).
     FIRM      -- observed directly, but its meaning rests on one stated
                  assumption (an existence only indicated by a difference from an
-                 unknown sibling).
+                 unknown sibling, as for an undocumented path or version).
     TENTATIVE -- rests on a heuristic or an indirect sign (a security
-                 requirement only inherited from the document's default, an
-                 undocumented version that answers, a token with no expiry,
-                 a candidate derived by a heuristic rule).
+                 requirement only inherited from the document's default, a token
+                 with no expiry, a bound the tool chose).
     """
 
     CERTAIN = "CERTAIN"

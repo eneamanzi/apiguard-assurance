@@ -13,7 +13,7 @@
 | Priority / strategy | P2 / BLACK_BOX |
 | Effect | STRESSES_TARGET |
 | CWE | CWE-20 |
-| Standards | `OWASP ASVS v5.0.0-2.2.1`, `OWASP ASVS v5.0.0-16.5.3`, `NIST SP 800-53r5, Section 3.19` |
+| Standards | `OWASP ASVS v5.0.0-2.2.1`, `NIST SP 800-53r5, Section 3.19` |
 | Tags | `input-validation`, `injection`, `fuzzing` |
 | Prerequisites | none |
 | Needs | `USER_ACCOUNT` (optional) |
@@ -28,7 +28,7 @@
 
 Every input is validated against its type, format, range and pattern before the business logic. A PASS promises
 that no generated input, valid or invalid, made any of the operations Schemathesis reached answer a server error.
-The threat (CWE-20, ASVS v5.0.0-2.2.1 and v5.0.0-16.5.3, NIST SP 800-53r5 SI-10): an input that reaches code unable
+The threat (CWE-20, ASVS v5.0.0-2.2.1, NIST SP 800-53r5 SI-10): an input that reaches code unable
 to handle it. What the test measures is only that: a `5xx`, with the request that causes it. The OWASP API Top 10
 2023 has no category for the validation of a client's input (API10:2023 is the API's trust in data it consumes from
 third-party APIs, which this test does not exercise), so the guarantee rests on the four references above.
@@ -139,7 +139,10 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
   they created (rule 7), only say in its note that writes were sent. With user_a's credential it sends reads only.
 - **A failure is judged by its test cases.** Schemathesis lists, per operation, the test cases that failed, each
   with the command that reproduces it. A case quoting only `502`, `503` or `504` is set aside as an unavailable
-  backend; the operation is a finding on its other cases, and the finding quotes each with its command.
+  backend; the operation is a finding on its other cases, and the finding quotes each with its command. An input
+  that itself crashes the backend (the gateway answers `502`) or hangs it (`504`, or no answer within
+  `request_timeout_seconds`) is set aside the same way: such an operation is `NOT_VERIFIABLE`, never a finding; its
+  test cases and their commands are in the artifact, to be replayed by hand.
 - **The inputs are generated at random on every run** (Hypothesis), so the same target and configuration can give
   different results from one run to the next (on the Forgejo labs even the number of operations reached changed). A
   finding is a real request the target answered with a server error (its reproduction is in the finding); a PASS
@@ -186,7 +189,6 @@ Other ways the guarantee can be violated, not verified here:
 
 - NIST SP 800-53 Rev.5 SI-10 (information input validation): https://csrc.nist.gov/projects/cprt/catalog#/cprt/framework/version/SP_800_53_5_1_1/home
 - OWASP ASVS v5.0.0-2.2.1 (input validated against expectations): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md
-- OWASP ASVS v5.0.0-16.5.3 (fail gracefully when an exception occurs): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md
 - CWE-20 Improper Input Validation: https://cwe.mitre.org/data/definitions/20.html
 - Schemathesis: https://schemathesis.readthedocs.io/
 
@@ -218,9 +220,9 @@ INCONCLUSIVE when nothing could be checked.
 ## 10. Effects on the target
 
 `STRESSES_TARGET`: many generated requests; without a credential they include the writes the
-specification declares, with user_a's credential they are reads only (section 2.3). **Whether data is created depends on the target, not on this test**: on the three labs nothing was, because
-every operation served without a credential there is a `GET` (measured by test 1.1: all its findings
-are `GET`), but an API with an unauthenticated write will have it exercised. The declaration stays `STRESSES_TARGET`
+specification declares, with user_a's credential they are reads only (section 2.3). **Whether data is created depends on the target, not on this test**: an API whose specification declares
+unauthenticated writes has them exercised with generated bodies (crAPI declares eight public `POST`s, among them
+signup, forget-password and check-otp), and what they create is not named (section 5). The declaration stays `STRESSES_TARGET`
 because that is the last slot in the run order (rule 7) and the vocabulary has no value that says both; an operator
 who cannot accept a write on the target disables the external tools (`external_tools.enabled: false`).
 

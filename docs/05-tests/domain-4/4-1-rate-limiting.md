@@ -13,7 +13,7 @@
 | Priority / strategy | P0 / BLACK_BOX |
 | Effect | STRESSES_TARGET |
 | CWE | CWE-770 |
-| Standards | `OWASP API4:2023`, `OWASP ASVS v5.0.0-2.4.1`, `NIST SP 800-204, Section 4.5` |
+| Standards | `OWASP API4:2023`, `OWASP ASVS v5.0.0-2.4.1`, `NIST SP 800-204, Section 4.5.3` |
 | Tags | `resource-consumption`, `rate-limiting` |
 | Prerequisites | none |
 | Needs | `GATEWAY` (optional), `USER_ACCOUNT` (optional) |
@@ -25,7 +25,8 @@
 
 ## 1. Guarantee
 
-The gateway limits the request rate: past a limit it refuses the request (`429 Too Many Requests`, or the status
+The API limits the request rate (at the gateway, where the limit belongs, or in the application behind it): past a
+limit it refuses the request (`429 Too Many Requests`, or the status
 its limit is configured to answer with), and the limit is keyed to the real connection, not to a header an attacker
 controls. A PASS promises a burst was refused, and that a spoofed client address did not slip past the refusal.
 It promises nothing about the endpoints not flooded. The threat (OWASP API4:2023): an unlimited endpoint lets a
@@ -70,8 +71,9 @@ refused burst, the same with user_a's credential. Then, only if the plain burst 
 random client address per request in `X-Forwarded-For`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP` and
 `Forwarded` (`for=<address>`, RFC 7239), and, if that one is never refused, one plain request right after it: refused
 again, the limit still holds for the real connection while the spoofed requests passed. Effect `STRESSES_TARGET`:
-the test runs after all others (rule 7), and each burst stops at its refusal, so a working limit is not flooded past
-its threshold.
+the test runs with the other stress tests, after the read-only and data-changing ones (rule 7); 4.4, 7.3 and the
+external stress tests run after it and may meet the limit it reached until its window ends. Each burst stops at its
+refusal, so a working limit is not flooded past its threshold.
 
 ## 3. Oracle
 
@@ -164,9 +166,10 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - CERTAIN needs a counter shared by every node: with both gateways' default `local` policy the finding is FIRM,
   since several nodes behind a load balancer each count only their share of the burst (Kong's documentation:
   "Less accurate ... it diverges" when scaling nodes; APISIX: "Each APISIX instance maintains its own counters").
-- The route matching that decides which limits apply compares paths and methods only, not hosts or headers: a
-  route the probe does not reach can count, which makes the verdict more cautious (FIRM or `LIMIT_NOT_REACHED`),
-  never more certain.
+- The route matching that decides which limits apply compares paths and methods only, not hosts, headers or the
+  gateway's precedence: a route the probe does not reach can count. When such a route has no limit, the verdict is
+  `NO_RATE_LIMIT` FIRM, as without a gateway, even if the route that serves the path has a limit above what the
+  burst reaches; otherwise the verdict is more cautious (FIRM or `LIMIT_NOT_REACHED`), never more certain.
 - A burst refused with user_a's credential too is not judged (`REFUSED_BEFORE_LIMIT`); without user_a configured, a
   refused burst is not judged either (`NO_CREDENTIAL_TO_RETRY`), also when the backend refused requests the limit had
   counted (crAPI's `401`). With the credential, the limits the gateway applies to that account count as well; a
@@ -196,7 +199,7 @@ Other ways the guarantee can be violated, not verified here:
 
 - OWASP API4:2023 Unrestricted Resource Consumption: https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/
 - OWASP ASVS v5.0.0-2.4.1 (anti-automation controls): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md
-- NIST SP 800-204 section 4.5 (rate limiting for microservices): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204.pdf
+- NIST SP 800-204 section 4.5.3 Rate Limiting (Throttling), MS-SS-8 (quotas or limits for application usage): https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204.pdf
 - CWE-770 Allocation of Resources Without Limits or Throttling: https://cwe.mitre.org/data/definitions/770.html
 
 ## 7. Inputs
@@ -239,7 +242,8 @@ with a gateway, its rate limits and routes are kept as evidence too.
 ## 10. Effects on the target
 
 `STRESSES_TARGET`: up to three bursts (plain, with user_a's credential when the first is refused, spoofed when the
-plain one is refused) and one more request; each stops at its refusal. Runs last. No data changed.
+plain one is refused) and one more request; each stops at its refusal. Runs with the other stress tests, after the
+read-only and data-changing ones. No data changed.
 
 ## 11. Per gateway
 

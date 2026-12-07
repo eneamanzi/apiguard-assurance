@@ -13,7 +13,7 @@
 | Priority / strategy | P1 / BLACK_BOX |
 | Effect | CHANGES_DATA |
 | CWE | CWE-347 |
-| Standards | `OWASP API10:2023` |
+| Standards | `OWASP API10:2023`, `OWASP ASVS v5.0.0-4.1.5` |
 | Tags | `business-logic`, `webhook`, `authenticity` |
 | Prerequisites | none |
 | Needs | `webhook_endpoint` |
@@ -27,8 +27,10 @@
 
 A webhook receiver authenticates a delivery before acting on it: it verifies an HMAC signature over the raw body. A
 PASS promises the endpoint rejected an unsigned and a wrongly signed delivery while it accepted a validly signed one.
-The threat (OWASP API10:2023, unsafe consumption of an external service; CWE-347): without verification anyone who
-can reach the endpoint forges events.
+The requirement is the OWASP Webhook Security Cheat Sheet's (recompute the HMAC over the raw body, refuse a delivery
+whose signature is missing or does not match); the threat is that of OWASP API10:2023 (data from an integrated
+service trusted without verification) and CWE-347: without verification anyone who can reach the endpoint forges
+events.
 
 **How it is violated.**
 
@@ -152,6 +154,9 @@ Other ways the guarantee can be violated, not verified here:
   delivery proves nothing (an idempotent receiver answers it too), and a validly signed old delivery needs a scheme
   that signs a timestamp, which `signature_format` cannot build. A receiver that verifies its HMAC but accepts a
   replay still passes here.
+- **Signature not bound to the body.** The receiver checks a valid signature, but not against the raw body it
+  received (a parsed copy, some fields only): a delivery whose body was changed under a valid signature is not
+  sent.
 - **Signature compared in non-constant time.** The receiver's comparison leaks, through its timing, how much of a
   forged signature is right: not observable from outside.
 - **XSS through webhook data.** A webhook carries a script the backend stores unsanitised and an admin page renders:
@@ -165,6 +170,7 @@ Other ways the guarantee can be violated, not verified here:
 
 - OWASP API10:2023 Unsafe Consumption of APIs: https://owasp.org/API-Security/editions/2023/en/0xaa-unsafe-consumption-of-apis/
 - OWASP Webhook Security Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Webhook_Security_Cheat_Sheet.html
+- OWASP ASVS v5.0.0-4.1.5 (per-message digital signatures on top of transport protections, for highly sensitive requests; Level 3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md
 - CWE-347 Improper Verification of Cryptographic Signature: https://cwe.mitre.org/data/definitions/347.html
 
 ## 7. Inputs

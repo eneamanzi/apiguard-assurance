@@ -66,6 +66,28 @@ sub_tests:
 
   near_route_paths:
 
+    - id: NOT_VERIFIABLE/ROUTE_WITHOUT_GET
+      situation: 'a route allows other methods than `GET` only: the neighbours are `GET` requests, which it answers
+        with the no-route answer whatever its path matches'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: ROUTE_WITHOUT_GET
+      how: 'a temporary route POST /review-post on forgejo-service, which allows no GET: its neighbours are GET
+        requests'
+      lab: forgejo-kong
+      variant: kong-0-2-route-post-only
+
+    - id: NOT_VERIFIABLE/ROUTE_FOR_OTHER_HOST
+      situation: 'a route is restricted to hosts: the neighbours go to the run''s host, which the route does not
+        serve'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: ROUTE_FOR_OTHER_HOST
+      how: 'a temporary route /review-host on forgejo-service restricted to the host review.invalid: its neighbours
+        go to the run''s host'
+      lab: forgejo-kong
+      variant: kong-0-2-route-other-host
+
     - id: VIOLATION/SERVED_WITHOUT_ROUTE/CERTAIN
       situation: a neighbour of a route path (outside it by whole segments) is served (`2xx`)
       expected:

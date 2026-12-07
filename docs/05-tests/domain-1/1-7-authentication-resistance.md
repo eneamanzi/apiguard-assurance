@@ -13,7 +13,7 @@
 | Priority / strategy | P1 / GREY_BOX |
 | Effect | STRESSES_TARGET |
 | CWE | CWE-307 |
-| Standards | `OWASP API2:2023`, `OWASP ASVS v5.0.0-6.3.8`, `OWASP ASVS v5.0.0-6.3.1`, `CWE-204`, `CWE-208`, `NIST SP 800-63B-4, Section 3.2.2` |
+| Standards | `OWASP API2:2023`, `OWASP ASVS v5.0.0-6.3.8`, `OWASP ASVS v5.0.0-6.3.1`, `CWE-204`, `CWE-208`, `NIST SP 800-63B-4, Section 3.2.2`, `NIST SP 800-204, Section 4.7` |
 | Tags | `authentication`, `brute-force` |
 | Prerequisites | none |
 | Needs | `USER_ACCOUNT`, `GATEWAY` (optional) |
@@ -94,7 +94,8 @@ as a disclosure.
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| a `429`, or the refusal status a gateway limit states (APISIX's `503`) after other answers, within the attempts | `ENFORCED/ATTEMPTS_LIMITED` | - |
+| a `429`, or the refusal status a rate limit of the login's routes states (APISIX's `503`) after other answers, within the attempts; a `429` counts only after an earlier login request of the test got another answer | `ENFORCED/ATTEMPTS_LIMITED` | - |
+| a `429` to the first login request of the test: the attempts did not trigger it (a budget earlier traffic filled answers it), so nothing is known of a limit on the login | `NOT_VERIFIABLE/THROTTLED_BEFORE_ATTEMPTS` | - |
 | three consecutive answers alike and unlike the normal one, by status or masked body | `ENFORCED/ATTEMPTS_BLOCKED` | - |
 | two answers in a row at least 3 times the baseline and at least 250 ms | `ENFORCED/ATTEMPTS_SLOWED` | - |
 | 101 attempts answered as the first was, with no growing delay | `VIOLATION/ATTEMPTS_NOT_LIMITED` | FIRM |
@@ -159,7 +160,13 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - A block whose answer is different every time (a body with a request id and no change of status) is not
   recognised, and the series ends in `ATTEMPTS_NOT_LIMITED`: recognising it would also take noise for a block.
 - The timing oracle is a median of three readings over the network this run came from: on a loaded target or a
-  distant one it is weaker, which is why it is FIRM and never CERTAIN.
+  distant one it is weaker, which is why it is FIRM and never CERTAIN. The finding states that assumption: the gap
+  is taken as systematic and not as the jitter of a few readings.
+- With a gateway configured, the refusal status of the rate limits of the routes that may serve the login (test 4.1's
+  route matching, a superset of the gateway's) counts: when one states `503` (APISIX's default), a backend going
+  down in the middle of the attempts, after other answers, reads as the limit's refusal (`ATTEMPTS_LIMITED`). A
+  `429` counts only after an earlier login request of the test got another answer: a `429` to the first one (a
+  budget earlier traffic filled) is `NOT_VERIFIABLE/THROTTLED_BEFORE_ATTEMPTS`.
 
 Other ways the guarantee can be violated, not verified here:
 
@@ -167,15 +174,16 @@ Other ways the guarantee can be violated, not verified here:
   that account, so a distributed guessing attack on a chosen account is not stopped: measuring it means failing
   repeatedly against a real account, which would lock the operator's own test account and break every later test,
   and a distributed attack needs many source addresses. What is measured is the limit per caller.
-- **Another authentication endpoint.** A password reset or a one-time code endpoint discloses an account or allows
-  unlimited guesses: only the login the operator declares is probed.
+- **Another authentication endpoint.** A registration, password reset or one-time code endpoint discloses an
+  account or allows unlimited guesses (ASVS v5.0.0-6.3.8 names registration and forgot password): only the login the
+  operator declares is probed.
 
 ## 6. Sources
 
 - OWASP API2:2023 Broken Authentication: https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/
-- OWASP ASVS v5.0.0-6.3.8, this test written out: "Verify that valid users cannot be deduced from failed
+- OWASP ASVS v5.0.0-6.3.8 (Level 3), this test written out: "Verify that valid users cannot be deduced from failed
   authentication challenges, such as by basing on error messages, HTTP response codes, or different response
-  times"; and v5.0.0-6.3.1, the controls against credential stuffing and password brute force:
+  times. Registration and forgot password functionality must also have this protection"; and v5.0.0-6.3.1 (Level 1), the controls against credential stuffing and password brute force:
   https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md
 - NIST SP 800-63B-4 section 3.2.2 Rate Limiting (Throttling), "limit consecutive failed authentication attempts
   using a specific authenticator on a single subscriber account to no more than 100" (the source of the bound; a

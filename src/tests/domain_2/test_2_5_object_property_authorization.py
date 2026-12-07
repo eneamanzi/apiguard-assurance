@@ -71,6 +71,7 @@ from src.tests.helpers.resources import ResourceSetupError, delete_resource
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
+_NOT_JSON: str = "OBJECT_NOT_JSON"
 _SUB_SENSITIVE: str = "no_sensitive_field"
 _SUB_MASS: str = "mass_assignment"
 
@@ -179,6 +180,12 @@ _ORACLE: tuple[OracleCase, ...] = (
         when="no documented read, or the read is not served",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="OBJECT_NOT_READABLE",
+    ),
+    OracleCase(
+        sub_test=_SUB_SENSITIVE,
+        when="the read is served but its body is not a JSON object or array: nothing was scanned",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_NOT_JSON,
     ),
     OracleCase(
         sub_test=_SUB_SENSITIVE,
@@ -379,7 +386,12 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
                 reason = self._uninformative(record, _SUB_SENSITIVE) or _NOT_READ
                 self._judge(record, store, _SUB_SENSITIVE, Outcome.NOT_VERIFIABLE, reason)
                 return
-            body = _json(response)
+            body = _json_or_none(response)
+            if not isinstance(body, dict | list):
+                # Nothing was scanned: a read that is not a JSON object or array (HTML, XML,
+                # plain text, a scalar) shows no field, so it proves no absence.
+                self._judge(record, store, _SUB_SENSITIVE, Outcome.NOT_VERIFIABLE, _NOT_JSON)
+                return
             leaked = sorted(_sensitive_fields(body))
             if leaked:
                 fields = ", ".join(leaked)
@@ -533,6 +545,15 @@ class Test25ObjectPropertyAuthorization(BaseTest[Test25Params]):
             log.warning("test_2_5_cleanup_failed_retried_at_teardown", error=str(exc))
 
 
+def _json_or_none(response: httpx.Response) -> object | None:
+    """The response's JSON, or None when the body is not JSON."""
+    try:
+        body: object = response.json()
+    except ValueError:
+        return None
+    return body
+
+
 def _json(response: httpx.Response) -> object:
     """The response's JSON, or an empty dict when it is not JSON."""
     try:
@@ -609,12 +630,18 @@ def _reflected_fields(node: object, depth: int = 0) -> set[str]:
 
 
 def _exposed_fields(node: object, depth: int = 0) -> set[str]:
-    """The injected mass-assignment field names present in a JSON value, any value."""
+    """The injected mass-assignment field names present in a JSON value, except number values."""
     found: set[str] = set()
     if depth > _SCAN_DEPTH:
         return found
     if isinstance(node, dict):
-        found |= {str(key) for key in node if key in _MASS_FIELDS}
+        # A number or a boolean may be a string silently converted (an integer owner_id read
+        # back as 0): it cannot be told from a field not bound, so it is not taken as shown.
+        found |= {
+            str(key)
+            for key, value in node.items()
+            if key in _MASS_FIELDS and not isinstance(value, int | float)
+        }
         for value in node.values():
             found |= _exposed_fields(value, depth + 1)
     elif isinstance(node, list):

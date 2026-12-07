@@ -344,6 +344,7 @@ check = [
     "python scripts/generate_docs.py --check",
     "python scripts/check_test_pages.py",
     "python experiments/e1-oracle-validation/check.py --complete",
+    "python experiments/e2-complete-run/complete_run.py --check",
 ]
 # The experiments on the labs (experiments/README.md); options pass through.
 e1-oracle-validation = "python -u experiments/e1-oracle-validation/run.py {args}"

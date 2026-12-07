@@ -52,7 +52,7 @@ from src.core.models import (
     TestResult,
     TestStrategy,
 )
-from src.core.references import random_sibling_path, random_token
+from src.core.references import fingerprint_of, random_sibling_path, random_token
 from src.core.test_metadata import Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
 from src.tests.helpers.auth import credential_parts, optional_role_parts
@@ -143,6 +143,14 @@ def _cases(sub_test: str, body: str) -> tuple[OracleCase, ...]:
             "credential gets: the credential did not get past the first refuser",
             outcome=Outcome.NOT_VERIFIABLE,
             detail="REFUSED_BEFORE_SIZE_CHECK",
+        ),
+        OracleCase(
+            sub_test=sub_test,
+            when=f"{body} is answered, not with `413`, by the gateway's own refusal of an unrouted "
+            "path (what its no-route answer looks like): the route that carries the limit was not "
+            "matched, so the body never met a size check",
+            outcome=Outcome.NOT_VERIFIABLE,
+            detail="REFUSED_BY_GATEWAY",
         ),
     )
 
@@ -270,6 +278,13 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
                 forged = _send_oversized(client, probe, credential_parts(target, random_token()))
                 if forged is not None:
                     self._step(forged)
+                    # A forged credential that got an answer saying nothing (a reset,
+                    # a timeout, a 429, a 5xx) does not tell whether user_a's refusal
+                    # came before the size check: rule 4.
+                    unread = self._uninformative(forged, sub_test)
+                    if unread is not None:
+                        self._judge(forged, store, sub_test, Outcome.NOT_VERIFIABLE, unread)
+                        return
                 if forged is None or forged.response_status_code == record.response_status_code:
                     self._judge(
                         record, store, sub_test, Outcome.NOT_VERIFIABLE, "REFUSED_BEFORE_SIZE_CHECK"
@@ -278,7 +293,7 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
         if record is not None:
             # An accepted oversized body may have created an object (rule 7).
             record_accepted_write(context, self.info.id, record, _WHY_OVERSIZED_ACCEPTED)
-        self._judge_oversized(record, store, sub_test, probe, basis, certain)
+        self._judge_oversized(record, (store, context), sub_test, probe, basis, certain)
 
     def _probe(self, target: TargetContext) -> tuple[str, str] | None:
         """
@@ -377,13 +392,14 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
     def _judge_oversized(
         self,
         record: EvidenceRecord | None,
-        store: EvidenceStore,
+        run: tuple[EvidenceStore, TestContext],
         sub_test: str,
         probe: _Probe,
         basis: str,
         certain: bool,
     ) -> None:
         """Judge the answer to the oversized body (`_size`: the basis and the confidence)."""
+        store, context = run
         if record is None:
             self._record(sub_test, Outcome.NOT_VERIFIABLE, "NO_RESPONSE")
             return
@@ -398,8 +414,15 @@ class Test44RequestSizeLimits(BaseTest[Test44Params]):
         if uninformative is not None:
             self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, uninformative)
             return
-        # The gateway forwarded the oversized body (it answered something other
-        # than 413): there is no size limit at this size.
+        # The gateway's own refusal of an unrouted path: the route that carries the
+        # limit was not matched (a host or header the route matching ignores), so
+        # the body met no size check at all.
+        refusal = context.references.gateway_refusal()
+        if refusal.reliable and fingerprint_of(record) == refusal.fingerprint:
+            self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, "REFUSED_BY_GATEWAY")
+            return
+        # Another answer (the application's, or a refusal that runs after the size
+        # check): the body was forwarded, there is no size limit at this size.
         self._judge(
             record,
             store,

@@ -18,7 +18,8 @@ before the limit counted it (Kong and APISIX run authentication, ACL and IP
 restriction before their rate limits): it is sent again with user_a's
 credential.
 
-BLACK_BOX, effect `STRESSES_TARGET` (it runs after every other test, rule 7).
+BLACK_BOX, effect `STRESSES_TARGET` (it runs with the other stress tests, after the
+read-only and data-changing ones, rule 7).
 
 Dependency rule: imports from stdlib, structlog and src.core, plus
 src.tests.base and src.tests.helpers.
@@ -249,7 +250,7 @@ class Test41RateLimiting(BaseTest[Test41Params]):
             # against excessive calls to application functions.
             Reference(standard=Standard.OWASP_API_TOP10, id="API4:2023"),
             Reference(standard=Standard.ASVS, id="v5.0.0-2.4.1"),
-            Reference(standard=Standard.NIST_SP, id="800-204", section="4.5"),
+            Reference(standard=Standard.NIST_SP, id="800-204", section="4.5.3"),
         ),
         tags=("resource-consumption", "rate-limiting"),
         optional_needs=(Need.GATEWAY, Need.USER_ACCOUNT),

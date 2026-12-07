@@ -26,8 +26,8 @@
 ## 1. Guarantee
 
 The API exposes only the properties a user may see, and accepts only the properties a user may set. A PASS promises
-that an object's response carried no sensitive field, and that an object created with extra privileged fields ignored
-them. The threat is Broken Object Property Level Authorization (OWASP API3:2023): filtering and binding happen server
+that an object's response carried no sensitive field, and that an object created with extra privileged fields did
+not keep them, for the injected fields its read-back shows. The threat is Broken Object Property Level Authorization (OWASP API3:2023): filtering and binding happen server
 side, since an attacker reads the raw response and adds to a request fields the interface never sends. ASVS
 v5.0.0-15.3.1 (return only the required subset of an object's fields), v5.0.0-15.3.3 (protection against mass
 assignment), v5.0.0-8.2.3 (field-level access, the requirement ASVS writes for broken object property level
@@ -67,8 +67,9 @@ at any scanned level.
 
 Create the object as user_a, read it, scan its field names for sensitive ones; create a second object injecting
 ownership fields (`role`, `owner`, `user_id`, ... each carrying that sentinel; a bound field is recognised by its own name in the read-back object), read it back, and see whether a
-sentinel was kept. Both objects are deleted when their resource has a delete request. An object whose resource has no delete request (a crAPI order), or whose delete gets no answer, is named in a note
-of the result; the delete registered at creation is retried at teardown (Phase 6). CHANGES_DATA.
+sentinel was kept. Both objects are deleted when their resource has a delete request. An object whose resource has no delete request (a crAPI order) is named in a note
+of the result. A delete that fails is retried at teardown (Phase 6), and named in the report if it fails there too.
+CHANGES_DATA.
 
 ## 3. Oracle
 
@@ -81,6 +82,7 @@ of the result; the delete registered at creation is retried at teardown (Phase 6
 | a sensitive-named field holds a value: a string not empty or masked, or a number for a card, SSN or CVV | `VIOLATION/SENSITIVE_FIELD` | FIRM |
 | no sensitive field holds a value | `ENFORCED/NO_SENSITIVE_FIELD` | - |
 | no documented read, or the read is not served | `NOT_VERIFIABLE/OBJECT_NOT_READABLE` | - |
+| the read is served but its body is not a JSON object or array: nothing was scanned | `NOT_VERIFIABLE/OBJECT_NOT_JSON` | - |
 | the prepared resource did not create the object | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
 
 **`mass_assignment`**
@@ -148,11 +150,16 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Sensitive fields are judged by name (a heuristic): an oddly-named sensitive field is missed, a harmless field with
-  a sensitive-looking name is a FIRM, not CERTAIN, finding.
+- Sensitive fields are judged by name: an oddly-named sensitive field is missed. A finding rests on one stated
+  assumption, that a field so named holds what its name says (a content `hash` does not), hence FIRM, not CERTAIN.
 - Mass assignment shows that a field is bound, not that ownership moved: the injected value is a string sentinel, not
   another user's identifier, and only the top level of the create body is extended, with the fields it does not set
-  already.
+  already. `NO_MASS_ASSIGNMENT` rests on the injected fields the read-back shows: one not shown may be bound unseen,
+  and one shown with an object value (Forgejo's `owner`) is taken as not bound, which a binder that silently
+  converts the string would contradict. A field shown with a number or a boolean is not counted as shown (a string
+  silently converted to a number cannot be told from a field not bound).
+- A served read whose body is not a JSON object or array (HTML, XML, plain text) shows no field to scan: it is
+  `NOT_VERIFIABLE/OBJECT_NOT_JSON`, not `NO_SENSITIVE_FIELD`.
 - The scan descends three levels into the response and reads the first five items of each list; a deeper sensitive
   field, or one only in a later list item, is missed.
 - The object comes from `owned_object_resources`: deriving a candidate object from the target finds none on the
@@ -165,6 +172,9 @@ Other ways the guarantee can be violated, not verified here:
 - **Sensitive field outside the configured object.** A password hash exposed only by the user's profile
   (`/users/me`) or a user listing: only the configured object is read, and a profile is not a creatable object (on
   the labs the objects are a crAPI order and a Forgejo repository).
+- **Another user's view.** A field the owner may see but another user may not (the owner's email or location on a
+  shared or public object, OWASP API3:2023 scenario 1, crAPI's community posts) is returned to that user: only the
+  owner reads the object, no other user's read is compared with it.
 - **Role-based filtering missing.** A field only an administrator may see (an internal note, a risk score) is
   returned to an ordinary user: no administrator read is compared with the user's, and an admin-only field that is
   not secret by its name cannot be recognised generically.

@@ -143,45 +143,53 @@ sub_tests:
       lab: forgejo-kong
       variant: none
 
-    - id: VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_EMPTY_CREDENTIAL
-        confidence: CERTAIN
+        confidence: FIRM
       how: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and
         401 to one without
       lab: forgejo-kong
       variant: kong-1-1-any-header-credential
 
-    - id: VIOLATION/ACCEPTED_WORD_NULL/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_WORD_NULL/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_WORD_NULL
-        confidence: CERTAIN
+        confidence: FIRM
       how: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and
         401 to one without
       lab: forgejo-kong
       variant: kong-1-1-any-header-credential
 
-    - id: VIOLATION/ACCEPTED_ARBITRARY_STRING/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_ARBITRARY_STRING/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_ARBITRARY_STRING
-        confidence: CERTAIN
+        confidence: FIRM
       how: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and
         401 to one without
       lab: forgejo-kong
       variant: kong-1-1-any-header-credential
 
-    - id: VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY
-        confidence: CERTAIN
+        confidence: FIRM
       how: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$
         answers 200 to any request carrying the query parameter access_token and 401 to one without
       lab: forgejo-kong
@@ -190,12 +198,14 @@ sub_tests:
         credentials.security_scheme: AccessToken
         credentials.send_as: null
 
-    - id: VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_WORD_NULL_IN_QUERY
-        confidence: CERTAIN
+        confidence: FIRM
       how: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$
         answers 200 to any request carrying the query parameter access_token and 401 to one without
       lab: forgejo-kong
@@ -204,12 +214,14 @@ sub_tests:
         credentials.security_scheme: AccessToken
         credentials.send_as: null
 
-    - id: VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_ARBITRARY_STRING_IN_QUERY
-        confidence: CERTAIN
+        confidence: FIRM
       how: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$
         answers 200 to any request carrying the query parameter access_token and 401 to one without
       lab: forgejo-kong
@@ -218,27 +230,33 @@ sub_tests:
         credentials.security_scheme: AccessToken
         credentials.send_as: null
 
-    - id: VIOLATION/ACCEPTED_HEADER_LOWERCASE/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_HEADER_LOWERCASE/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_HEADER_LOWERCASE
-        confidence: CERTAIN
-      how: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read
-        case-insensitively) and 401 to one without
+        confidence: FIRM
+      how: 'a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in
+        lower case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the lower-case
+        spelling is accepted'
       lab: forgejo-kong
-      variant: kong-1-1-any-header-credential
+      variant: kong-1-1-lowercase-header-only
 
-    - id: VIOLATION/ACCEPTED_HEADER_UPPERCASE/CERTAIN
-      situation: a credential that cannot be valid is served (`2xx`) where none is refused
+    - id: VIOLATION/ACCEPTED_HEADER_UPPERCASE/FIRM
+      situation: a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is
+        the operation served, not an error envelope); the two spellings of the header's name are judged only when
+        the arbitrary string under the exact name was refused
       expected:
         outcome: VIOLATION
         detail: ACCEPTED_HEADER_UPPERCASE
-        confidence: CERTAIN
-      how: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read
-        case-insensitively) and 401 to one without
+        confidence: FIRM
+      how: 'a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in
+        upper case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the upper-case
+        spelling is accepted'
       lab: forgejo-kong
-      variant: kong-1-1-any-header-credential
+      variant: kong-1-1-uppercase-header-only
 
     - id: NOT_VERIFIABLE/NO_PROVEN_CONTROL
       situation: no read operation was proven to require a credential
@@ -276,84 +294,92 @@ sub_tests:
       lab: forgejo-kong
       variant: none
 
-    - id: VIOLATION/SERVED_AS_UPPER_SEGMENT/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_UPPER_SEGMENT/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_UPPER_SEGMENT
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is one of
         the eight variants of /api/v1/user, here /api/v1/USER
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_TRAILING_SLASH/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_TRAILING_SLASH/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_TRAILING_SLASH
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user/
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_DOUBLE_SLASH/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_DOUBLE_SLASH/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_DOUBLE_SLASH
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path (kong.request.get_raw_path)
         is //api/v1/user
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_DOT_SEGMENT/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_DOT_SEGMENT/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_DOT_SEGMENT
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/./user
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_DOT_DOT_SEGMENT
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/zqxv/../user
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_ENCODED_SLASH/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_ENCODED_SLASH/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_ENCODED_SLASH
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%2fv1%2fuser
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_DOUBLE_ENCODED/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_DOUBLE_ENCODED/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_DOUBLE_ENCODED
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%252fv1%252fuser
       lab: forgejo-kong
       variant: kong-1-1-variants-served
 
-    - id: VIOLATION/SERVED_AS_PATH_PARAMETER/CERTAIN
-      situation: a variant is served (`2xx`) without a credential where the path itself is refused
+    - id: VIOLATION/SERVED_AS_PATH_PARAMETER/FIRM
+      situation: a variant is served (`2xx`) without a credential where the path itself is refused (assuming the
+        variant reaches the same operation, not another route)
       expected:
         outcome: VIOLATION
         detail: SERVED_AS_PATH_PARAMETER
-        confidence: CERTAIN
+        confidence: FIRM
       how: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user;zqxv=1
       lab: forgejo-kong
       variant: kong-1-1-variants-served

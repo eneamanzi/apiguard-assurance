@@ -506,6 +506,12 @@ class SecurityClient:
     # Public request interface
     # ------------------------------------------------------------------
 
+    @property
+    def origin(self) -> str:
+        """Scheme, host and port of the base URL, without its path (request's `origin`)."""
+        parts = urllib.parse.urlsplit(self._base_url)
+        return f"{parts.scheme}://{parts.netloc}"
+
     def request(
         self,
         method: str,

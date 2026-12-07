@@ -13,7 +13,7 @@
 | Priority / strategy | P3 / WHITE_BOX |
 | Effect | READ_ONLY |
 | CWE | CWE-347 |
-| Standards | `NIST SP 800-107r1`, `RFC 6151, Section 2.3`, `OWASP ASVS v5.0.0-4.1.5`, `OWASP ASVS v5.0.0-11.4.1` |
+| Standards | `NIST SP 800-107r1`, `RFC 6151, Section 2.3`, `OWASP ASVS v5.0.0-4.1.5`, `OWASP ASVS v5.0.0-11.4.1`, `RFC 9421, Section 7.2` |
 | Tags | `integrity`, `request-signing` |
 | Prerequisites | none |
 | Needs | `GATEWAY` |
@@ -27,8 +27,8 @@
 
 Where the gateway verifies request signatures (an HMAC beyond TLS), the signature is required, uses a strong
 algorithm, covers the content and bounds replay. A PASS promises every enabled signing policy requires the signature
-(no anonymous fallback), allows no algorithm of `forbidden_algorithms` (by default HMAC-MD5; HMAC-SHA-1 when the
-operator adds it), bounds replay with a window checked on a date the signature must cover, and requires the body (its
+(no anonymous fallback), allows no algorithm of `forbidden_algorithms` (by default HMAC-MD5 and HMAC-SHA-1; the
+operator may remove either), bounds replay with a window checked on a date the signature must cover, and requires the body (its
 digest) and the method and path in the signature. The threat: a trusted intermediary proxy tampers with a request,
 or replays a captured signed one. NIST SP 800-107. Request signing is an advanced, optional control: its **absence
 is not a failure** (every sub-test NOT_APPLICABLE, the test SKIP, with a note), only a weak present configuration
@@ -40,7 +40,11 @@ require is missing.
 - **Signature optional.** The policy lets a request with no signature, or a wrong one, through as an anonymous
   consumer: an unsigned or forged request is not refused.
 - **Weak algorithm.** The policy accepts HMAC-MD5 (RFC 6151: not to be used in new designs), or another algorithm
-  the operator forbids (HMAC-SHA-1 is not weak in itself, RFC 6194: "HMAC-SHA-1 remains secure").
+  the operator forbids. HMAC-SHA-1 is judged differently by the sources: secure for RFC 6194 ("HMAC-SHA-1 remains
+  secure") and NIST SP 800-107r1, legacy for ASVS v5.0.0 Appendix C ("should not be used in applications but might
+  still be used for compatibility"); the default list forbids it, and the operator removes it to accept it. Neither
+  supported gateway offers HMAC-MD5 (Kong's `hmac-auth`: SHA-1, SHA-256, SHA-384, SHA-512; APISIX's: SHA-1, SHA-256,
+  SHA-512), so the default list fails a policy that allows HMAC-SHA-1 and nothing else.
 - **Replay.** The request's date is never checked, or the accepted clock difference is above
   `max_replay_window_seconds`: a captured signed request is accepted again long after it was sent.
 - **Replay with a refreshed date.** The date is checked but need not be in the signature: the attacker re-sends a
@@ -77,7 +81,7 @@ None: a configuration audit. Every **enabled** policy is audited (not only the f
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | the policy lets a request without a valid signature through as an anonymous consumer | `VIOLATION/SIGNATURE_OPTIONAL` | FIRM |
-| the policy allows an algorithm of `forbidden_algorithms` | `VIOLATION/WEAK_ALGORITHM` | FIRM |
+| the policy allows an algorithm of `forbidden_algorithms` | `VIOLATION/WEAK_ALGORITHM` | CERTAIN |
 | no allowed algorithm is forbidden | `ENFORCED/STRONG_ALGORITHM` | - |
 | the gateway does not state the policy's algorithms | `NOT_VERIFIABLE/ALGORITHMS_NOT_STATED` | - |
 | no enabled signing policy | `NOT_APPLICABLE/NO_SIGNING` | - |
@@ -120,7 +124,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `algorithm_strong/VIOLATION/SIGNATURE_OPTIONAL/FIRM` | forgejo-kong: hmac-auth given an anonymous consumer: an unsigned request passes as that consumer | OK |
-| `algorithm_strong/VIOLATION/WEAK_ALGORITHM/FIRM` | forgejo-kong: hmac-auth allows hmac-sha1, and the run forbids hmac-sha1 | OK |
 | `algorithm_strong/ENFORCED/STRONG_ALGORITHM` | forgejo-kong: the lab as built: hmac-sha256, -384, -512 only | OK |
 | `algorithm_strong/NOT_VERIFIABLE/ALGORITHMS_NOT_STATED` | not producible (gateway): Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it | - |
 | `algorithm_strong/NOT_APPLICABLE/NO_SIGNING` | forgejo-apisix: hmac-auth removed from the only route that has it | OK |
@@ -139,6 +142,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `content_signed/NOT_VERIFIABLE/CONTENT_NOT_STATED` | not producible (gateway): Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it | - |
 | `content_signed/NOT_APPLICABLE/NO_SIGNING` | forgejo-apisix: hmac-auth removed from the only route that has it | OK |
 | `content_signed/NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | forgejo-kong: the run's gateway.admin.url points to a closed port | OK |
+| `algorithm_strong/VIOLATION/WEAK_ALGORITHM/FIRM` | forgejo-kong: hmac-auth allows hmac-sha1, and the run forbids hmac-sha1 | OK |
 
 <!-- [[[end]]] -->
 
@@ -183,6 +187,7 @@ Other ways the guarantee can be violated, not verified here:
   highly sensitive or which traverse a number of systems" (chapter V4 API and Web Service, section V4.1 Generic
   Web Service Security, level 3): https://github.com/OWASP/ASVS/blob/master/5.0/en/0x13-V4-API-and-Web-Service.md
 - OWASP ASVS v5.0.0, V11.4.1 (only approved hash functions; MD5 not used for any cryptographic purpose): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x20-V11-Cryptography.md
+- RFC 9421 section 7.2 (security considerations: insufficient coverage, signature replay, message content covered only through a signed digest); the gateways' `hmac-auth` follow the older draft-cavage scheme, so the RFC is cited for the concepts: https://www.rfc-editor.org/rfc/rfc9421#section-7.2
 - CWE-347 Improper Verification of Cryptographic Signature: https://cwe.mitre.org/data/definitions/347.html
 
 ## 7. Inputs
@@ -233,7 +238,7 @@ Section [`tests.domain_3.test_3_3`](../../03-reference/01-configuration.md#tests
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `max_replay_window_seconds` | int ≥1 | `300` | The largest acceptable replay window (clock-skew tolerance) in seconds; above it a signed request can be replayed. Default 300 (5 minutes). |
-| `forbidden_algorithms` | list | `hmac-md5`, `md5` | HMAC algorithms treated as weak (compared lowercased). Default md5: RFC 6151 advises against HMAC-MD5 in new designs; HMAC-SHA-1 is not weak (RFC 6194) unless added here. |
+| `forbidden_algorithms` | list | 4 values (`hmac-md5`, `md5`, …) | HMAC algorithms treated as weak (compared lowercased). Default md5 and sha1: RFC 6151 advises against HMAC-MD5 in new designs, and ASVS v5.0.0 Appendix C rates HMAC-SHA-1 legacy (RFC 6194 and NIST SP 800-107r1 still find it secure: remove it here to accept it). |
 
 <!-- [[[end]]] -->
 

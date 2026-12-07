@@ -29,6 +29,7 @@ from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import AuthenticationSetupError, SecurityClientError
+from src.core.gateway.base import CONCEPT_RATE_LIMITS, CONCEPT_ROUTES
 from src.core.left_on_target import record_accepted_write
 from src.core.models import (
     Confidence,
@@ -41,9 +42,11 @@ from src.core.models import (
     TestResult,
     TestStrategy,
 )
-from src.core.test_metadata import DecisiveAnswer, Effect, OracleCase, TestInfo
+from src.core.response_category import UNINFORMATIVE_CATEGORIES
+from src.core.test_metadata import DecisiveAnswer, Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
 from src.tests.helpers.auth import acquire_tokens, auth_parts
+from src.tests.helpers.route_limits import limits_for_request
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
@@ -82,6 +85,12 @@ _ENFORCED_THROTTLE: str = "ANTI_AUTOMATION_THROTTLE"
 _ENFORCED_CHALLENGE: str = "ANTI_AUTOMATION_CHALLENGE"
 _FLOW_REFUSED: str = "FLOW_NOT_ACCEPTED"
 _REFUSED_AFTER_SERVED: str = "REFUSED_AFTER_SERVED"
+# A `429` before the flow answered in any other way: the burst did not trigger the
+# limit, so whose budget it was is not known (earlier traffic may have filled it).
+_THROTTLED_FIRST: str = "THROTTLED_BEFORE_FLOW"
+# Answers that say nothing, three in a row end the burst's usefulness; a single one
+# between answers that say something is tolerated (the rule of test 4.1).
+_SPOIL_RUN: int = 3
 
 
 class Test71SensitiveFlow(BaseModel):
@@ -137,9 +146,17 @@ class Test71Params(BaseModel):
 
 _ORACLE: tuple[OracleCase, ...] = (
     OracleCase(
-        when="a `429` within the burst",
+        when="a `429` after an earlier submission got another answer, or, after a submission "
+        "that was served, the refusal status of a rate limit the gateway states for the flow's "
+        "route (APISIX's `503` by default)",
         outcome=Outcome.ENFORCED,
         detail=_ENFORCED_THROTTLE,
+    ),
+    OracleCase(
+        when="a `429` to the first submission: the burst did not trigger the limit (a budget "
+        "earlier traffic filled answers it), so nothing is known of a throttle on the flow",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_THROTTLED_FIRST,
     ),
     OracleCase(
         when="a challenge: a WAF's challenge header on any answer, or a `400`, `401`, `403`, "
@@ -149,7 +166,8 @@ _ORACLE: tuple[OracleCase, ...] = (
         detail=_ENFORCED_CHALLENGE,
     ),
     OracleCase(
-        when="every submission of the burst answered `2xx`, no throttle and no challenge: "
+        when="every submission of the burst that said something answered `2xx`, no throttle and no "
+        "challenge: "
         "accepted, which does not show that none was throttled silently",
         outcome=Outcome.VIOLATION,
         detail="NO_ANTI_AUTOMATION",
@@ -173,6 +191,9 @@ _ORACLE: tuple[OracleCase, ...] = (
 class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
     """Test 7.1 -- whether a sensitive business flow resists automated abuse."""
 
+    # The refusal statuses of the gateway's rate limits for the flow, set in execute().
+    _refusals: frozenset[int] = frozenset()
+
     info = TestInfo(
         id="7.1",
         name="Sensitive Business Flow Protection",
@@ -187,6 +208,7 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
         ),
         tags=("business-logic", "anti-automation"),
         effect=Effect.CHANGES_DATA,
+        optional_needs=(Need.GATEWAY,),
         sub_tests=(_SUB,),
         oracle=_ORACLE,
         decisive_answers=(
@@ -224,6 +246,7 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             if flow is None:  # NEEDED_TO_RUN; the engine normally SKIPs first.
                 return self._skip("No sensitive_flow configured for test 7.1.")
             headers, params = self._auth(target, context, client, flow.role)
+            self._refusals = self._refusal_statuses(target, store, flow)
             self._probe(
                 client, context, store, flow, self.params(target).burst_size, (headers, params)
             )
@@ -233,6 +256,34 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
         except Exception as exc:  # noqa: BLE001 -- top-level guard (BaseTest contract)
             log.exception("test_7_1_unexpected_error", error=str(exc))
             return self._error(exc)
+
+    def _refusal_statuses(
+        self, target: TargetContext, store: EvidenceStore, flow: Test71SensitiveFlow
+    ) -> frozenset[int]:
+        """
+        The statuses the gateway's rate limits refuse the flow with, besides 429.
+
+        APISIX refuses with `503` unless told otherwise. Only the limits of the routes
+        that may serve the flow count (test 4.1's route matching); without a gateway
+        or when its limits cannot be read, only the `429` counts.
+        """
+        gateway = target.gateway
+        if gateway is None:
+            return frozenset()
+        limits = gateway.rate_limits()
+        self._record_gateway_concept(target, store, CONCEPT_RATE_LIMITS, limits)
+        self._record_gateway_concept(target, store, CONCEPT_ROUTES, gateway.routes())
+        serving = limits_for_request(
+            gateway, limits, target.endpoint_base_url(), flow.path, flow.method
+        )
+        if serving is None:
+            return frozenset()
+        return frozenset(
+            limit.refusal_status
+            for entry in serving
+            for limit in entry.limits
+            if limit.enabled and limit.refusal_status is not None and limit.refusal_status >= 400
+        )
 
     def _auth(
         self,
@@ -279,6 +330,13 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             records.append(record)
             self._step(record)  # every submission is logged; a judged one replaces its step
             record_accepted_write(context, self.info.id, record, _WHY_FLOW_EFFECT)
+            if category_of(record) == ResponseCategory.RATE_LIMITED and not any(
+                category_of(r) not in UNINFORMATIVE_CATEGORIES for r in records[:-1]
+            ):
+                # The first answer that says anything is a 429: the burst did not
+                # trigger it, and a budget earlier traffic filled answers the same.
+                self._judge(record, store, _SUB, Outcome.NOT_VERIFIABLE, _THROTTLED_FIRST)
+                return
             detail = self._control(record, served_before=served)
             served = served or category_of(record) == ResponseCategory.SERVED
             if detail is not None:
@@ -289,12 +347,19 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             # No submission got even a record of its failure.
             self._record(_SUB, Outcome.NOT_VERIFIABLE, "NO_RESPONSE")
             return
-        # Unavailable, failing or silent: the flow could not be exercised.
-        for record in records:
-            uninformative = self._uninformative(record, _SUB)
-            if uninformative is not None:
-                self._judge(record, store, _SUB, Outcome.NOT_VERIFIABLE, uninformative)
-                return
+        # Unavailable, failing or silent: the flow could not be exercised. A single
+        # such answer between answers that say something is tolerated (a transient
+        # 502); three in a row, or no answer that says anything, is not.
+        reasons = [self._uninformative(record, _SUB) for record in records]
+        run = longest = 0
+        for reason in reasons:
+            run = run + 1 if reason is not None else 0
+            longest = max(longest, run)
+        if longest >= _SPOIL_RUN or all(reason is not None for reason in reasons):
+            first = next(i for i, reason in enumerate(reasons) if reason is not None)
+            self._judge(records[first], store, _SUB, Outcome.NOT_VERIFIABLE, str(reasons[first]))
+            return
+        records = [r for r, reason in zip(records, reasons, strict=True) if reason is None]
         refused = next((r for r in records if category_of(r) != ResponseCategory.SERVED), None)
         if refused is not None:
             # Refused from the first submission: the flow was never exercised. Served,
@@ -310,7 +375,8 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
             title=f"No anti-automation control on {flow.method} {flow.path}",
             detail=(
                 f"{burst_size} identical submissions of the sensitive flow {flow.method} "
-                f"{flow.path} were all accepted (2xx) with no throttle (429) and no "
+                f"{flow.path} were sent and every one that answered with something was accepted "
+                "(2xx), with no throttle (429) and no "
                 "human-verification challenge. An acceptance is not proof the flow ran each time "
                 "(a flow may answer 200 and drop the request silently): confirm on the target. A "
                 "script can drive this high-value flow at machine speed, enabling "
@@ -329,6 +395,10 @@ class Test71SensitiveFlowProtection(BaseTest[Test71Params]):
         if any(headers.get(name) in values for name, values in _WAF_CHALLENGE_HEADERS.items()):
             return _ENFORCED_CHALLENGE
         status = record.response_status_code
+        if served_before and status in self._refusals:
+            # The status a rate limit of the gateway refuses with (APISIX's 503), after
+            # the flow was served: the limit's refusal, not a backend going down.
+            return _ENFORCED_THROTTLE
         if status in _CHALLENGE_STATUS and _is_challenge(record, weak=served_before):
             return _ENFORCED_CHALLENGE
         return None

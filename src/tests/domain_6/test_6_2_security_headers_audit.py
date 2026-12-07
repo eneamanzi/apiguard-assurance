@@ -121,11 +121,20 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_CORS,
-        when="an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with "
-        "`Access-Control-Allow-Credentials: true`",
+        when="an answer to the arbitrary `Origin` (a GET, or a preflight that succeeded) reflects "
+        "it with `Access-Control-Allow-Credentials: true`",
         outcome=Outcome.VIOLATION,
         detail="CORS_ORIGIN_REFLECTED",
         confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        sub_test=_SUB_CORS,
+        when="a preflight with an error status reflects the arbitrary `Origin` with "
+        "`Access-Control-Allow-Credentials: true` (a browser fails it: it assumes the routes "
+        "where the preflight succeeds share the policy)",
+        outcome=Outcome.VIOLATION,
+        detail="CORS_ORIGIN_REFLECTED",
+        confidence=Confidence.FIRM,
     ),
     OracleCase(
         sub_test=_SUB_CORS,
@@ -302,7 +311,16 @@ class Test62SecurityHeadersAudit(BaseTest):
             served = category_of(record) == ResponseCategory.SERVED
             return (_CORS_NO_GRANT if served else _CORS_NOT_SERVED), record
         if acac == "true" and acao == origin:
-            return (_CORS_NULL if origin == _NULL_ORIGIN else _CORS_REFLECTED), record
+            if origin == _NULL_ORIGIN:
+                return _CORS_NULL, record
+            if (
+                record.request_method == "OPTIONS"
+                and category_of(record) != ResponseCategory.SERVED
+            ):
+                # A browser fails a preflight whose status is not ok (Fetch standard, section
+                # 4.8): the policy is reflected, but nothing is read through this answer.
+                return _CORS_REFLECTED_REFUSED, record
+            return _CORS_REFLECTED, record
         if acac == "true" and acao == "*":
             return _CORS_WILDCARD, record
         return _CORS_BOUNDED, record
@@ -416,6 +434,7 @@ class Test62SecurityHeadersAudit(BaseTest):
         reflected = [p for p, state in results.items() if state == _CORS_REFLECTED]
         null_allowed = [p for p, state in results.items() if state == _CORS_NULL]
         wildcard = [p for p, state in results.items() if state == _CORS_WILDCARD]
+        refused_preflight = [p for p, state in results.items() if state == _CORS_REFLECTED_REFUSED]
         evaluated = [p for p, state in results.items() if state != _CORS_UNKNOWN]
         granted = [p for p, state in results.items() if state == _CORS_BOUNDED]
         if reflected:
@@ -434,6 +453,29 @@ class Test62SecurityHeadersAudit(BaseTest):
             # The proof is the answer to the cross-origin probe on the endpoint named.
             self._violation(
                 store, _SUB_CORS, "CORS_ORIGIN_REFLECTED", finding, records.get(reflected[0])
+            )
+            return
+        if refused_preflight:
+            finding = Finding(
+                title="Unsafe CORS: an arbitrary origin is reflected with credentials on a refused "
+                "preflight",
+                detail=(
+                    f"On {len(refused_preflight)} sampled endpoint(s) (e.g. "
+                    f"{refused_preflight[0]}) the preflight answered with an error status yet "
+                    "reflected an arbitrary Origin with Access-Control-Allow-Credentials: true. A "
+                    "browser fails such a preflight, so nothing is read through this answer; the "
+                    "policy is the one ASVS v5.0.0-3.4.2 forbids, and it holds on the routes where "
+                    "the preflight succeeds (this assumes they share it). Validate the Origin "
+                    "against a fixed list of trusted origins."
+                ),
+                confidence=Confidence.FIRM,
+            )
+            self._violation(
+                store,
+                _SUB_CORS,
+                "CORS_ORIGIN_REFLECTED",
+                finding,
+                records.get(refused_preflight[0]),
             )
             return
         if null_allowed:
@@ -509,6 +551,7 @@ class Test62SecurityHeadersAudit(BaseTest):
 
 # What the answer to a cross-origin probe says (_cors_state).
 _CORS_REFLECTED: str = "reflected"
+_CORS_REFLECTED_REFUSED: str = "reflected_refused"
 _CORS_NULL: str = "null"
 _CORS_WILDCARD: str = "wildcard"
 _CORS_BOUNDED: str = "bounded"
@@ -520,6 +563,7 @@ _CORS_UNKNOWN: str = "unknown"
 # says more than no answer).
 _CORS_SEVERITY: tuple[str, ...] = (
     _CORS_REFLECTED,
+    _CORS_REFLECTED_REFUSED,
     _CORS_NULL,
     _CORS_WILDCARD,
     _CORS_BOUNDED,
@@ -549,9 +593,10 @@ def _framing_ok(headers: dict[str, str]) -> bool:
     browser, so when it is present it decides: one allowing any site ('*', or a
     bare scheme) is no protection (any frame-ancestors passed).
     """
-    sources = _frame_ancestors(headers.get("content-security-policy", ""))
-    if sources is not None:
-        return not sources & _ANY_ANCESTOR
+    policies = _frame_ancestors(headers.get("content-security-policy", ""))
+    if policies is not None:
+        # A browser enforces every policy a response carries: the strictest decides.
+        return any(not sources & _ANY_ANCESTOR for sources in policies)
     # HTML's rule: a list of values counts only when they are all the same.
     values = {v.strip().lower() for v in headers.get("x-frame-options", "").split(",")}
     return len(values) == 1 and values <= {"deny", "sameorigin"}
@@ -561,13 +606,21 @@ def _framing_ok(headers: dict[str, str]) -> bool:
 _ANY_ANCESTOR: frozenset[str] = frozenset({"*", "http:", "https:", "http://*", "https://*"})
 
 
-def _frame_ancestors(csp: str) -> set[str] | None:
-    """The sources of a CSP frame-ancestors directive, or None when there is none."""
-    for directive in csp.lower().replace(",", ";").split(";"):
-        tokens = directive.split()
-        if tokens and tokens[0] == "frame-ancestors":
-            return set(tokens[1:])
-    return None
+def _frame_ancestors(csp: str) -> list[set[str]] | None:
+    """
+    The sources of the frame-ancestors directive of each CSP policy, or None when none has one.
+
+    A header repeated, or a value with commas, holds several policies (CSP3 section
+    2.2.2); inside one policy the first frame-ancestors directive counts (2.2.1).
+    """
+    found: list[set[str]] = []
+    for policy in csp.lower().split(","):
+        for directive in policy.split(";"):
+            tokens = directive.split()
+            if tokens and tokens[0] == "frame-ancestors":
+                found.append(set(tokens[1:]))
+                break
+    return found or None
 
 
 def _send(

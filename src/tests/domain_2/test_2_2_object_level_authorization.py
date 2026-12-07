@@ -38,6 +38,8 @@ src.tests.base and src.tests.helpers.
 
 from __future__ import annotations
 
+import json
+
 import structlog
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,6 +61,7 @@ from src.core.models import (
     TestStrategy,
 )
 from src.core.references import fingerprint_of, random_token
+from src.core.response_category import UNINFORMATIVE_CATEGORIES
 from src.core.test_metadata import Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
 from src.tests.helpers.auth import auth_parts, credential_parts
@@ -84,6 +87,10 @@ _DELETE_METHOD: str = "DELETE"
 # The answers that refuse the request (RFC 9110 sections 15.5.2, 15.5.4,
 # 15.5.5). Any other non-2xx answer (400 or 422 from body validation, 405, a
 # redirect) does not say that ownership was checked.
+# The shortest value that names an object in an answer (a shorter one is found anywhere).
+_MIN_IDENTIFYING: int = 3
+# How deep a JSON body is searched for an object's identifying value.
+_JSON_DEPTH: int = 6
 _REFUSALS: frozenset[ResponseCategory] = frozenset(
     {
         ResponseCategory.UNAUTHENTICATED,
@@ -113,7 +120,8 @@ def _shared(sub_test: str) -> tuple[OracleCase, ...]:
         OracleCase(
             sub_test=sub_test,
             when="user_b is refused like the forged credential, or `401` when the forged "
-            "credential is not refused",
+            "credential is not refused, or the forged credential got an answer that says "
+            "nothing (a reset, a `429`, a `5xx`)",
             outcome=Outcome.NOT_VERIFIABLE,
             detail="CREDENTIAL_NOT_CONFIRMED",
         ),
@@ -138,14 +146,17 @@ _ORACLE: tuple[OracleCase, ...] = (
     *_shared(_SUB_DELETE),
     OracleCase(
         sub_test=_SUB_READ,
-        when="user_b is served (`2xx`) user_a's object with the owner's answer",
+        when="user_b is served (`2xx`) user_a's object with the owner's answer (same shape) and "
+        "the answer names the object (carries its identifying values)",
         outcome=Outcome.VIOLATION,
         detail="BOLA_READ",
         confidence=Confidence.CERTAIN,
     ),
     OracleCase(
         sub_test=_SUB_READ,
-        when="user_b is served with another answer (a `200` may carry an error)",
+        when="user_b is served with another answer, or one that does not name the object (a "
+        "`200` may carry an error, or user_b's own object): it assumes the `2xx` is the object "
+        "served",
         outcome=Outcome.VIOLATION,
         detail="BOLA_READ",
         confidence=Confidence.FIRM,
@@ -332,6 +343,8 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         """Run the three cross-user sub-tests on the created object."""
         user_a = auth_parts(target, context, ROLE_USER_A)
         self._owner_was_served = False
+        # What names the object in an answer: user_b's answer carrying one is the object's.
+        self._identifying = tuple(values.values())
         reads = object_operations(target, values, SAFE_METHODS)
         modifies = object_operations(target, values, _MODIFY_METHODS)
         deletes = object_operations(target, values, frozenset({_DELETE_METHOD}))
@@ -377,7 +390,10 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
             return None
         self._step(record)
         category = category_of(record)
-        return category if category in _REFUSALS else None
+        # An answer that says nothing is returned too: user_b's refusal cannot then be
+        # compared with a forged credential's (rule 4), unlike a forged credential
+        # that is served, which says the target checks none.
+        return category if category in _REFUSALS or category in UNINFORMATIVE_CATEGORIES else None
 
     def _cross_read(
         self,
@@ -403,9 +419,14 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         if owner is None:
             return None
         record = _send(client, method, path, user_b, self.info.id)
-        # CERTAIN when user_b got the owner's answer (same shape): a 200 carrying
-        # an error envelope is served too, and is FIRM.
-        same = record is not None and fingerprint_of(record) == fingerprint_of(owner)
+        # CERTAIN when user_b got the owner's answer (same shape) and it carries what names
+        # the object: an answer of the same shape may be user_b's own object, or a 200
+        # carrying an error envelope, and is FIRM.
+        same = (
+            record is not None
+            and fingerprint_of(record) == fingerprint_of(owner)
+            and _names_object(record.response_body or "", self._identifying)
+        )
         outcome = self._judge_cross(
             record,
             store,
@@ -622,6 +643,9 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
         if category not in _REFUSALS and category != ResponseCategory.SERVED:
             self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, "NOT_A_REFUSAL")
             return Outcome.NOT_VERIFIABLE
+        if category != ResponseCategory.SERVED and forged in UNINFORMATIVE_CATEGORIES:
+            self._judge(record, store, sub_test, Outcome.NOT_VERIFIABLE, "CREDENTIAL_NOT_CONFIRMED")
+            return Outcome.NOT_VERIFIABLE
         if category != ResponseCategory.SERVED and (
             category == forged or (forged is None and category == ResponseCategory.UNAUTHENTICATED)
         ):
@@ -653,6 +677,12 @@ class Test22ObjectLevelAuthorization(BaseTest[Test22Params]):
                         + ". The API does not check that the object belongs to the "
                         "authenticated user (BOLA, OWASP API1:2023). Enforce an ownership check "
                         "at the object level (WHERE id = ? AND owner = token-user)."
+                        + (
+                            ""
+                            if confidence == Confidence.CERTAIN
+                            else " This assumes the 2xx is the action done: the answer is not "
+                            "shown to carry the object, to have changed it or to have removed it."
+                        )
                     ),
                     supporting_refs=[contrast.record_id] if contrast is not None else [],
                     confidence=confidence,
@@ -709,3 +739,28 @@ def _send(
     except SecurityClientError as exc:
         return exc.record
     return record
+
+
+def _names_object(body: str, identifying: tuple[str, ...]) -> bool:
+    """
+    Whether an answer names the object: one of its identifying values is in the body.
+
+    A JSON body is searched by value (an order id 6 is the number 6, never a digit of
+    another number); a body that is not JSON by text, for values of enough characters.
+    """
+    try:
+        parsed: object = json.loads(body)
+    except ValueError:
+        return any(len(value) >= _MIN_IDENTIFYING and value in body for value in identifying)
+    return any(_json_has(parsed, value) for value in identifying)
+
+
+def _json_has(node: object, wanted: str, depth: int = 0) -> bool:
+    """Whether a scalar of a JSON value is the wanted value (compared as text)."""
+    if depth > _JSON_DEPTH:
+        return False
+    if isinstance(node, dict):
+        return any(_json_has(value, wanted, depth + 1) for value in node.values())
+    if isinstance(node, list):
+        return any(_json_has(item, wanted, depth + 1) for item in node)
+    return isinstance(node, str | int | float) and str(node) == wanted

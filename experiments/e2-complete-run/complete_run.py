@@ -22,20 +22,24 @@ first run from it.
 
 Usage: hatch run dev:e2-complete-run [--lab LAB] [--repeats N]
        hatch run dev:e2-complete-run --classify   (the latest result, its origins read again)
+       python experiments/e2-complete-run/complete_run.py --check   (dev:check: the files load)
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
+import functools
 import json
+import logging
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
+import structlog
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
 
@@ -180,6 +184,7 @@ def load_origins() -> Origins:
     return Origins(classes=classes, rules=rules)
 
 
+@functools.cache
 def _declarations() -> dict[str, TestInfo]:
     """Every test's declaration, by ID."""
     found = [*TestRegistry().list_tests(), *ExternalTestRegistry().list_tests()]
@@ -307,10 +312,14 @@ def compare_prediction(test: dict[str, Any] | None, prediction: LabPrediction) -
     return differences
 
 
-def _fingerprint(test: dict[str, Any]) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
-    """What a repeat must give again of one test: status, violations, finding titles."""
-    titles = tuple(sorted(f["title"] for f in test["findings"]))
-    return test["status"], tuple(test["violations"]), titles
+def _fingerprint(test: dict[str, Any]) -> tuple[str, tuple[str, ...], int]:
+    """
+    What a repeat must give again of one test: status, violations, number of findings.
+
+    Not the titles: some carry what changes at every reset by construction (a
+    random probe path in 0.2, a container's address in 0.4).
+    """
+    return test["status"], tuple(test["violations"]), len(test["findings"])
 
 
 def compare_runs(first: dict[str, Any], repeat: dict[str, Any]) -> list[str]:
@@ -325,14 +334,13 @@ def compare_runs(first: dict[str, Any], repeat: dict[str, Any]) -> list[str]:
         if before is None or after is None:
             differences.append(f"{test_id}: run in only one of the two")
             continue
-        status, violations, titles = _fingerprint(before)
-        status2, violations2, titles2 = _fingerprint(after)
+        status, violations, count = _fingerprint(before)
+        status2, violations2, count2 = _fingerprint(after)
         if status2 != status:
             differences.append(f"{test_id}: status {status2}, first run {status}")
-        elif violations2 != violations or titles2 != titles:
+        elif violations2 != violations or count2 != count:
             differences.append(
-                f"{test_id}: findings differ "
-                f"({len(titles2)} against {len(titles)} in the first run)"
+                f"{test_id}: findings differ ({count2} against {count} in the first run)"
             )
     return differences
 
@@ -404,7 +412,8 @@ def _repeats_section(labs: dict[str, dict[str, Any]]) -> list[str]:
         "",
         "Each repeat: the lab reset, then the tool run from the `config_used.yaml` of the first "
         "run; compared with it on the exit code and, per test, the status, the VIOLATION details "
-        "and the finding titles.",
+        "and the number of findings (not their titles, which may carry a random path or an "
+        "address that changes at every reset).",
         "",
         "| Lab | Repeat | Exit code | Duration | Requests | Differences |",
         "|---|---|---|---|---|---|",
@@ -538,14 +547,15 @@ def _per_test_section(
 
 def _kinds_section(labs: dict[str, dict[str, Any]], origins: Origins) -> list[str]:
     """Per kind of finding, the row of the paper's table of the kinds: origin, confidence, labs."""
-    kinds: dict[tuple[str, str], dict[str, Any]] = {}
+    # A kind is keyed with its origin: the same kind may have one origin on a lab
+    # and another elsewhere (1.1: specification on Forgejo, service on crAPI).
+    kinds: dict[tuple[str, str, str], dict[str, Any]] = {}
     for lab, run in labs.items():
         for test_id, test in run["tests"].items():
             for f in test["findings"]:
-                key = (test_id, str(f.get("kind", f["title"])))
-                entry = kinds.setdefault(
-                    key, {"origin": f.get("origin", ""), "confidence": set(), "labs": {}}
-                )
+                origin = str(f.get("origin", ""))
+                key = (test_id, str(f.get("kind", f["title"])), origin)
+                entry = kinds.setdefault(key, {"origin": origin, "confidence": set(), "labs": {}})
                 entry["confidence"].add(str(f.get("confidence")))
                 entry["labs"][lab] = entry["labs"].get(lab, 0) + 1
     lines = [
@@ -563,7 +573,7 @@ def _kinds_section(labs: dict[str, dict[str, Any]], origins: Origins) -> list[st
         rows = [(k, e) for k, e in ordered if (e["origin"] == SET_ASIDE) == apart]
         if apart and rows:
             lines += ["", "Set aside, not counted:", "", "| Test | Kind | Labs |", "|---|---|---|"]
-        for (test_id, kind), entry in rows:
+        for (test_id, kind, _origin), entry in rows:
             on = ", ".join(f"{lab} {n}" for lab, n in entry["labs"].items())
             if apart:
                 lines.append(f"| {test_id} | {kind} | {on} |")
@@ -701,6 +711,35 @@ def reclassify() -> int:
     return 0
 
 
+def check() -> int:
+    """
+    Load finding_origins.yaml and predictions.yaml as a campaign does, without a lab.
+
+    Run by dev:check, so a file that does not load (YAML, a field, an unknown
+    origin, lab, status or finding) or a test with no prediction stops a commit,
+    not a campaign.
+    """
+    structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
+    problems: list[str] = []
+    try:
+        load_origins()
+    except (yaml.YAMLError, ValidationError, ValueError, KeyError) as error:
+        problems.append(f"{ORIGINS_FILE.name}: {error}")
+    try:
+        predictions = load_predictions()
+    except (yaml.YAMLError, ValidationError, ValueError, KeyError) as error:
+        problems.append(f"{PREDICTIONS_FILE.name}: {error}")
+    else:
+        unpredicted = sorted(set(_declarations()) - set(predictions), key=_test_order)
+        if unpredicted:
+            problems.append(f"{PREDICTIONS_FILE.name}: no prediction for {', '.join(unpredicted)}")
+    for problem in problems:
+        console.print(f"[red]E2: {problem}[/red]", highlight=False)
+    if not problems:
+        console.print("E2: origins and predictions load.", highlight=False)
+    return 1 if problems else 0
+
+
 def _report_unclassified(unclassified: int) -> None:
     """Say how many findings no rule covers."""
     if unclassified:
@@ -776,7 +815,12 @@ def main() -> int:
     parser.add_argument(
         "--classify", action="store_true", help="Read the origins of the latest result again."
     )
+    parser.add_argument(
+        "--check", action="store_true", help="Only load the origins and predictions (dev:check)."
+    )
     args = parser.parse_args()
+    if args.check:
+        return check()
     if args.classify:
         return reclassify()
     origins = load_origins()

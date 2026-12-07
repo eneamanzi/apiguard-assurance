@@ -430,6 +430,35 @@ def sibling_pattern(template_path: str, parameters: Sequence[ParameterInfo] = ()
     return "/" + "/".join([*segments[:-1], RANDOM_SEGMENT])
 
 
+def outside_pattern(template_path: str, parameters: Sequence[ParameterInfo] = ()) -> str:
+    """
+    The pattern of random paths outside the route of a path with parameters.
+
+    Its random siblings (sibling_pattern) are objects on the same route, so an
+    operation that serves every object cannot be told from a server that serves
+    every path. This keeps the template, with a random marker in place of each
+    parameter, and a random segment in place of the last static one: a path of
+    the same shape that no route of the API is expected to have.
+
+    Args:
+        template_path: The path as the specification writes it.
+        parameters:    The operation's parameters (the kind of each random value).
+
+    Returns:
+        e.g. "/api/v1/repos/{*}/{*}/{*}" for "/api/v1/repos/{owner}/{repo}/forks".
+    """
+    declared = {p.name: p for p in parameters if p.location == _PATH_LOCATION}
+    segments = [segment for segment in template_path.split("/") if segment]
+    static = [i for i, s in enumerate(segments) if not _TEMPLATE_PARAMETER.search(s)]
+    if static:
+        segments[static[-1]] = RANDOM_SEGMENT
+    else:
+        segments = [RANDOM_SEGMENT, *segments]
+    return _TEMPLATE_PARAMETER.sub(
+        lambda m: _marker_for(declared.get(m.group(1))), "/" + "/".join(segments)
+    )
+
+
 def random_sibling_path(template_path: str, parameters: Sequence[ParameterInfo] = ()) -> str:
     """
     A concrete path addressing objects that do not exist, from a template.
@@ -511,9 +540,16 @@ class ReferenceResponses:
         template_path: str,
         credential: Credential | None = None,
         parameters: Sequence[ParameterInfo] = (),
+        *,
+        outside_route: bool = False,
     ) -> Similarity:
         """
         Compare a response with what "does not exist here" looks like.
+
+        With `outside_route`, "here" is not the route of the path: the comparison is
+        with paths of the same shape that no route is expected to have
+        (outside_pattern), the question being whether the target serves anything at all.
+
 
         Args:
             record:        The judged response, asked with the same credential
@@ -523,6 +559,7 @@ class ReferenceResponses:
             credential:    The credential the judged request carried, if any.
             parameters:    The operation's parameters, for the type of the random
                            values (EndpointRecord.parameters).
+            outside_route: Compare with paths outside the route (see above).
 
         Returns:
             SAME_AS_UNKNOWN, DIFFERENT, or UNRELIABLE (the judged response or the
@@ -530,7 +567,11 @@ class ReferenceResponses:
         """
         if categorize(record.response_status_code) in _SPOILING_CATEGORIES:
             return Similarity.UNRELIABLE
-        pattern = sibling_pattern(template_path, parameters)
+        pattern = (
+            outside_pattern(template_path, parameters)
+            if outside_route
+            else sibling_pattern(template_path, parameters)
+        )
         point = self.calibration(pattern, record.request_method, credential)
         if not point.reliable or point.fingerprint is None:
             return Similarity.UNRELIABLE
@@ -633,7 +674,9 @@ class ReferenceResponses:
         record_ids: list[str] = []
         for _ in range(_PROBES_PER_POINT):
             path, names = _fill_pattern(_ROOT_PATTERN)
-            record = self._send("GET", path, None)
+            # At the root of the host, not under the base URL's path: the gateway's own
+            # answer is where no route matches, and a base path is inside a route.
+            record = self._send("GET", path, None, origin=self._client.origin)
             record_ids.append(record.record_id)
             fingerprints.append(fingerprint_of(record, names))
         differed = len(set(fingerprints)) != 1
@@ -706,7 +749,9 @@ class ReferenceResponses:
     # Requests and summary
     # ------------------------------------------------------------------
 
-    def _send(self, method: str, path: str, credential: Credential | None) -> EvidenceRecord:
+    def _send(
+        self, method: str, path: str, credential: Credential | None, origin: str | None = None
+    ) -> EvidenceRecord:
         """Send one reference request and pin its record (a response or none)."""
         try:
             _, record = self._client.request(
@@ -715,6 +760,7 @@ class ReferenceResponses:
                 test_id=REFERENCE_TEST_ID,
                 headers=dict(credential.headers) if credential else None,
                 params=dict(credential.params) if credential and credential.params else None,
+                origin=origin,
             )
         except SecurityClientError as exc:
             if exc.record is None:

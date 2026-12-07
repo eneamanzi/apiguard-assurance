@@ -365,8 +365,9 @@ def _expired_note() -> InfoNote:
         title="An expired token was not minted",
         detail=(
             "Whether a token with an `exp` in the past is refused could not be tried: minting one "
-            "needs the issuer's signing key, which this target does not give us (and no tool can "
-            "do without it). The check is reported NEEDS_KEY_MATERIAL rather than passed. "
+            "needs the issuer's signing key, which this target does not give us, and the test does "
+            "not wait for the obtained token's expiry. The check is reported NEEDS_KEY_MATERIAL "
+            "rather than passed. "
             f"Reference time for any later check: {datetime.now(UTC).isoformat()}."
         ),
     )

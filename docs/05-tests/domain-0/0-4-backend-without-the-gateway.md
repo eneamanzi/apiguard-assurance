@@ -33,7 +33,9 @@ enforced by that gateway. This can be mitigated with techniques like service-to-
 that applications only receive traffic via the centralized gateway".
 
 A PASS promises only what the vantage point allows: from the network this run started on, the backend addresses the
-gateway declares refused the connection. A refusal at the derived address alone (the target's host with the
+gateway declares refused the connection or could not be reached (a timeout, no route). From a network with no route
+to the backends' network this reflects routing, not a policy of the backend, and says nothing about a caller inside
+the infrastructure. A refusal at the derived address alone (the target's host with the
 backend's port) is not enough for a PASS. It promises nothing about another network, and nothing about what a backend would
 answer once reached.
 
@@ -87,10 +89,14 @@ refuses us" and "we are not there to ask".
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| an address answers with the status, media type and body shape the gateway gives for the path | `VIOLATION/BACKEND_ANSWERS_DIRECTLY` | CERTAIN |
+| an address the gateway declares for a backend answers with the status, media type and body shape the gateway gives for the path | `VIOLATION/BACKEND_ANSWERS_DIRECTLY` | CERTAIN |
+| the same, at the derived address (the target's host, the backend's port): it assumes that port is not another listener of the gateway itself | `VIOLATION/BACKEND_ANSWERS_DIRECTLY` | FIRM |
 | an address the gateway declares answers unlike the gateway, or opens a connection whose answer cannot be read | `VIOLATION/ADDRESS_ANSWERS_DIRECTLY` | FIRM |
 | a declared address refuses or times out, or the derived one does after the declared one did | `ENFORCED/BACKEND_UNREACHABLE` | - |
 | the derived address (the target's host, the backend's port) refuses, but no declared address of that backend refused | `NOT_VERIFIABLE/DERIVED_REFUSAL_ONLY` | - |
+| the probe path through the gateway gets the gateway's own no-route answer: nothing to compare a direct answer with (another gateway instance would answer the same) | `NOT_VERIFIABLE/PROBE_NOT_ROUTED` | - |
+| a declared address fails the TLS handshake: a backend that requires the gateway's client certificate, or one whose certificate this run cannot verify (not told apart) | `NOT_VERIFIABLE/ANSWER_UNREAD` | - |
+| a declared address answers `401` or `403` where the gateway serves the path: it asks a direct caller for what only the gateway carries | `NOT_VERIFIABLE/BACKEND_REFUSES_DIRECT` | - |
 | the derived address answers unlike the gateway: another service | `NOT_APPLICABLE/ANOTHER_SERVICE` | - |
 | the derived address answers, and the gateway itself refused the probe (`401`, `403`): the two cannot be compared | `NOT_VERIFIABLE/GATEWAY_REFUSED_PROBE` | - |
 | a declared address is a loopback or link-local one: it means the gateway's own host, not reachable from here | `NOT_VERIFIABLE/GATEWAY_LOCAL_ADDRESS` | - |
@@ -164,8 +170,16 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   not as the backend.
 - A gateway that rewrites the path before forwarding (stripping a prefix) makes the direct answer differ from the
   gateway's: at a declared address the finding is FIRM instead of CERTAIN.
-- Whether the backend **authenticates** its callers once reached is a different guarantee, which no test covers
-  (ASVS v5.0.0-13.2.1 asks for it; NIST SP 800-228 section 4.1 calls it attaching proofs to the request).
+- A backend that refuses a direct caller satisfies the guarantee, as NIST SP 800-228 section 4.1 names (service-to-service
+  access policies, or proofs attached to the request): a declared address that answers `401` or `403` where the
+  gateway serves the path, or fails the TLS handshake (a backend that requires the gateway's client certificate, or
+  one whose certificate this run cannot verify: not told apart), is `NOT_VERIFIABLE` (`BACKEND_REFUSES_DIRECT`,
+  `ANSWER_UNREAD`), not a finding: the test cannot tell the gateway's proof from a credential an attacker could
+  hold. Whether the backend authenticates its callers (ASVS v5.0.0-13.2.1) is a different guarantee, which no test
+  covers.
+- When the probe path is not routed, the gateway answers it with its own no-route answer, which another instance
+  of the gateway at a derived port would give too: the test is `NOT_VERIFIABLE` (`PROBE_NOT_ROUTED`). At the derived
+  address a direct answer like the gateway's is FIRM, assuming that port is not another listener of the gateway.
 
 Other ways the guarantee can be violated, not verified here:
 
@@ -176,6 +190,9 @@ Other ways the guarantee can be violated, not verified here:
 - **Published port behind a path rewrite.** When the gateway strips a prefix before forwarding, the backend's
   answer at the target's host differs from the gateway's and reads as another service
   (`NOT_APPLICABLE/ANOTHER_SERVICE`), so a published port is not found there.
+- **HTTPS backend on a published port.** HTTPS is tried only after a transport failure: a backend that speaks only
+  HTTPS and answers a plain-HTTP request with `400`, or whose certificate the run cannot verify, reads as another
+  service at the target's host.
 - **Backend that accepts the connection and never answers.** A timeout counts as unreachable
   (`ENFORCED/BACKEND_UNREACHABLE`): the transport vocabulary has a single `timeout` and does not say whether the
   connection was ever accepted.
@@ -183,7 +200,7 @@ Other ways the guarantee can be violated, not verified here:
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
-- NIST SP 800-228 section 4.1: https://doi.org/10.6028/NIST.SP.800-228
+- NIST SP 800-228 section 4.1: https://doi.org/10.6028/NIST.SP.800-228-upd1
 - CWE-420 Unprotected Alternate Channel: https://cwe.mitre.org/data/definitions/420.html
 - OWASP ASVS v5.0.0-13.2.1, cited in the limitations only: https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md
 

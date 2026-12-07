@@ -33,6 +33,16 @@ sub_tests:
       lab: forgejo-kong
       variant: kong-2-repo-read-404
 
+    - id: NOT_VERIFIABLE/OBJECT_NOT_JSON
+      situation: 'the read is served but its body is not a JSON object or array: nothing was scanned'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: OBJECT_NOT_JSON
+      how: 'a route GET ~/api/v1/repos/[^/]+/[^/]+$ whose pre-function answers 200 text/plain: user_a''s repository
+        read back is not JSON'
+      lab: forgejo-kong
+      variant: kong-2-5-repo-text
+
     - id: NOT_VERIFIABLE/OBJECT_NOT_CREATED
       situation: the prepared resource did not create the object
       expected:

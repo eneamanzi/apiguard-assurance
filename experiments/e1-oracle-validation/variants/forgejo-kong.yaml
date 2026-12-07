@@ -3815,3 +3815,295 @@ kong-ext-3-1-version-slow:
         config:
           access:
           - ngx.sleep(7)
+
+kong-4-4-writes-unrouted:
+  what: 'the API route of forgejo-service restricted to GET and HEAD (its specification route kept), so a write gets
+    Kong''s own no-route answer'
+  changes:
+  - kind: kong_entity_set
+    list: services
+    name: forgejo-service
+    set:
+      routes:
+      - name: forgejo-api-route
+        paths:
+        - /api
+        methods:
+        - GET
+        - HEAD
+        strip_path: false
+        preserve_host: false
+        protocols:
+        - https
+        https_redirect_status_code: 301
+      - name: forgejo-spec-route
+        paths:
+        - '~/swagger\.v1\.json$'
+        strip_path: false
+        preserve_host: false
+        protocols:
+        - https
+        https_redirect_status_code: 301
+
+kong-0-2-route-post-only:
+  what: "a route POST /review-post on forgejo-service, which allows no GET"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-0-2-post
+      service: forgejo-service
+      paths:
+      - "/review-post"
+      methods:
+      - POST
+      strip_path: false
+      protocols:
+      - https
+
+kong-0-2-route-other-host:
+  what: "a route /review-host on forgejo-service restricted to the host review.invalid"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-0-2-host
+      service: forgejo-service
+      paths:
+      - "/review-host"
+      hosts:
+      - review.invalid
+      strip_path: false
+      protocols:
+      - https
+
+kong-0-4-api-unrouted:
+  what: "forgejo-service keeps only its specification route, so every path under /api is unrouted"
+  changes:
+  - kind: kong_entity_set
+    list: services
+    name: forgejo-service
+    set:
+      routes:
+      - name: forgejo-spec-route
+        paths:
+        - '~/swagger\.v1\.json$'
+        strip_path: false
+        preserve_host: false
+        protocols:
+        - https
+        https_redirect_status_code: 301
+
+kong-1-5-both-200:
+  what: "a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 200 with the same body to both"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-1-5-both-200
+      service: forgejo-service
+      paths:
+      - "~/api/v1/orgs$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - http
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "return kong.response.exit(200, {message = \"served\"})"
+
+kong-1-5-both-401:
+  what: "a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 401 with the same body to both"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-1-5-both-401
+      service: forgejo-service
+      paths:
+      - "~/api/v1/orgs$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - http
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "return kong.response.exit(401, {message = \"refused\"})"
+
+kong-2-5-repo-text:
+  what: "a route GET ~/api/v1/repos/[^/]+/[^/]+$ whose pre-function answers 200 text/plain"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-2-5-repo-text
+      service: forgejo-service
+      paths:
+      - "~/api/v1/repos/[^/]+/[^/]+$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "return kong.response.exit(200, \"plain text, not JSON\", {[\"Content-Type\"] = \"text/plain\"})"
+
+kong-6-2-orgs-preflight-refused:
+  what: "a route OPTIONS ~/api/v1/orgs$ whose pre-function answers 404 reflecting the Origin with Access-Control-Allow-Credentials true"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-6-2-orgs-preflight
+      service: forgejo-service
+      paths:
+      - "~/api/v1/orgs$"
+      methods:
+      - OPTIONS
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "local o = kong.request.get_header(\"Origin\") return kong.response.exit(404, {message = \"no preflight\"}, {[\"Access-Control-Allow-Origin\"] = o, [\"Access-Control-Allow-Credentials\"] = \"true\"})"
+
+kong-7-1-markdown-429:
+  what: "a route POST ~/api/v1/markdown$ whose pre-function answers every submission 429"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-7-1-flow
+      service: forgejo-service
+      paths:
+      - "~/api/v1/markdown$"
+      methods:
+      - POST
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "return kong.response.exit(429, {message = \"too many requests\"})"
+
+kong-healthz-reverify-403:
+  what: "GET /api/healthz passes ffuf's requests (its User-Agent) to Forgejo and answers any other client 403"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-healthz-403
+      service: forgejo-service
+      paths:
+      - "~/api/healthz$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "local ua = kong.request.get_header('user-agent') or '' if not ua:find('Fuzz Faster U Fool', 1, true) then return kong.response.exit(403, {message = 'forbidden'}) end"
+
+kong-2-1-admin-orgs-all-200:
+  what: "a route GET and HEAD ~/api/v1/admin/orgs$ whose pre-function answers 200 to any request"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-2-1-admin-orgs-all
+      service: forgejo-service
+      paths:
+      - "~/api/v1/admin/orgs$"
+      methods:
+      - GET
+      - HEAD
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "return kong.response.exit(200)"
+
+kong-1-1-lowercase-header-only:
+  what: "a route ~/api/v1/user$ whose pre-function answers 200 only to a request whose header name is written in lower case (authorization) and 401 to every other spelling"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-1-1-lower
+      service: forgejo-service
+      paths:
+      - "~/api/v1/user$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "local raw = ngx.req.raw_header() if raw:find(\"\\nauthorization:\", 1, true) then return kong.response.exit(200, {login = \"x\"}) end return kong.response.exit(401, {message = \"unauthorized\"})"
+
+kong-1-1-uppercase-header-only:
+  what: "a route ~/api/v1/user$ whose pre-function answers 200 only to a request whose header name is written in upper case (AUTHORIZATION) and 401 to every other spelling"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-1-1-upper
+      service: forgejo-service
+      paths:
+      - "~/api/v1/user$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "local raw = ngx.req.raw_header() if raw:find(\"\\nAUTHORIZATION:\", 1, true) then return kong.response.exit(200, {login = \"x\"}) end return kong.response.exit(401, {message = \"unauthorized\"})"
+
+kong-1-5-http-200-text:
+  what: "a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 200 text/plain to a plain-HTTP request and lets an HTTPS one through to Forgejo"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-1-5-http-text
+      service: forgejo-service
+      paths:
+      - "~/api/v1/orgs$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - http
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "if kong.request.get_scheme() == \"http\" then return kong.response.exit(200, \"served\", {[\"Content-Type\"] = \"text/plain\"}) end"

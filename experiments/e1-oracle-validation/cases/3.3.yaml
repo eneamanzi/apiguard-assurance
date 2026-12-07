@@ -14,12 +14,12 @@ sub_tests:
       lab: forgejo-kong
       variant: kong-hmac-anonymous
 
-    - id: VIOLATION/WEAK_ALGORITHM/FIRM
+    - id: VIOLATION/WEAK_ALGORITHM/CERTAIN
       situation: the policy allows an algorithm of `forbidden_algorithms`
       expected:
         outcome: VIOLATION
         detail: WEAK_ALGORITHM
-        confidence: FIRM
+        confidence: CERTAIN
       how: hmac-auth allows hmac-sha1, and the run forbids hmac-sha1
       lab: forgejo-kong
       variant: kong-hmac-sha1-window-600

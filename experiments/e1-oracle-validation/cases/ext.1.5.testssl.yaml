@@ -16,7 +16,8 @@ sub_tests:
       variant: kong-ext-1-5-old-tls
 
     - id: VIOLATION/TLS_WEAKNESS/FIRM
-      situation: testssl.sh rates a finding HIGH or CRITICAL (not about revocation)
+      situation: testssl.sh rates a finding HIGH or CRITICAL (not about revocation, and not a valid certificate
+        that expires soon)
       expected:
         outcome: VIOLATION
         detail: TLS_WEAKNESS

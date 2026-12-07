@@ -29,7 +29,10 @@ An object refuses a user who does not own it. A PASS promises that an object cre
 whether user_b tried to read, modify or delete it. The threat is Broken Object Level Authorization (OWASP API1:2023,
 number one in the list): the API uses a client-supplied identifier without checking it belongs to the authenticated
 user. ASVS v5.0.0-8.2.2 (data-specific access restricted to consumers with explicit permissions). Random identifiers
-(UUIDs) make an object harder to find but do not replace the check.
+(UUIDs) make an object harder to find but do not replace the check. Not owning means here that user_b has no
+permission on the object: the configured object must be private to user_a (not public, not shared with user_b, not
+in an organisation user_b belongs to) and user_b must not be an administrator, or user_b's legitimate read is
+reported as BOLA.
 
 **How it is violated.**
 
@@ -84,11 +87,11 @@ is user_a's own, created and destroyed within the run.
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | user_b is refused (`401`, `403`, `404`) unlike the forged credential | `ENFORCED/REFUSED` | - |
-| user_b is refused like the forged credential, or `401` when the forged credential is not refused | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
+| user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`) | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
 | user_b's answer is neither `2xx` nor a refusal (a redirect, `400`, `405`) | `NOT_VERIFIABLE/NOT_A_REFUSAL` | - |
 | the prepared resource did not create the object | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
-| user_b is served (`2xx`) user_a's object with the owner's answer | `VIOLATION/BOLA_READ` | CERTAIN |
-| user_b is served with another answer (a `200` may carry an error) | `VIOLATION/BOLA_READ` | FIRM |
+| user_b is served (`2xx`) user_a's object with the owner's answer (same shape) and the answer names the object (carries its identifying values) | `VIOLATION/BOLA_READ` | CERTAIN |
+| user_b is served with another answer, or one that does not name the object (a `200` may carry an error, or user_b's own object): it assumes the `2xx` is the object served | `VIOLATION/BOLA_READ` | FIRM |
 | user_b is served a sub-resource read after the object's own read refused user_b | `VIOLATION/BOLA_READ_SUBRESOURCE` | FIRM |
 | user_a is not served its own object's read | `NOT_VERIFIABLE/OWNER_NOT_SERVED` | - |
 | user_a is not served a sub-resource read either (not unavailable, a real refusal) | `NOT_APPLICABLE/OWNER_NOT_SERVED_HERE` | - |
@@ -99,7 +102,7 @@ is user_a's own, created and destroyed within the run.
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | user_b is refused (`401`, `403`, `404`) unlike the forged credential | `ENFORCED/REFUSED` | - |
-| user_b is refused like the forged credential, or `401` when the forged credential is not refused | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
+| user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`) | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
 | user_b's answer is neither `2xx` nor a refusal (a redirect, `400`, `405`) | `NOT_VERIFIABLE/NOT_A_REFUSAL` | - |
 | the prepared resource did not create the object | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
 | user_b's empty-bodied `PATCH`/`PUT` on user_a's object is accepted (`2xx`) | `VIOLATION/BOLA_MODIFY` | FIRM |
@@ -110,7 +113,7 @@ is user_a's own, created and destroyed within the run.
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | user_b is refused (`401`, `403`, `404`) unlike the forged credential | `ENFORCED/REFUSED` | - |
-| user_b is refused like the forged credential, or `401` when the forged credential is not refused | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
+| user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`) | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
 | user_b's answer is neither `2xx` nor a refusal (a redirect, `400`, `405`) | `NOT_VERIFIABLE/NOT_A_REFUSAL` | - |
 | the prepared resource did not create the object | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
 | user_b's `DELETE` is accepted, and the object served to user_a before is gone after | `VIOLATION/BOLA_DELETE` | CERTAIN |
@@ -204,7 +207,9 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - A refusal of a modify or a delete is not checked against the owner's own write (a scope-limited user_b token, or a
   gateway that does not route the method, reads as an ownership check).
 - The modify probe sends an empty body: an accepted write is the violation (FIRM), the object is not shown changed;
-  user_a's read after it is kept as evidence, not judged.
+  user_a's read after it is kept as evidence, not judged. Unlike the delete (`DELETE_NOT_APPLIED`), a write answered
+  `2xx` that changed nothing (an update scoped to the owner that touches no row, an empty body accepted before the
+  object is looked up) is not told apart and is reported `BOLA_MODIFY`.
 
 Other ways the guarantee can be violated, not verified here:
 
@@ -212,8 +217,15 @@ Other ways the guarantee can be violated, not verified here:
   downloads every order: the test addresses only the object it created and never asks neighbouring or guessed
   identifiers, since probing objects the run does not own would read other users' data.
 - **Ownership gap on another write.** One modification and one deletion are probed (the first, shortest path first,
-  `PATCH` before `PUT` on the same path): another write operation of the object that forgets the ownership check is
+  `PATCH` before `PUT` on the same path): another write operation of the object that forgets the ownership check (a
+  `POST` that creates a child of it, such as a webhook or a collaborator, or another `PATCH`, `PUT` or `DELETE`) is
   not sent.
+- **Identifier in the body or a header.** The object's identifier sent in a request body (a GraphQL or RPC call,
+  OWASP API1:2023 scenario 3) or a header: only operations whose path or query parameters name the object are found
+  and probed.
+- **Read through the owner.** A collection addressed by the owner (`/users/{owner}/repos`) lists user_a's private
+  objects to user_b: only the operations that use the most of the object's identifiers are probed, so a parent
+  collection is not.
 - **Owner set through the body.** A client that sets an object's owner in a create request makes the object someone
   else's: mass assignment, test `2.5`.
 

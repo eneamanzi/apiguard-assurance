@@ -27,8 +27,9 @@
 
 A URL-accepting endpoint (a webhook, a fetch-from-URL import) rejects a client URL that points at internal
 infrastructure. A PASS promises that at least one cloud-metadata or private-IP URL was rejected while the benign URL was accepted
-before and after the series, and that no accepted URL returned cloud-metadata content; other URLs may have been
-accepted unproven (PARTIAL). The threat (OWASP API7:2023, CWE-918, P0): a
+before and after the series, and, when the endpoint returns the page it fetches (example.com's content in the
+benign control's answer), that no accepted URL returned cloud-metadata content; other URLs may have been accepted
+unproven (PARTIAL). The threat (OWASP API7:2023, CWE-918, P0): a
 server coerced into calling `http://169.254.169.254/...` leaks cloud credentials, or reaches internal services the
 client cannot. ASVS v5.0.0-1.3.6 asks for an allowlist of protocols, domains, paths and ports.
 
@@ -330,12 +331,17 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 - When the endpoint returns the page it fetches (the benign control's answer holds example.com's content), an
   accepted URL whose answer carries a cloud-metadata marker is a VIOLATION (CERTAIN); an internal page without such
-  a marker stays `NOT_VERIFIABLE`.
+  a marker stays `NOT_VERIFIABLE`. The submitted URL is removed from the answer before the markers are looked for
+  (several payload URLs hold a marker themselves, and an endpoint may repeat the URL it was given). A server that cannot reach the Internet but reaches the metadata service does
+  not return example.com's page: a metadata answer it returns is then not looked for, and stays
+  `OUTBOUND_NOT_CONFIRMED`.
+- A URL validated when it is used (a webhook checked against an allowed-host list when it fires, as Forgejo does)
+  is accepted at submission: the defence is not seen, and the URL is `OUTBOUND_NOT_CONFIRMED`.
 - An endpoint that fetches the URL synchronously and hangs on an internal address leaves the payloads after the first
   hang unsent (`NOT_SENT_AFTER_TIMEOUT`): the price of not taking the backend out of service. Verifying them needs
   a re-run with fewer `payload_categories`, each run stopping again at its first hang.
 - A failed fetch and a block that answer with the same status and body shape are told apart by nothing: such a rejection is `REJECTED_LIKE_UNREACHABLE`, never ENFORCED, even when the endpoint did validate the URL.
-- Without a `resource`, every accepted URL may leave an object on the target (a webhook): rule 7 asks for a resource the tool removes.
+- Without a `resource`, every accepted URL may leave an object on the target (a webhook): rule 7 asks for a resource the tool removes. With a `resource` whose values name the endpoint's path (a repository's webhooks), what each accepted URL creates is deleted with the resource; a `resource` used only for a value in the body leaves what the accepted URLs create, and they are named.
 - An endpoint that accepts only a list of partner domains refuses the benign control URL (example.com) too: every
   rejection is then `BASELINE_REJECTED` and the test is INCONCLUSIVE, although an allow-list is the defence ASVS
   v5.0.0-1.3.6 asks for.
@@ -349,6 +355,9 @@ Other ways the guarantee can be violated, not verified here:
 - **Redirect to an internal address.** The URL is validated, then the server follows a redirect from a public host
   to an internal one without validating it again: it needs a public server the tool controls that answers with a
   redirect, not built.
+- **DNS rebinding.** The validator resolves the name to a public address, and the server's own lookup a moment
+  later gets an internal one: it needs a DNS server the tool controls that changes its answer between the two
+  lookups, not built.
 - **Allow-list not enforced.** An endpoint meant to call a few partner domains accepts any host: the test knows no
   allowed domain, and an endpoint that enforces one refuses the benign control URL, so the two cases are not told
   apart.
@@ -390,7 +399,8 @@ A finding only for a proven SSRF (`SSRF_CONTENT_REFLECTED`), one per payload, `e
 ## 10. Effects on the target
 
 `CHANGES_DATA`: submits the configured body once per URL. With a `resource`, the objects the accepted URLs create go
-with it at teardown; without one they stay, and each accepted URL is named in a note of the result (rule 7). Whether a webhook fires depends on the configured body (the Forgejo labs
+with it at teardown; without one they stay, and the accepted requests are named in a note of the result (the
+method, path and status, with their count; the URLs are in the evidence records) (rule 7). Whether a webhook fires depends on the configured body (the Forgejo labs
 set `active: false`). The payload URLs are never fetched by the tool.
 
 ## 11. Per gateway

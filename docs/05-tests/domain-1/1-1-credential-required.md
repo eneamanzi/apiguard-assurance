@@ -67,7 +67,9 @@ The sample of `malformed_credential` and `path_variants` is one operation with a
 ### 2.2 Preconditions and reference responses
 
 The calibration of each operation's own siblings, so that a `404` meaning "no such object" is not read as "the
-operation is not there".
+operation is not there". For a path with parameters, a `2xx` is compared with paths of the same shape outside the
+route (its last static segment replaced), not with other objects of the same route: an operation that serves every
+object without a credential is a violation, not a catch-all.
 
 **No positive control.** The question is what the target does when a request carries no credential, which is
 observed directly. A positive control per violation, to rule out "this operation refuses everyone", would hide true
@@ -84,7 +86,9 @@ anonymous request (24 such operations on Forgejo + Kong).
 3. on a sample of the operations proven to require a credential: five credentials that cannot be valid and up
    to eight path variants. **A credential that cannot be valid is sent where and how the target expects a credential**
    (`credential_placement`, resolved from the configuration and the specification): nothing after the prefix,
-   `null`, an arbitrary string, and the last of those with the header's name in lower and in upper case. A value
+   `null`, an arbitrary string, and the last of those with the header's name in lower and in upper case (the two
+   spellings of the name are judged only when the arbitrary string under the exact name was refused: a control that
+   checks only that a credential is there accepts every spelling, and that defect is named once). A value
    sent under another scheme would be refused for being the wrong scheme and would prove nothing about whether the
    content is checked: Forgejo expects `Authorization: token <value>`, so a `Bearer` probe never reaches its check.
    A placement in a query parameter sends the three values there and has no header name
@@ -118,7 +122,7 @@ anonymous request (24 such operations on Forgejo + Kong).
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | a credential that cannot be valid is not served (refused, `400`, ...) | `ENFORCED/CREDENTIAL_REFUSED` | - |
-| a credential that cannot be valid is served (`2xx`) where none is refused | `VIOLATION/ACCEPTED_<kind>`, the kind one of `EMPTY_CREDENTIAL`, `WORD_NULL`, `ARBITRARY_STRING`, `EMPTY_CREDENTIAL_IN_QUERY`, `WORD_NULL_IN_QUERY`, `ARBITRARY_STRING_IN_QUERY`, `HEADER_LOWERCASE`, `HEADER_UPPERCASE` | CERTAIN |
+| a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused | `VIOLATION/ACCEPTED_<kind>`, the kind one of `EMPTY_CREDENTIAL`, `WORD_NULL`, `ARBITRARY_STRING`, `EMPTY_CREDENTIAL_IN_QUERY`, `WORD_NULL_IN_QUERY`, `ARBITRARY_STRING_IN_QUERY`, `HEADER_LOWERCASE`, `HEADER_UPPERCASE` | FIRM |
 | no read operation was proven to require a credential | `NOT_VERIFIABLE/NO_PROVEN_CONTROL` | - |
 
 **`path_variants`**
@@ -127,7 +131,7 @@ anonymous request (24 such operations on Forgejo + Kong).
 |---|---|---|
 | a variant answers a redirect: that spelling serves nothing | `ENFORCED/VARIANT_REDIRECTED` | - |
 | a variant is refused or not routed | `ENFORCED/VARIANT_NOT_SERVED` | - |
-| a variant is served (`2xx`) without a credential where the path itself is refused | `VIOLATION/SERVED_AS_<kind>`, the kind one of `UPPER_SEGMENT`, `TRAILING_SLASH`, `DOUBLE_SLASH`, `DOT_SEGMENT`, `DOT_DOT_SEGMENT`, `ENCODED_SLASH`, `DOUBLE_ENCODED`, `PATH_PARAMETER` | CERTAIN |
+| a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route) | `VIOLATION/SERVED_AS_<kind>`, the kind one of `UPPER_SEGMENT`, `TRAILING_SLASH`, `DOUBLE_SLASH`, `DOT_SEGMENT`, `DOT_DOT_SEGMENT`, `ENCODED_SLASH`, `DOUBLE_ENCODED`, `PATH_PARAMETER` | FIRM |
 | a variant is served exactly as a random path spelled the same way (a catch-all) | `NOT_VERIFIABLE/VARIANT_LIKE_UNKNOWN` | - |
 | no read operation was proven to require a credential | `NOT_VERIFIABLE/NO_PROVEN_CONTROL` | - |
 
@@ -168,17 +172,23 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `no_credential/NOT_APPLICABLE/DECLARED_PUBLIC` | crapi-kong: the lab as built: crAPI marks 9 operations `security: []` | OK |
 | `no_credential/NOT_APPLICABLE/NO_SECURITY_DECLARED` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to [] (no operation declares its own): no requirement applies to any operation | OK |
 | `malformed_credential/ENFORCED/CREDENTIAL_REFUSED` | forgejo-kong: the lab as built: GET /api/v1/user refuses the five malformed values sent as 'Authorization: token ...' with 401 | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
 | `malformed_credential/NOT_VERIFIABLE/NO_PROVEN_CONTROL` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to []: no operation is proven to require a credential, so nothing is sampled | OK |
 | `path_variants/ENFORCED/VARIANT_REDIRECTED` | crapi-kong: the lab as built: the workshop service answers 301 to the variants of /workshop/api/mechanic | OK |
 | `path_variants/ENFORCED/VARIANT_NOT_SERVED` | forgejo-kong: the lab as built: every variant of GET /api/v1/user is refused (401) by Forgejo after Kong's normalisation | OK |
+| `path_variants/NOT_VERIFIABLE/VARIANT_LIKE_UNKNOWN` | forgejo-kong: a temporary Kong route answers the same 200 to /api/v1/USER (the upper-case variant of the sampled /api/v1/user) and to the random paths /api/v1/zqxv<hex> its calibration asks; /api/v1/user itself still answers 401 | OK |
+| `path_variants/NOT_VERIFIABLE/NO_PROVEN_CONTROL` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to []: no operation is proven to require a credential, so nothing is sampled | OK |
+| `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 503 itself | OK |
+| `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 429 itself | OK |
+| `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 500 itself | OK |
+| `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a temporary Kong route on the protected read times/user-a sleeps 7 s before proxying, and the run's read timeout is 5 s | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
 | `path_variants/VIOLATION/SERVED_AS_UPPER_SEGMENT/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is one of the eight variants of /api/v1/user, here /api/v1/USER | OK |
 | `path_variants/VIOLATION/SERVED_AS_TRAILING_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user/ | OK |
 | `path_variants/VIOLATION/SERVED_AS_DOUBLE_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path (kong.request.get_raw_path) is //api/v1/user | OK |
@@ -187,12 +197,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `path_variants/VIOLATION/SERVED_AS_ENCODED_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%2fv1%2fuser | OK |
 | `path_variants/VIOLATION/SERVED_AS_DOUBLE_ENCODED/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%252fv1%252fuser | OK |
 | `path_variants/VIOLATION/SERVED_AS_PATH_PARAMETER/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user;zqxv=1 | OK |
-| `path_variants/NOT_VERIFIABLE/VARIANT_LIKE_UNKNOWN` | forgejo-kong: a temporary Kong route answers the same 200 to /api/v1/USER (the upper-case variant of the sampled /api/v1/user) and to the random paths /api/v1/zqxv<hex> its calibration asks; /api/v1/user itself still answers 401 | OK |
-| `path_variants/NOT_VERIFIABLE/NO_PROVEN_CONTROL` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to []: no operation is proven to require a credential, so nothing is sampled | OK |
-| `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 503 itself | OK |
-| `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 429 itself | OK |
-| `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 500 itself | OK |
-| `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a temporary Kong route on the protected read times/user-a sleeps 7 s before proxying, and the run's read timeout is 5 s | OK |
 
 <!-- [[[end]]] -->
 
@@ -235,7 +239,7 @@ Other ways the guarantee can be violated, not verified here:
 - CWE-288 Authentication Bypass Using an Alternate Path or Channel (the path variants):
   https://cwe.mitre.org/data/definitions/288.html
 - NIST SP 800-228 section 3.2.1 (REC-API-11, "the robust authentication and correct processing of authentication
-  credentials"): https://doi.org/10.6028/NIST.SP.800-228
+  credentials"): https://doi.org/10.6028/NIST.SP.800-228-upd1
 - RFC 9110 section 5.1 (header names are case-insensitive): https://www.rfc-editor.org/rfc/rfc9110.html#section-5.1
 - CWE-306 Missing Authentication for Critical Function: https://cwe.mitre.org/data/definitions/306.html
 
@@ -274,8 +278,9 @@ Each names the method and path; `evidence_ref` the answer to the probe; no suppo
 
 `CHANGES_DATA`: a write sent without a credential is a write, and on a target that does not enforce the credential
 it goes through. Every parametric write is sent on random values, so no object of the operator's is addressed;
-anything created is deleted at once and what is left is named in a note. The run order puts this test after the
-read-only ones (rule 7).
+anything created is deleted at once and what is left is named in a note. A write that was answered is calibrated
+with two more requests of the same method, without a credential and without a body, on random siblings: what they
+may leave is not named. The run order puts this test after the read-only ones (rule 7).
 
 ## 11. Per gateway
 

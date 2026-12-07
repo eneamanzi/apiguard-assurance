@@ -23,7 +23,8 @@ Configure `race_operation` only for an operation whose success must be bounded
 requests is not a race and must not be configured here.
 
 GREY_BOX (the operation usually needs a credential), effect STRESSES_TARGET (a
-concurrent burst; runs after the other tests, rule 7) and it changes data on the
+concurrent burst; runs with the other stress tests, after the read-only and
+data-changing ones, rule 7) and it changes data on the
 target (announce it on a shared target).
 
 Dependency rule: imports from stdlib, structlog, pydantic and src.core, plus
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from typing import Annotated
 
 import structlog
@@ -62,6 +64,7 @@ from src.core.models import (
     TestResult,
     TestStrategy,
 )
+from src.core.response_category import UNINFORMATIVE_CATEGORIES
 from src.core.templating import names_in, placeholder_names, render, unquoted_placeholders
 from src.core.test_metadata import Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
@@ -78,18 +81,44 @@ _SUB: str = "concurrent_requests_safe"
 _WHY_OPERATION_EFFECT: str = "an accepted request of the burst, whose effect the test does not undo"
 
 _RACE: str = "RACE_DOUBLE_EFFECT"
+# One more identical request, sent alone after the burst, accepted too: the
+# operation is not once-only even one request at a time.
+_NOT_ONCE_ONLY: str = "NOT_ONCE_ONLY"
+# No accepted request was in flight together with a refused one.
+_NOT_CONCURRENT: str = "BURST_NOT_CONCURRENT"
+_SERIALIZED: str = "CONCURRENCY_SERIALIZED"
+_WHY_CONTROL_EFFECT: str = (
+    "the request sent alone after the burst, whose effect the test does not undo"
+)
 _OPERATION_FAILED: str = "OPERATION_FAILED"
 _NOT_CREATED: str = "OBJECT_NOT_CREATED"
 
 _ORACLE: tuple[OracleCase, ...] = (
     OracleCase(
-        when="at most `max_successful` of the concurrent requests were accepted (`2xx`) and the "
-        "others refused with an answer that says something",
+        when="at most `max_successful` of the concurrent requests were accepted (`2xx`), the "
+        "others refused with an answer that says something, and an accepted request was in "
+        "flight together with a refused one (their times overlap)",
         outcome=Outcome.ENFORCED,
-        detail="CONCURRENCY_SERIALIZED",
+        detail=_SERIALIZED,
     ),
     OracleCase(
-        when="more than `max_successful` were accepted (acceptances, not effects)",
+        when="at most `max_successful` accepted, but no accepted request was in flight together "
+        "with a refused one: the requests did not meet at the server, so serialization is not "
+        "shown",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_NOT_CONCURRENT,
+    ),
+    OracleCase(
+        when="more than `max_successful` were accepted, and one more identical request sent "
+        "alone after the burst was accepted too: the operation is not once-only even one "
+        "request at a time",
+        outcome=Outcome.VIOLATION,
+        detail=_NOT_ONCE_ONLY,
+        confidence=Confidence.FIRM,
+    ),
+    OracleCase(
+        when="more than `max_successful` were accepted (acceptances, not effects), and the "
+        "request sent alone after the burst was not accepted: the duplicates passed together",
         outcome=Outcome.VIOLATION,
         detail=_RACE,
         confidence=Confidence.FIRM,
@@ -294,7 +323,19 @@ class Test73RaceConditions(BaseTest[Test73Params]):
             # test does not undo it, and names it (rule 7).
             for record in records:
                 record_accepted_write(context, self.info.id, record, _WHY_OPERATION_EFFECT)
-            self._judge_race(store, op, path, records, cfg.concurrency, cfg.max_successful)
+            control = None
+            accepted = sum(category_of(r) == ResponseCategory.SERVED for r in records)
+            if accepted > cfg.max_successful:
+                # The sequential control: one more identical request, alone. A
+                # race needs the duplicate to be refused when it does not race.
+                control = self._send_alone(
+                    client, op, path, dict(parts.headers), dict(parts.params)
+                )
+                if control is not None:
+                    record_accepted_write(context, self.info.id, control, _WHY_CONTROL_EFFECT)
+            self._judge_race(
+                store, op, path, (records, control), cfg.concurrency, cfg.max_successful
+            )
             return self._finish(message=f"{cfg.concurrency} concurrent {op.method} {path}.")
         except Exception as exc:  # noqa: BLE001 -- top-level guard (BaseTest contract)
             log.exception("test_7_3_unexpected_error", error=str(exc))
@@ -363,11 +404,23 @@ class Test73RaceConditions(BaseTest[Test73Params]):
         store: EvidenceStore,
         op: Test73RaceOperation,
         path: str,
-        records: list[EvidenceRecord],
+        burst: tuple[list[EvidenceRecord], EvidenceRecord | None],
         concurrency: int,
         max_successful: int,
     ) -> None:
-        """Judge the burst: count successes against the allowed maximum."""
+        """
+        Judge the burst: count successes against the allowed maximum.
+
+        Args:
+            store:          The test's evidence store.
+            op:             The operation fired.
+            path:           Its rendered path.
+            burst:          The burst's records, and the record of the request sent
+                            alone after it (None when not sent or no record).
+            concurrency:    The burst's size.
+            max_successful: The accepted requests the operation allows.
+        """
+        records, control = burst
         successes = [r for r in records if category_of(r) == ResponseCategory.SERVED]
         self._log_others(records, successes)
         if not successes:
@@ -387,18 +440,52 @@ class Test73RaceConditions(BaseTest[Test73Params]):
             if spoiled is not None:
                 self._judge(spoiled[0], store, _SUB, Outcome.NOT_VERIFIABLE, spoiled[1])
                 return
-            self._judge(successes[0], store, _SUB, Outcome.ENFORCED, "CONCURRENCY_SERIALIZED")
+            refused = [r for r in records if r not in successes]
+            met = next((s for s in successes if any(_overlap(s, other) for other in refused)), None)
+            if met is None:
+                # The accepted request was answered before (or after) every refused
+                # one: nothing raced, so a refusal shows no serialization.
+                self._judge(successes[0], store, _SUB, Outcome.NOT_VERIFIABLE, _NOT_CONCURRENT)
+                return
+            self._judge(met, store, _SUB, Outcome.ENFORCED, _SERIALIZED)
+            return
+        count = len(successes)
+        if control is not None:
+            self._step(control)
+        if control is not None and category_of(control) == ResponseCategory.SERVED:
+            finding = Finding(
+                title=f"Once-only operation accepted again: {op.method} {path}",
+                detail=(
+                    f"{count} of {concurrency} identical requests to {op.method} {path} were "
+                    f"accepted (2xx), above the allowed maximum of {max_successful}, and one more "
+                    "identical request sent alone after the burst was accepted too: the operation "
+                    "is not once-only even one request at a time, no concurrency is needed "
+                    "(CWE-837, ASVS v5.0.0-2.3.4). This test sees acceptances, not effects: "
+                    "confirm on the target's own state that the repeats took effect. Enforce the "
+                    "once-only rule (a unique constraint, a used flag checked in the same "
+                    "transaction)."
+                ),
+                confidence=Confidence.FIRM,
+            )
+            self._judge(control, store, _SUB, Outcome.VIOLATION, _NOT_ONCE_ONLY, finding)
             return
         # FIRM, not CERTAIN: the test counts accepted requests (2xx), not effects. A
         # server that answers 2xx to a duplicate it does not apply would look the
         # same (measured on crAPI: 15 accepted coupon applications credited 6).
-        count = len(successes)
+        alone = (
+            "one more identical request sent alone after the burst was not accepted, so the "
+            "duplicates passed only together"
+            if control is not None and category_of(control) not in UNINFORMATIVE_CATEGORIES
+            else "whether a duplicate sent alone is refused is not known (the request sent alone "
+            "after the burst got no answer that says something): the finding assumes it is"
+        )
         finding = Finding(
             title=f"Race condition: {op.method} {path} accepted {count} times",
             detail=(
                 f"{concurrency} identical requests to {op.method} {path} were fired at the same "
                 f"instant; {len(successes)} were accepted (2xx), above the allowed maximum of "
-                f"{max_successful}. A once-only operation that is not serialized lets concurrent "
+                f"{max_successful}; {alone}. A once-only operation that is not serialized lets "
+                "concurrent "
                 "requests all pass the check and act (a TOCTOU race, CWE-362, ASVS "
                 "v5.0.0-15.4.2), so the effect (a coupon, an order, a withdrawal) can happen "
                 "several times. This test sees acceptances, not effects: confirm how many took "
@@ -409,6 +496,33 @@ class Test73RaceConditions(BaseTest[Test73Params]):
         )
         self._judge(successes[0], store, _SUB, Outcome.VIOLATION, _RACE, finding)
         log.info("test_7_3_race_detected", path=path, successes=len(successes), fired=concurrency)
+
+    def _send_alone(
+        self,
+        client: SecurityClient,
+        op: Test73RaceOperation,
+        path: str,
+        headers: dict[str, str],
+        params: dict[str, str],
+    ) -> EvidenceRecord | None:
+        """
+        Send the operation once more, alone, after the burst (the sequential control).
+
+        Returns:
+            Its record (one of a transport failure included), or None when none.
+        """
+        try:
+            _response, record = client.request(
+                op.method.upper(),
+                path,
+                test_id=self.info.id,
+                headers=headers or None,
+                params=params or None,
+                json=op.body,
+            )
+        except SecurityClientError as exc:
+            return exc.record
+        return record
 
     def _first_uninformative(
         self, records: list[EvidenceRecord]
@@ -426,3 +540,10 @@ class Test73RaceConditions(BaseTest[Test73Params]):
         for record in records:
             if id(record) not in success_ids:
                 self._step(record)
+
+
+def _overlap(first: EvidenceRecord, second: EvidenceRecord) -> bool:
+    """Whether two requests were in flight at the same time (dispatch to answer)."""
+    first_end = first.timestamp_utc + timedelta(milliseconds=first.elapsed_ms or 0.0)
+    second_end = second.timestamp_utc + timedelta(milliseconds=second.elapsed_ms or 0.0)
+    return first.timestamp_utc < second_end and second.timestamp_utc < first_end

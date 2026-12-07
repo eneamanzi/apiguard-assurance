@@ -100,6 +100,11 @@ _OTHER_TESTS_IDS: frozenset[str] = frozenset({"security_headers"})
 # could not be checked (no OCSP/CRL). On an internal gateway with a private CA
 # this is the normal state, not a cleartext-interception risk, so it is reported
 # NOT_VERIFIABLE with a note instead of failing the test.
+# testssl.sh rates a certificate that is valid but expires within its window HIGH (15 days for
+# Let's Encrypt, otherwise 30), on these two entries, worded "expires < N days".
+_EXPIRY_IDS: frozenset[str] = frozenset({"cert_expirationStatus", "cert_notAfter"})
+_EXPIRES_SOON: str = "expires <"
+_SOON_SEVERITY: str = "HIGH"
 _REVOCATION_MARKERS: tuple[str, ...] = ("revocation",)
 
 # API8:2023, not API2:2023: this test carries no credential and
@@ -135,7 +140,8 @@ _ORACLE: tuple[OracleCase, ...] = (
         confidence=Confidence.CERTAIN,
     ),
     OracleCase(
-        when="testssl.sh rates a finding HIGH or CRITICAL (not about revocation)",
+        when="testssl.sh rates a finding HIGH or CRITICAL (not about revocation, and not a valid "
+        "certificate that expires soon)",
         outcome=Outcome.VIOLATION,
         detail="TLS_WEAKNESS",
         confidence=Confidence.FIRM,
@@ -169,6 +175,31 @@ def _is_revocation(finding: TlsFinding) -> bool:
     """True when a finding is about the certificate's revocation status."""
     identifier = str(finding.get("id", "")).lower()
     return any(marker in identifier for marker in _REVOCATION_MARKERS)
+
+
+def _is_expiring(finding: TlsFinding) -> bool:
+    """True when a HIGH finding says the certificate expires soon (a valid certificate today)."""
+    identifier = str(finding.get("id", ""))
+    text = str(finding.get("finding", "")).strip().lower()
+    return (
+        identifier in _EXPIRY_IDS
+        and text.startswith(_EXPIRES_SOON)
+        and _severity(finding) == _SOON_SEVERITY
+    )
+
+
+def _expiry_note(finding: TlsFinding) -> InfoNote:
+    """The note on a certificate that expires soon: reported, not a weakness of the channel."""
+    text = str(finding.get("finding", "")).strip()
+    return InfoNote(
+        title="Certificate expires soon",
+        detail=(
+            f"testssl.sh reported {finding.get('id', 'cert_expirationStatus')!r} ({text}): the "
+            "certificate is valid today and expires within the scanner's window. This is "
+            "reported, not failed: the channel is sound now, and an expired certificate (a "
+            "CRITICAL finding) is a weakness. Renew it before it expires."
+        ),
+    )
 
 
 def _severity(finding: TlsFinding) -> str:
@@ -221,7 +252,10 @@ class ExtTest15TlsAnalysis(ExternalToolTest):
         references=_REFERENCES,
         tags=("transport-security", "tls", "cipher-suite", "protocol-version"),
         tool="testssl",
-        effect=Effect.READ_ONLY,
+        # A scan is hundreds of handshakes, malformed-handshake probes (Heartbleed, ROBOT) and
+        # renegotiations: it can trip a connection limit or a ban, so it runs with the stress
+        # tests (rule 7).
+        effect=Effect.STRESSES_TARGET,
         sub_tests=(_SUB_TLS,),
         oracle=_ORACLE,
     )
@@ -314,7 +348,9 @@ class ExtTest15TlsAnalysis(ExternalToolTest):
                 weaknesses += 1
                 continue
             if severity in _FAIL_SEVERITIES:
-                if _is_revocation(finding):
+                if _is_expiring(finding):
+                    notes.append(_expiry_note(finding))
+                elif _is_revocation(finding):
                     self._record_revocation(finding)
                     notes.append(_revocation_note(finding))
                 else:

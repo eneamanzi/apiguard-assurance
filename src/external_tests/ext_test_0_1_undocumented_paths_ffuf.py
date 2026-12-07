@@ -36,6 +36,8 @@ specification's own URL.
 
 Oracle (sub-test undocumented_paths):
 
+    answers 401 or 403 unlike its unknown siblings NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN (a deny
+                                                  rule or a WAF refuses it; as test 0.1)
     answers unlike its unknown siblings          VIOLATION/UNDOCUMENTED_PATH  FIRM
     answers "not found" (404, 410) of another     NOT_APPLICABLE/NOT_FOUND (another component
       shape                                       said "not found": e.g. Kong's route /api also
@@ -222,7 +224,14 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
         sub_tests=(_SUB_TEST,),
         oracle=(
             OracleCase(
-                when="the candidate answers unlike random siblings under its parent",
+                when="the candidate answers `401` or `403` unlike random siblings under its "
+                "parent: something refuses it specially (a deny rule, a WAF), no endpoint served",
+                outcome=Outcome.NOT_VERIFIABLE,
+                detail="REFUSED_UNLIKE_UNKNOWN",
+            ),
+            OracleCase(
+                when="the candidate answers unlike random siblings under its parent, neither "
+                "refused nor not found",
                 outcome=Outcome.VIOLATION,
                 detail="UNDOCUMENTED_PATH",
                 confidence=Confidence.FIRM,
@@ -390,8 +399,9 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
                     or path == spec_path
                 ):
                     not_judged.append(path)
-                elif bare not in candidates:
-                    candidates.append(bare)
+                elif bare not in {c.rstrip("/") or "/" for c in candidates}:
+                    # As ffuf found it (a trailing slash may be what a strict router serves).
+                    candidates.append(path)
 
         verifiable = self._searchable_bases(result, run)
         for _unfinished in result.raw_output.get("unfinished_base_urls", []):
@@ -464,7 +474,7 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
         Request one undocumented candidate again and judge it against the calibration.
 
         Args:
-            path: The candidate's path (no trailing slash).
+            path: The candidate's path, as ffuf found it.
             run:  The run.
 
         Returns:
@@ -492,6 +502,13 @@ class ExtTest01UndocumentedPathsFfuf(ExternalToolTest[ExtTest01FfufParams]):
             # A "not found" never proves a path exists, whatever its shape: another
             # component answered it (a gateway's prefix route forwarding it).
             self._judge(record, run.store, _SUB_TEST, Outcome.NOT_APPLICABLE, "NOT_FOUND")
+            return 0
+        if category in (ResponseCategory.UNAUTHENTICATED, ResponseCategory.FORBIDDEN):
+            # Refused unlike its siblings: a deny rule on dotfiles, a WAF, an authentication
+            # bound to the path. Nothing shows an endpoint behind the refusal (as test 0.1).
+            self._judge(
+                record, run.store, _SUB_TEST, Outcome.NOT_VERIFIABLE, "REFUSED_UNLIKE_UNKNOWN"
+            )
             return 0
         self._judge(
             record,

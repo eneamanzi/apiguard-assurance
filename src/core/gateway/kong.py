@@ -302,6 +302,12 @@ class KongGatewayAdapter(BaseGatewayAdapter):
                         healthy_interval_seconds=(active.get("healthy") or {}).get("interval"),
                         unhealthy_interval_seconds=(active.get("unhealthy") or {}).get("interval"),
                         http_path=active.get("http_path"),
+                        unhealthy_http_failures=(active.get("unhealthy") or {}).get(
+                            "http_failures"
+                        ),
+                        unhealthy_tcp_failures=(active.get("unhealthy") or {}).get("tcp_failures"),
+                        unhealthy_timeouts=(active.get("unhealthy") or {}).get("timeouts"),
+                        healthy_successes=(active.get("healthy") or {}).get("successes"),
                     )
                     if active
                     else None,
@@ -361,6 +367,7 @@ class KongGatewayAdapter(BaseGatewayAdapter):
                 name=str(route.get("name") or route.get("id")),
                 paths=tuple(_route_path(str(path)) for path in route.get("paths") or ()),
                 methods=tuple(route.get("methods") or ()),
+                hosts=tuple(str(host) for host in route.get("hosts") or ()),
                 backend=service_names.get(str((route.get("service") or {}).get("id"))),
                 # Kong keeps the routes of a disabled Service out of its router
                 # (kong/runloop/handler.lua 3.9.3), so such a route is disabled.

@@ -98,16 +98,18 @@ _REFERENCES: tuple[Reference, ...] = (
 _ORACLE: tuple[OracleCase, ...] = (
     OracleCase(
         when="the documented operation refuses an anonymous request and its version sibling "
-        "serves it (`2xx`), unlike a random path under that version",
-        outcome=Outcome.VIOLATION,
-        detail="VERSION_DROPS_AUTH",
-        confidence=Confidence.CERTAIN,
-    ),
-    OracleCase(
-        when="the same, the random path's answer unreliable",
+        "serves it (`2xx`), unlike a random path under that version: it assumes the sibling is "
+        "the same operation in another version",
         outcome=Outcome.VIOLATION,
         detail="VERSION_DROPS_AUTH",
         confidence=Confidence.FIRM,
+    ),
+    OracleCase(
+        when="the same, the random path's answer unreliable: it also assumes the sibling is not a "
+        "catch-all",
+        outcome=Outcome.VIOLATION,
+        detail="VERSION_DROPS_AUTH",
+        confidence=Confidence.TENTATIVE,
     ),
     OracleCase(
         when="the sibling is served exactly as a random path under its version (a catch-all)",
@@ -312,6 +314,10 @@ class Test24AuthorizationConsistency(BaseTest):
         """
         pairs, context = group
         probes: list[EvidenceRecord] = []
+        # The sample, by a stated rule: one pair per first path segment after the
+        # version, in the specification's order, then the next of each segment, so a
+        # version that keeps only some operations is not decided from the first ones.
+        pairs = _sampled(pairs, candidate)
         # A sibling's 404 is evidence of an absent version only when the
         # documented operation, asked as well, does not answer 404 too: on
         # Forgejo the first three pairs are activitypub reads that answer 404 in
@@ -335,7 +341,13 @@ class Test24AuthorizationConsistency(BaseTest):
             )
             if own is not None:
                 probes.append(own)
-            if own is None or category_of(own) == ResponseCategory.NOT_FOUND:
+            if (
+                own is None
+                or category_of(own) == ResponseCategory.NOT_FOUND
+                or self._uninformative(own, _SUB) is not None
+            ):
+                # An answer that says nothing (a 429, a 5xx) is no evidence that the
+                # version is absent (rule 4).
                 continue
             informative += 1
             if informative == _ABSENCE_PROBES:
@@ -409,7 +421,7 @@ class Test24AuthorizationConsistency(BaseTest):
             return
         if category == ResponseCategory.SERVED:
             if not unknown.reliable or unknown.fingerprint is None:
-                confidence = Confidence.FIRM
+                confidence = Confidence.TENTATIVE
             elif fingerprint_of(sib_record) == unknown.fingerprint:
                 # A random path under the version is served the same (a
                 # catch-all, a single-page app behind `/`): not the operation
@@ -424,7 +436,7 @@ class Test24AuthorizationConsistency(BaseTest):
                 )
                 return
             else:
-                confidence = Confidence.CERTAIN
+                confidence = Confidence.FIRM
             self._judge(
                 sib_record,
                 store,
@@ -439,7 +451,9 @@ class Test24AuthorizationConsistency(BaseTest):
                         f"its version sibling {method} {sib_path} served it "
                         f"(HTTP {sib_record.response_status_code}). An older or alternative "
                         "version enforces a different policy, so the control is bypassed by "
-                        "changing the version (OWASP API9:2023, CWE-288). Apply the same "
+                        "changing the version (OWASP API9:2023, CWE-288). This assumes the sibling "
+                        "is the same operation in another version (a redesigned, intentionally "
+                        "public operation would read the same). Apply the same "
                         "authorization to every version, or retire the undocumented one."
                     ),
                     confidence=confidence,
@@ -513,3 +527,21 @@ def _send(client: SecurityClient, method: str, path: str, test_id: str) -> Evide
     except SecurityClientError as exc:
         return exc.record
     return record
+
+
+def _sampled(pairs: list[tuple[str, str, str]], candidate: str) -> list[tuple[str, str, str]]:
+    """
+    The pairs in the order the absence of a version is probed.
+
+    One pair per first path segment after the version, then the second of each
+    segment, and so on (round robin, the specification's order inside a segment):
+    the first probes cover as many parts of the API as there are segments.
+    """
+    by_segment: dict[str, list[tuple[str, str, str]]] = {}
+    for pair in pairs:
+        rest = pair[2].removeprefix(candidate).lstrip("/")
+        by_segment.setdefault(rest.split("/", 1)[0], []).append(pair)
+    ordered: list[tuple[str, str, str]] = []
+    for position in range(max(len(group) for group in by_segment.values())):
+        ordered.extend(group[position] for group in by_segment.values() if position < len(group))
+    return ordered

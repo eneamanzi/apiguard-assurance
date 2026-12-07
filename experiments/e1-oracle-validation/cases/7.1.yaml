@@ -5,7 +5,8 @@ sub_tests:
   anti_automation_present:
 
     - id: ENFORCED/ANTI_AUTOMATION_THROTTLE
-      situation: a `429` within the burst
+      situation: a `429` after an earlier submission got another answer, or, after a submission that was served,
+        the refusal status of a rate limit the gateway states for the flow's route (APISIX's `503` by default)
       expected:
         outcome: ENFORCED
         detail: ANTI_AUTOMATION_THROTTLE
@@ -13,6 +14,24 @@ sub_tests:
         POST ~/api/v1/markdown$: five served, the sixth 429'
       lab: forgejo-kong
       variant: kong-7-1-markdown-rate-limit-5
+      config:
+        tests.domain_7.test_7_1.sensitive_flow:
+          path: /api/v1/markdown
+          method: POST
+          body:
+            text: apiguard
+          role: user_a
+
+    - id: NOT_VERIFIABLE/THROTTLED_BEFORE_FLOW
+      situation: 'a `429` to the first submission: the burst did not trigger the limit (a budget earlier traffic
+        filled answers it), so nothing is known of a throttle on the flow'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: THROTTLED_BEFORE_FLOW
+      how: 'the scratch flow POST /api/v1/markdown as user_a on a route POST ~/api/v1/markdown$ whose pre-function
+        answers every submission 429: the first one is a 429'
+      lab: forgejo-kong
+      variant: kong-7-1-markdown-429
       config:
         tests.domain_7.test_7_1.sensitive_flow:
           path: /api/v1/markdown
@@ -40,8 +59,8 @@ sub_tests:
           role: user_a
 
     - id: VIOLATION/NO_ANTI_AUTOMATION/FIRM
-      situation: 'every submission of the burst answered `2xx`, no throttle and no challenge: accepted, which does
-        not show that none was throttled silently'
+      situation: 'every submission of the burst that said something answered `2xx`, no throttle and no challenge:
+        accepted, which does not show that none was throttled silently'
       expected:
         outcome: VIOLATION
         detail: NO_ANTI_AUTOMATION

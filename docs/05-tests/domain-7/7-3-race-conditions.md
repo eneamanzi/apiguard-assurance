@@ -46,17 +46,19 @@ ASVS v5.0.0-15.4.2 (safe concurrency), 2.3.4 (limited resources cannot be double
 
 | Sub-test | What it verifies |
 |---|---|
-| `concurrent_requests_safe` | **Single-use benefit redeemed several times**, **Race condition on inventory** and **Withdrawal race**, on the operation configured: `concurrency` identical requests by one role, released together, and more than `max_successful` accepted (`2xx`); acceptances are counted, the stock or balance is not read |
+| `concurrent_requests_safe` | **Single-use benefit redeemed several times**, **Race condition on inventory** and **Withdrawal race**, on the operation configured: `concurrency` identical requests by one role, released together, and more than `max_successful` accepted (`2xx`); acceptances are counted, the stock or balance is not read. A burst above the maximum is followed by one more identical request sent alone: accepted too, the operation is not once-only at all (`NOT_ONCE_ONLY`), not a race |
 
 ### 2.2 Preconditions and reference responses
 
-The operation (and its resource, if any) must be callable as the role. There is no reference response: the burst is
-judged on how many of the N concurrent requests succeeded.
+The operation (and its resource, if any) must be callable as the role. The burst is judged on how many of the N
+concurrent requests succeeded, with two controls: a refusal shows serialization only when the accepted request was in
+flight together with a refused one (their dispatch-to-answer times overlap), and a burst above the maximum is a race
+only when one more request sent alone afterwards is not accepted.
 
 ### 2.3 Probes
 
-`concurrency` identical requests fired at the same instant from native threads, released together by a barrier; the HTTP client may be called from several threads (its cookie jar keeps nothing); the records are judged afterwards on the main thread. Effect `STRESSES_TARGET` (the test runs after the
-others, rule 7) and it changes data on the target: announce it on a shared target.
+`concurrency` identical requests fired at the same instant from native threads, released together by a barrier; the HTTP client may be called from several threads (its cookie jar keeps nothing); the records are judged afterwards on the main thread. Effect `STRESSES_TARGET` (the test runs with the other
+stress tests, after the read-only and data-changing ones, rule 7) and it changes data on the target: announce it on a shared target.
 
 ## 3. Oracle
 
@@ -64,8 +66,10 @@ others, rule 7) and it changes data on the target: announce it on a shared targe
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| at most `max_successful` of the concurrent requests were accepted (`2xx`) and the others refused with an answer that says something | `ENFORCED/CONCURRENCY_SERIALIZED` | - |
-| more than `max_successful` were accepted (acceptances, not effects) | `VIOLATION/RACE_DOUBLE_EFFECT` | FIRM |
+| at most `max_successful` of the concurrent requests were accepted (`2xx`), the others refused with an answer that says something, and an accepted request was in flight together with a refused one (their times overlap) | `ENFORCED/CONCURRENCY_SERIALIZED` | - |
+| at most `max_successful` accepted, but no accepted request was in flight together with a refused one: the requests did not meet at the server, so serialization is not shown | `NOT_VERIFIABLE/BURST_NOT_CONCURRENT` | - |
+| more than `max_successful` were accepted, and one more identical request sent alone after the burst was accepted too: the operation is not once-only even one request at a time | `VIOLATION/NOT_ONCE_ONLY` | FIRM |
+| more than `max_successful` were accepted (acceptances, not effects), and the request sent alone after the burst was not accepted: the duplicates passed together | `VIOLATION/RACE_DOUBLE_EFFECT` | FIRM |
 | none was accepted, and no answer was one that says nothing: the operation refused every attempt | `NOT_VERIFIABLE/OPERATION_FAILED` | - |
 | the prepared resource could not be created | `NOT_VERIFIABLE/OBJECT_NOT_CREATED` | - |
 
@@ -133,7 +137,8 @@ Other ways the guarantee can be violated, not verified here:
 
 ## 6. Sources
 
-- OWASP ASVS v5.0.0-15.4.2 (Safe Concurrency, TOCTOU): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md
+- OWASP ASVS v5.0.0-15.4.2 (check and dependent action as a single atomic operation, TOCTOU; Level 3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md
+- OWASP ASVS v5.0.0-2.3.4 (business-logic locking so that limited-quantity resources cannot be double-booked; Level 2): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md
 - CWE-362 Concurrent Execution using Shared Resource with Improper Synchronization: https://cwe.mitre.org/data/definitions/362.html
 
 ## 7. Inputs
@@ -158,6 +163,7 @@ serialized.
 <!-- [[[cog import generate_docs as g; cog.out(g.finding_titles("7.3")) ]]] -->
 
 - "Race condition: <method> <path> accepted <count> times"
+- "Once-only operation accepted again: <method> <path>"
 
 <!-- [[[end]]] -->
 
@@ -165,8 +171,10 @@ serialized.
 
 ## 10. Effects on the target
 
-`STRESSES_TARGET`: a concurrent burst of the real operation (which, by definition, changes data). Runs last. Each
-accepted request of the burst has the operation's effect, not undone, and is named in a note of the result; a
+`STRESSES_TARGET`: a concurrent burst of the real operation (which, by definition, changes data). Runs with the
+other stress tests, after the read-only and data-changing ones. Each
+accepted request of the burst, and the request sent alone after a burst above the maximum, has the operation's
+effect, not undone, and is named in a note of the result; a
 prepared resource with no delete request (crAPI's coupon) is named there too (rule 7).
 
 ## 11. Per gateway

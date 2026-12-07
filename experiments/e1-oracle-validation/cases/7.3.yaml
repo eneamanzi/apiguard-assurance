@@ -5,24 +5,55 @@ sub_tests:
   concurrent_requests_safe:
 
     - id: ENFORCED/CONCURRENCY_SERIALIZED
-      situation: at most `max_successful` of the concurrent requests were accepted (`2xx`) and the others refused
-        with an answer that says something
+      situation: at most `max_successful` of the concurrent requests were accepted (`2xx`), the others refused with
+        an answer that says something, and an accepted request was in flight together with a refused one (their
+        times overlap)
       expected:
         outcome: ENFORCED
         detail: CONCURRENCY_SERIALIZED
       how: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous
-        applications 200 and every other one 400 'Coupon code is already claimed by you'
+        applications 200 and every other one 400 'Coupon code is already claimed by you' (the refused ones are in
+        flight together with it)
       lab: crapi-kong
       variant: kong-7-3-coupon-first-200-then-400
 
+    - id: NOT_VERIFIABLE/BURST_NOT_CONCURRENT
+      situation: 'at most `max_successful` accepted, but no accepted request was in flight together with a refused
+        one: the requests did not meet at the server, so serialization is not shown'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: BURST_NOT_CONCURRENT
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: code
+        reason: the barrier releases the requests together, so the intervals of a burst meet at any target; the
+          case arises only when the host delays the dispatch of the refused requests until the accepted one has
+          been answered, which no change to a lab produces
+
+    - id: VIOLATION/NOT_ONCE_ONLY/FIRM
+      situation: 'more than `max_successful` were accepted, and one more identical request sent alone after the
+        burst was accepted too: the operation is not once-only even one request at a time'
+      expected:
+        outcome: VIOLATION
+        detail: NOT_ONCE_ONLY
+        confidence: FIRM
+      how: 'a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 200: the
+        15 simultaneous ones and the one sent alone after them are all accepted'
+      lab: crapi-kong
+      variant: kong-7-3-coupon-always-200
+
     - id: VIOLATION/RACE_DOUBLE_EFFECT/FIRM
-      situation: more than `max_successful` were accepted (acceptances, not effects)
+      situation: 'more than `max_successful` were accepted (acceptances, not effects), and the request sent alone
+        after the burst was not accepted: the duplicates passed together'
       expected:
         outcome: VIOLATION
         detail: RACE_DOUBLE_EFFECT
         confidence: FIRM
       how: 'the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications
-        as user_a are all accepted (200)'
+        as user_a are all accepted (200), and the application refuses the one sent alone after them (the coupon
+        is already claimed)'
       lab: crapi-kong
       variant: none
 

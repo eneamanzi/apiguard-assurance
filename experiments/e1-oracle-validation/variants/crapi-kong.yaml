@@ -257,6 +257,28 @@ kong-7-3-coupon-first-200-then-400:
             = 10, message = 'Coupon successfully applied!'}) end return kong.response.exit(400, {message = 'Coupon
             code is already claimed by you'})
 
+kong-7-3-coupon-always-200:
+  what: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 200, reaching
+    crAPI with none
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-7-3-apply-coupon
+      service: workshop-service
+      paths:
+      - ~/workshop/api/shop/apply_coupon$
+      methods:
+      - POST
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - return kong.response.exit(200, {credit = 10, message = 'Coupon successfully applied!'})
+
 kong-7-3-coupon-503:
   what: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers 503
   changes:
@@ -406,3 +428,24 @@ kong-2-1-users-all-public:
         config:
           access:
           - return kong.response.exit(200, {users = {}})
+
+kong-2-1-users-all-anon-redirect:
+  what: "a route GET ~/workshop/api/management/users/all$ whose pre-function answers 200 to a request with a credential and 302 to one without"
+  changes:
+  - kind: kong_entity_add
+    list: routes
+    item:
+      name: validation-2-1-users-all-redirect
+      service: workshop-service
+      paths:
+      - "~/workshop/api/management/users/all$"
+      methods:
+      - GET
+      strip_path: false
+      protocols:
+      - https
+      plugins:
+      - name: pre-function
+        config:
+          access:
+          - "if kong.request.get_header(\"Authorization\") then return kong.response.exit(200, {users = {}}) end return kong.response.exit(302, \"\", {[\"Location\"] = \"/login\"})"

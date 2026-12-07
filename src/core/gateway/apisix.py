@@ -415,6 +415,11 @@ class ApisixGatewayAdapter(BaseGatewayAdapter):
                     name=_object_name(route),
                     paths=tuple(_route_path(str(uri)) for uri in uris),
                     methods=tuple(str(method) for method in route.get("methods") or ()),
+                    hosts=tuple(
+                        str(host)
+                        for host in route.get("hosts")
+                        or ([route["host"]] if route.get("host") else [])
+                    ),
                     backend=self._route_backend(route),
                     enabled=route.get("status") != _ROUTE_STATUS_DISABLED,
                     source=f"route {route.get('id')}",
@@ -1199,16 +1204,20 @@ def _passive_check(value: object) -> PassiveCheck | None:
 
 
 def _active_check(value: object) -> ActiveCheck | None:
-    """Active check intervals and path (checks.active), or None when not configured."""
+    """Active check intervals, thresholds and path (checks.active), or None when not configured."""
     if not isinstance(value, dict):
         return None
     path = value.get("http_path")
+    healthy = _as_dict(value.get("healthy"))
+    unhealthy = _as_dict(value.get("unhealthy"))
     return ActiveCheck(
-        healthy_interval_seconds=_number_or_none(_as_dict(value.get("healthy")).get("interval")),
-        unhealthy_interval_seconds=_number_or_none(
-            _as_dict(value.get("unhealthy")).get("interval")
-        ),
+        healthy_interval_seconds=_number_or_none(healthy.get("interval")),
+        unhealthy_interval_seconds=_number_or_none(unhealthy.get("interval")),
         http_path=path if isinstance(path, str) else None,
+        unhealthy_http_failures=_int_or_none(unhealthy.get("http_failures")),
+        unhealthy_tcp_failures=_int_or_none(unhealthy.get("tcp_failures")),
+        unhealthy_timeouts=_int_or_none(unhealthy.get("timeouts")),
+        healthy_successes=_int_or_none(healthy.get("successes")),
     )
 
 

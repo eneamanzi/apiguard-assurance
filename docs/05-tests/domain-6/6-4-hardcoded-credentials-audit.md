@@ -162,11 +162,16 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 Other ways the guarantee can be violated, not verified here:
 
-- **Consumer secret on Kong.** A Kong consumer's `key-auth`, `hmac-auth` or `basic-auth` secret lives under
-  `/consumers/{id}/<plugin>`, which the Kong adapter does not read, so on a production Kong those secrets are outside
-  this test (the labs have no consumers).
-- **Database password in a configuration file.** A gateway configuration file on disk (a Kong DB-less declarative
-  file) holds a password in clear that the Admin API does not return: the tool has no filesystem access.
+- **Secrets in objects the adapters do not read.** Kong: consumer credentials (`key-auth` keys, `hmac-auth` and
+  `jwt` secrets under `/consumers/{id}/<plugin>`; basic-auth passwords are stored hashed), vault entities (`/vaults`,
+  whose configuration can hold a Vault token), certificates (`/certificates`, private keys) and upstreams. APISIX:
+  secret managers (`/secrets`) and SSL objects (`/ssls`). A credential there is outside this test (the labs have
+  none).
+- **Password in the gateway's own settings.** A database or cluster password in the gateway's startup configuration
+  (Kong's `kong.conf` or `KONG_PG_PASSWORD`, APISIX's `config.yaml` etcd password) is not returned in clear by the
+  Admin API, and the tool has no filesystem access.
+- **Debug endpoint open to any signed-in user.** The debug paths are read without a credential: one that answers
+  `401` or `403` counts as blocked, even if any authenticated user can read it (ASVS v5.0.0-13.4.5).
 - **API key in a Dockerfile.** A live key in an `ENV` instruction of a published image: the tool has no access to an
   image registry.
 - **No rotation policy.** A secret in a secret manager never rotated (ASVS v5.0.0-13.3.4): the tool has no access to
@@ -214,9 +219,10 @@ IA family (IA-5(7), no embedded static authenticators); the test's CWE is CWE-79
 
 ## 11. Per gateway
 
-The config scan reads whatever `config_values` exposes (Kong: service URLs and plugin config strings; APISIX:
-equivalent). On a Kong DB-less gateway the config holds few string values, so the scan may find little; this is a
-coverage limit, not a pass.
+The config scan reads what `config_values` exposes. Kong: the Service addresses and every text value of the plugin
+configurations (`/services`, `/plugins`), DB-less or not. APISIX: the upstream node addresses and the plugin
+configurations of routes, services, global rules, plugin configs and consumers. A clean result covers only these
+objects (section 5).
 
 ## 12. Configuration
 

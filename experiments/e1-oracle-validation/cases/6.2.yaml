@@ -87,7 +87,7 @@ sub_tests:
   cors_not_wildcard:
 
     - id: VIOLATION/CORS_ORIGIN_REFLECTED/CERTAIN
-      situation: 'an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials:
+      situation: 'an answer to the arbitrary `Origin` (a GET, or a preflight that succeeded) reflects it with `Access-Control-Allow-Credentials:
         true`'
       expected:
         outcome: VIOLATION
@@ -97,6 +97,18 @@ sub_tests:
         with Access-Control-Allow-Credentials true on Forgejo's answer
       lab: forgejo-kong
       variant: kong-6-2-orgs-cors-reflected
+
+    - id: VIOLATION/CORS_ORIGIN_REFLECTED/FIRM
+      situation: 'a preflight with an error status reflects the arbitrary `Origin` with `Access-Control-Allow-Credentials:
+        true` (a browser fails it: it assumes the routes where the preflight succeeds share the policy)'
+      expected:
+        outcome: VIOLATION
+        detail: CORS_ORIGIN_REFLECTED
+        confidence: FIRM
+      how: 'a route OPTIONS ~/api/v1/orgs$ whose pre-function answers 404 reflecting the Origin with Access-Control-Allow-Credentials
+        true: the preflight fails yet reflects'
+      lab: forgejo-kong
+      variant: kong-6-2-orgs-preflight-refused
 
     - id: VIOLATION/CORS_NULL_ORIGIN/CERTAIN
       situation: 'the answer to `Origin: null` allows `null` with `Access-Control-Allow-Credentials: true`'

@@ -71,7 +71,7 @@ from src.core.client import SecurityClient
 from src.core.context import ROLE_USER_A, TargetContext, TestContext
 from src.core.evidence import EvidenceStore
 from src.core.exceptions import SecurityClientError
-from src.core.gateway.base import CONCEPT_RATE_LIMITS
+from src.core.gateway.base import CONCEPT_RATE_LIMITS, CONCEPT_ROUTES
 from src.core.models import (
     PLACEHOLDER_PASSWORD,
     PLACEHOLDER_RANDOM,
@@ -89,10 +89,12 @@ from src.core.models import (
     TestStrategy,
 )
 from src.core.references import random_token
+from src.core.response_category import UNINFORMATIVE_CATEGORIES
 from src.core.templating import render
 from src.core.test_metadata import DecisiveAnswer, Effect, Need, OracleCase, TestInfo
 from src.tests.base import BaseTest
 from src.tests.helpers.auth_base import role_account
+from src.tests.helpers.route_limits import limits_for_request
 
 log: structlog.BoundLogger = structlog.get_logger(__name__)
 
@@ -163,6 +165,9 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.CWE, id="CWE-204"),
     Reference(standard=Standard.CWE, id="CWE-208"),
     Reference(standard=Standard.NIST_SP, id="800-63B-4", section="3.2.2"),
+    # SP 800-204 section 4.7 (MS-SS-11): a threshold of login attempts for an interval
+    # from a given location (an address), the per-caller limit `repeated_attempts` measures.
+    Reference(standard=Standard.NIST_SP, id="800-204", section="4.7"),
 )
 
 
@@ -216,10 +221,19 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_ATTEMPTS,
-        when="a `429`, or the refusal status a gateway limit states (APISIX's `503`) after other "
-        "answers, within the attempts",
+        when="a `429`, or the refusal status a rate limit of the login's routes states (APISIX's "
+        "`503`) after other answers, within the attempts; a `429` counts only after an earlier "
+        "login request of the test got another answer",
         outcome=Outcome.ENFORCED,
         detail="ATTEMPTS_LIMITED",
+    ),
+    OracleCase(
+        sub_test=_SUB_ATTEMPTS,
+        when="a `429` to the first login request of the test: the attempts did not trigger it "
+        "(a budget earlier traffic filled answers it), so nothing is known of a limit on the "
+        "login",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail="THROTTLED_BEFORE_ATTEMPTS",
     ),
     OracleCase(
         sub_test=_SUB_ATTEMPTS,
@@ -307,8 +321,9 @@ class Test17AuthenticationResistance(BaseTest):
         """
         del context
         try:
-            self._refusals = self._limit_refusals(target, store)
+            self._answered = False
             login = _login_request(target)
+            self._refusals = self._limit_refusals(target, store, login)
             if login is None:
                 return self._skip(
                     "No login request to probe: credentials.login_resource is not configured, or "
@@ -336,22 +351,34 @@ class Test17AuthenticationResistance(BaseTest):
         except SecurityClientError as exc:
             return self._error(exc)
 
-    def _limit_refusals(self, target: TargetContext, store: EvidenceStore) -> frozenset[int]:
+    def _limit_refusals(
+        self, target: TargetContext, store: EvidenceStore, login: CreateRequest | None
+    ) -> frozenset[int]:
         """
-        The statuses the gateway's rate limits refuse with, besides 429 (APISIX's 503).
+        The statuses the rate limits of the login's routes refuse with, besides 429.
 
-        Every limit the gateway states counts, wherever it is: the login path's
-        routes are not resolved here, and a refusal is taken only after the
-        attempts had another status.
+        APISIX refuses with 503 unless told otherwise. Only the limits of the routes
+        that may serve the login count (test 4.1's route matching), and a refusal is
+        taken only after the attempts had another status; without a gateway, a
+        login, or a readable route, only the 429 counts.
         """
         gateway = target.gateway
         if gateway is None:
             return frozenset()
         limits = gateway.rate_limits()
         self._record_gateway_concept(target, store, CONCEPT_RATE_LIMITS, limits)
+        self._record_gateway_concept(target, store, CONCEPT_ROUTES, gateway.routes())
+        if login is None:
+            return frozenset()
+        serving = limits_for_request(
+            gateway, limits, target.endpoint_base_url(), login.path, login.method
+        )
+        if serving is None:
+            return frozenset()
         return frozenset(
             limit.refusal_status
-            for limit in limits.items
+            for entry in serving
+            for limit in entry.limits
             if limit.enabled and limit.refusal_status is not None and limit.refusal_status >= 400
         )
 
@@ -391,6 +418,12 @@ class Test17AuthenticationResistance(BaseTest):
         for record in known_records + unknown_records:
             self._step(record)
         known, other = known_records[-1], unknown_records[-1]
+        # Whether the target answered a login request with something other than a limit
+        # or a failure that says nothing: a 429 afterwards is then its own doing.
+        self._answered = any(
+            category_of(r) not in UNINFORMATIVE_CATEGORIES
+            for r in (*known_records, *unknown_records)
+        )
         # Every reading, not only the last: a 429 on an earlier one would
         # otherwise read as an unstable answer.
         for record in (*known_records, *unknown_records):
@@ -514,12 +547,16 @@ class Test17AuthenticationResistance(BaseTest):
                         f"exist, over {_TIMING_READINGS} readings each. The password is only "
                         "verified when there is one to verify, and verifying it is slow by "
                         "design, so the "
-                        "duration tells a caller which accounts are registered. Verify a dummy "
+                        "duration tells a caller which accounts are registered (this assumes the "
+                        f"gap is systematic and not the jitter of the network over "
+                        f"{_TIMING_READINGS} readings). Verify a dummy "
                         "hash when the account does not exist, so that both answers cost the "
                         "same."
                     ),
                     supporting_refs=[other.record_id],
                     confidence=Confidence.FIRM,
+                    # One stated assumption: the gap is systematic, not the jitter of a
+                    # network over a few readings.
                     references=[
                         Reference(standard=Standard.CWE, id="CWE-208"),
                         Reference(standard=Standard.ASVS, id="v5.0.0-6.3.8"),
@@ -568,6 +605,19 @@ class Test17AuthenticationResistance(BaseTest):
                 and first is not record
                 and first.response_status_code != record.response_status_code
             )
+            if category == ResponseCategory.RATE_LIMITED and not self._answered:
+                # The first answer of the test is a 429: the attempts did not trigger it,
+                # and a budget that earlier traffic filled answers the same.
+                self._judge(
+                    record,
+                    store,
+                    _SUB_ATTEMPTS,
+                    Outcome.NOT_VERIFIABLE,
+                    "THROTTLED_BEFORE_ATTEMPTS",
+                )
+                return
+            if category not in UNINFORMATIVE_CATEGORIES:
+                self._answered = True
             if category == ResponseCategory.RATE_LIMITED or limited_here:
                 self._judge(
                     record,
@@ -636,6 +686,7 @@ class Test17AuthenticationResistance(BaseTest):
                     Reference(standard=Standard.CWE, id="CWE-307"),
                     Reference(standard=Standard.ASVS, id="v5.0.0-6.3.1"),
                     Reference(standard=Standard.NIST_SP, id="800-63B-4", section="3.2.2"),
+                    Reference(standard=Standard.NIST_SP, id="800-204", section="4.7"),
                 ],
             ),
         )

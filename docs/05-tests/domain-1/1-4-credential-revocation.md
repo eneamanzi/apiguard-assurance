@@ -120,8 +120,11 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- Only revocation by the login's own mechanism (deletion, logout) is tested; revocation by a password change is not
-  tested.
+- Only revocation by the login resource's delete request is tested (Forgejo's token deletion); revocation by a
+  password change is not tested. A logout that ends the credential it carries in its own `Authorization` header is
+  not supported: the delete request authenticates as the role (its configured credential, HTTP Basic, or nothing)
+  and can name the credential being revoked only through a placeholder in its path or body.
+- The revoked credential is sent again to one endpoint, the anchor.
 - A stateless JWT with no revocation endpoint is SKIP, not a finding: the guarantee is about what revocation does,
   and there is no revocation to exercise.
 
@@ -138,6 +141,13 @@ Other ways the guarantee can be violated, not verified here:
   revocation, against one entry point, so a lagging replica would be hit only by chance.
 - **Concurrent revocations lost.** Simultaneous revocations of the same token race in the store and leave it valid:
   no concurrent revocation is sent.
+- **Revocation enforced on one service only.** The revoked credential is refused by the service behind the anchor
+  but accepted by another route that validates it by itself (the signature only, or a cache): the reuse is sent to
+  the anchor alone.
+- **Credential survives account deactivation.** A disabled or deleted account keeps its active tokens
+  (ASVS v5.0.0-7.4.2): no configuration describes disabling an account.
+- **Refresh token not revoked.** After the revocation a refresh token still mints access tokens (RFC 7009): only the
+  login credential itself is reused.
 
 ## 6. Sources
 
@@ -176,8 +186,9 @@ run order puts it after the read-only tests (rule 7).
 
 ## 11. Per gateway
 
-Independent of the gateway: revocation is the application's (Forgejo deletes the token); the gateway forwards the
-reuse request.
+The test is the same on every gateway. Where the revocation is enforced depends on the deployment: by the
+application (Forgejo deletes the token), or by a gateway that validates the token itself, whose introspection cache
+can keep a revoked token valid until it expires; the reuse through the gateway sees both.
 
 ## 12. Configuration
 

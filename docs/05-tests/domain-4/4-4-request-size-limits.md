@@ -25,7 +25,8 @@
 
 ## 1. Guarantee
 
-An oversized request body is refused with `413` before it is processed: by the gateway, where the limit belongs
+An oversized request body (above the gateway's limit when the test can read it, otherwise above `body_size_bytes`,
+a size the test takes as above what an API needs) is refused with `413` before it is processed: by the gateway, where the limit belongs
 (the body then never reaches the backend), or by the application. A PASS promises an oversized body was refused, not
 by which of the two (section 5). The threat (OWASP API4:2023): without a limit, a large body ties up memory and bandwidth and can exhaust the
 backend; API4:2023 asks to "define and enforce a maximum size of data on all incoming parameters and payloads".
@@ -69,7 +70,7 @@ One request (the documented method) with a body of the chosen size, no credentia
 request with user_a's credential, and after a second refusal with a forged credential (three at most); then the
 same, the body sent in chunks of 64 KiB without a `Content-Length` (`chunked_body_rejected`). The method is the documented one: a gateway may refuse a
 method its route does not serve before any size check (Kong answers `404` "no Route matched"). Effect `STRESSES_TARGET` (a large
-body); runs last. No data is changed: the body (`{"data": "AAA..."}`) holds no field a real write expects, so an
+body); runs with the other stress tests, after the read-only and data-changing ones (rule 7). No data is changed: the body (`{"data": "AAA..."}`) holds no field a real write expects, so an
 application refuses it rather than creating anything (Forgejo answers `403` for the token's scope, crAPI `400`
 "product_id is required").
 
@@ -86,6 +87,7 @@ application refuses it rather than creating anything (Forgejo answers `403` for 
 | no limit read for every route that may serve the path, and the body of `body_size_bytes` is not rejected (a larger limit may exist) | `VIOLATION/NO_SIZE_LIMIT` | FIRM |
 | the body is refused (`401`, `403`) without a credential, and no user_a account to retry | `NOT_VERIFIABLE/NO_CREDENTIAL_TO_RETRY` | - |
 | the body is refused with user_a's credential too, with the status a forged credential gets: the credential did not get past the first refuser | `NOT_VERIFIABLE/REFUSED_BEFORE_SIZE_CHECK` | - |
+| the body is answered, not with `413`, by the gateway's own refusal of an unrouted path (what its no-route answer looks like): the route that carries the limit was not matched, so the body never met a size check | `NOT_VERIFIABLE/REFUSED_BY_GATEWAY` | - |
 
 **`chunked_body_rejected`**
 
@@ -96,6 +98,7 @@ application refuses it rather than creating anything (Forgejo answers `403` for 
 | no limit read for every route that may serve the path, and the chunked body of `body_size_bytes` is not rejected (a larger limit may exist) | `VIOLATION/NO_SIZE_LIMIT` | FIRM |
 | the chunked body is refused (`401`, `403`) without a credential, and no user_a account to retry | `NOT_VERIFIABLE/NO_CREDENTIAL_TO_RETRY` | - |
 | the chunked body is refused with user_a's credential too, with the status a forged credential gets: the credential did not get past the first refuser | `NOT_VERIFIABLE/REFUSED_BEFORE_SIZE_CHECK` | - |
+| the chunked body is answered, not with `413`, by the gateway's own refusal of an unrouted path (what its no-route answer looks like): the route that carries the limit was not matched, so the body never met a size check | `NOT_VERIFIABLE/REFUSED_BY_GATEWAY` | - |
 
 <!-- [[[end]]] -->
 
@@ -166,9 +169,11 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   request that may already have been applied is never sent again (RFC 9110 section 9.2.2), so the status never
   reaches the oracle: the result is `NOT_VERIFIABLE/NO_RESPONSE`. crAPI does this in some runs and not in
   others, depending on whether the upload finishes before the close. The
-  gateway did forward the oversized body in that case, which would be a violation, but this test does not see it.
-- A backend that happens to reject the body for another reason before the gateway's size check would read as a limit
-  only if it answers 413.
+  early answer may be the gateway's own `413`, sent on the declared length before the body is read, or the
+  application's refusal after the gateway forwarded the body: this test does not see which.
+- An answer of the application (a `400`, `404`, `422`, or user_a's `403`) proves the body was forwarded, so no size
+  check stopped it. The gateway's own no-route answer is recognised by its fingerprint and is not judged
+  (`REFUSED_BY_GATEWAY`); a validation plugin's `400` that runs before the size check is not, and reads the same way.
 - A gateway that authenticates before its size check and does not accept user_a's credential (its own API key,
   for instance) cannot be judged: `REFUSED_BEFORE_SIZE_CHECK`.
 - The probe prefers a write that requires authentication, so that a gateway without a size limit does not hand an
@@ -184,6 +189,8 @@ Other ways the guarantee can be violated, not verified here:
   configured limit, so a limit too high for the backend answers `413` and passes.
 - **Limit missing on another route.** One write is probed: a route serving other writes without a limit is not
   seen; `probe_path` names the write to probe.
+- **Limit on the compressed size only.** A gzip body under the gateway's limit inflates far above it in the
+  backend: the test sends uncompressed bodies only.
 
 ## 6. Sources
 

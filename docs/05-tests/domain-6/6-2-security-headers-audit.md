@@ -31,13 +31,17 @@ X-Frame-Options when there is none), and a CORS policy that allows, with credent
 read or on the preflight of a write), nor the `null` origin (on a read), nor `*`, on every sampled endpoint. OWASP API8:2023; ASVS v5.0.0-3.4.2 (CORS), 3.4.4 (nosniff), 3.4.6 (frame-ancestors).
 Primary CWE: CWE-1021 (improper restriction of rendered UI layers or frames), the weakness the framing sub-test
 looks for, allowed for mapping in CWE 4.20; CWE-16 is not used because it is a category prohibited for mapping.
+The headers protect a browser that reads the API's answers; ASVS V3 states that its requirements do not apply to
+machine-to-machine solutions, where a missing header is a hardening gap rather than an exposure.
 
 **How it is violated.**
 
 - **MIME sniffing.** Without `X-Content-Type-Options: nosniff` a browser may run a response it sniffs as script or
   HTML (an uploaded file, a JSON error echoing input), turning stored data into XSS.
 - **Clickjacking.** No `frame-ancestors` and no `X-Frame-Options`, or a `frame-ancestors` allowing any site: a
-  hostile page frames the application and tricks the user into clicking a state-changing action.
+  hostile page frames the answer (for an answer rendered as a page, it tricks the user into clicking a
+  state-changing action; for an API answer, into dragging its content out). The OWASP REST Security Cheat Sheet asks
+  every API answer for `frame-ancestors 'none'`.
 - **Selective misconfiguration across services.** A header is set on the routes of some services and not on
   others: the gateway's per-route configuration leaves a hole that the routes checked by hand do not show.
 - **Arbitrary origin trusted with credentials.** The server reflects any `Origin` in
@@ -100,7 +104,8 @@ error page) and is left out; with no usable answer left a sub-test is `NOT_VERIF
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_ORIGIN_REFLECTED` | CERTAIN |
+| an answer to the arbitrary `Origin` (a GET, or a preflight that succeeded) reflects it with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_ORIGIN_REFLECTED` | CERTAIN |
+| a preflight with an error status reflects the arbitrary `Origin` with `Access-Control-Allow-Credentials: true` (a browser fails it: it assumes the routes where the preflight succeeds share the policy) | `VIOLATION/CORS_ORIGIN_REFLECTED` | FIRM |
 | the answer to `Origin: null` allows `null` with `Access-Control-Allow-Credentials: true` | `VIOLATION/CORS_NULL_ORIGIN` | CERTAIN |
 | an answer carries `Access-Control-Allow-Origin: *` with credentials (browsers refuse it) | `VIOLATION/CORS_WILDCARD_CREDENTIALS` | FIRM |
 | some answers grant CORS, none to the arbitrary origin with credentials | `ENFORCED/CORS_BOUNDED` | - |
@@ -172,7 +177,11 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - X-Frame-Options alone is accepted for framing (`XFO_ONLY`, with a note), although ASVS 5.0 marks it obsolete in
   favour of CSP `frame-ancestors`: it still protects browsers. When a CSP `frame-ancestors` is present it decides, as
   in a browser: one allowing any site (`*`, `http:`, `https:`, `http://*`, `https://*`) fails even next to
-  `X-Frame-Options: DENY`.
+  `X-Frame-Options: DENY`. A response with several policies (a repeated header) is read as a browser reads it: every
+  policy is enforced, so framing is refused when any one refuses it.
+- A preflight that reflects the arbitrary origin with credentials but answers an error status is `CORS_ORIGIN_REFLECTED`
+  at FIRM, not CERTAIN: a browser fails such a preflight (Fetch standard, section 4.8), so the finding assumes the
+  routes where it succeeds share the policy.
 - A CORS grant to the arbitrary origin without `Access-Control-Allow-Credentials: true` is `CORS_BOUNDED`: a browser
   then sends no cookie, so the responses it reads are the ones the probing site could fetch itself. ASVS
   v5.0.0-3.4.2 asks for an allowlist even then; that part is not judged.
@@ -210,7 +219,8 @@ headers must be on every response, including public ones).
 ## 8. Outcomes
 
 SKIP without a documented GET or HEAD. FAIL on a missing, inconsistent or unsafe-CORS header; PASS when all three hold
-across the sample.
+across the sample, partial when a sub-test could not be judged (the cross-origin probes refused, or the answers
+unusable); INCONCLUSIVE when no sub-test could be judged.
 
 ## 9. Findings
 
@@ -221,6 +231,7 @@ across the sample.
 - "Clickjacking protection inconsistent across services"
 - "Clickjacking protection missing"
 - "Unsafe CORS: an arbitrary origin is allowed with credentials"
+- "Unsafe CORS: an arbitrary origin is reflected with credentials on a refused preflight"
 - "Unsafe CORS: the null origin is allowed with credentials"
 - "CORS allows any origin ('*') together with credentials"
 

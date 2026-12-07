@@ -279,6 +279,8 @@ tests:
       forbidden_algorithms:
         - hmac-md5
         - md5
+        - hmac-sha1
+        - sha1
 
   domain_4:
     # 4.1 Rate Limiting.

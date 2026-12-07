@@ -215,6 +215,8 @@ class Test74WebhookVerification(BaseTest[Test74Params]):
             # delivery; a forged delivery is unsafe consumption of an external
             # service (OWASP API10:2023).
             Reference(standard=Standard.OWASP_API_TOP10, id="API10:2023"),
+            # ASVS 4.1.5 (Level 3): per-message digital signatures on top of transport protections.
+            Reference(standard=Standard.ASVS, id="v5.0.0-4.1.5"),
         ),
         tags=("business-logic", "webhook", "authenticity"),
         effect=Effect.CHANGES_DATA,

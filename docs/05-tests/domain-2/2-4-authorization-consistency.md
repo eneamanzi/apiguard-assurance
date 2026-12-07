@@ -25,7 +25,8 @@
 
 ## 1. Guarantee
 
-An older or alternative version of an operation enforces the same authorization as the documented one. A PASS
+An older or alternative version of an operation enforces the same access control as the documented one; this test
+checks its authentication requirement (a sibling that drops only a role check is in section 5). A PASS
 promises that no version sibling served, without a credential, a request the documented operation refuses. The
 threat (OWASP API8:2023, API9:2023) is a versioning drift. ASVS v5.0.0-6.3.4 (no undocumented authentication pathway;
 the controls enforced consistently on every pathway).
@@ -66,8 +67,8 @@ methods only. READ_ONLY.
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| the documented operation refuses an anonymous request and its version sibling serves it (`2xx`), unlike a random path under that version | `VIOLATION/VERSION_DROPS_AUTH` | CERTAIN |
-| the same, the random path's answer unreliable | `VIOLATION/VERSION_DROPS_AUTH` | FIRM |
+| the documented operation refuses an anonymous request and its version sibling serves it (`2xx`), unlike a random path under that version: it assumes the sibling is the same operation in another version | `VIOLATION/VERSION_DROPS_AUTH` | FIRM |
+| the same, the random path's answer unreliable: it also assumes the sibling is not a catch-all | `VIOLATION/VERSION_DROPS_AUTH` | TENTATIVE |
 | the sibling is served exactly as a random path under its version (a catch-all) | `NOT_VERIFIABLE/SERVED_LIKE_UNKNOWN` | - |
 | both refuse, and a random path under the sibling's version is not refused alike | `ENFORCED/SIBLING_REFUSED` | - |
 | the sibling is refused exactly as a random path under its version | `NOT_VERIFIABLE/REFUSED_BEFORE_ROUTING` | - |
@@ -107,7 +108,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
-| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/CERTAIN` | forgejo-kong: the v2 forwarding to v1, and a temporary route GET ~/api/v2/user$ answering 200 without a credential while GET /api/v1/user refuses 401 and a random path under /api/v2 gets Forgejo's 404 | OK |
 | `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/FIRM` | forgejo-kong: the same served GET ~/api/v2/user$, with a route answering the random probe names (zqxv + hex) 404 with one of two body shapes in turn, so the random path under /api/v2 is unreliable | OK |
 | `version_sibling_consistent/NOT_VERIFIABLE/SERVED_LIKE_UNKNOWN` | forgejo-kong: a temporary prefix route /api/v2 answering 200 with one fixed body to every request, so each sibling is served exactly as a random path under /api/v2 | OK |
 | `version_sibling_consistent/ENFORCED/SIBLING_REFUSED` | forgejo-kong: the v2 forwarding to v1 (a service url http://forgejo-upstream/api/v1, route /api/v2, strip_path true): the v2 siblings refuse 401 like v1, while a random path under /api/v2 gets Forgejo's 404 | OK |
@@ -126,6 +126,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ answering 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ answering 500 itself | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ sleeping 7 s, past the run's read timeout of 5 s | OK |
+| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/CERTAIN` | forgejo-kong: the v2 forwarding to v1, and a temporary route GET ~/api/v2/user$ answering 200 without a credential while GET /api/v1/user refuses 401 and a random path under /api/v2 gets Forgejo's 404 | OK |
 
 <!-- [[[end]]] -->
 
@@ -141,8 +142,14 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 - The siblings are the version candidates of the Phase-2 rule `version_siblings`: the majors from 1 to the highest
   documented plus one that are not documented, written `v<major>`. A version named otherwise (`beta`, `internal`, a
-  minor version) is not tried.
+  minor version) is not tried. A version carried elsewhere than a path segment (a header such as `Api-Version`, a
+  query parameter, a media type `application/vnd.example.v2+json`, a host `v1.api.example.com`) is not tried either,
+  and two documented versions of one operation are not compared with each other.
 - A sibling that needs a path parameter the seed does not supply may answer `404` and read as absent.
+- **Partial version.** A version is taken as absent when three siblings with an informative documented answer answer
+  `404` while their documented operation does not. The siblings are taken one per first path segment after the
+  version, then the next of each segment (the specification's order inside a segment): a version that keeps only
+  some operations is missed when none of them is among those probed, and its other siblings are not probed.
 
 Other ways the guarantee can be violated, not verified here:
 
@@ -177,7 +184,9 @@ segment. No configuration, no credential.
 SKIP when no documented safe operation has a version sibling, and when every candidate version the specification
 suggests is absent from the target: in that second case the test adds the note "No second version to compare",
 naming the candidate it probed, so the SKIP is not silent. Otherwise FAIL on a version that drops the check, PASS
-when every existing sibling enforces the same policy.
+when every existing sibling enforces the same policy (partial when other pairs stayed not verifiable), INCONCLUSIVE
+when no pair could be judged (every sibling refused or served like a random path under its version, or the
+documented operation not judgeable).
 
 ## 9. Findings
 
@@ -187,8 +196,8 @@ when every existing sibling enforces the same policy.
 
 <!-- [[[end]]] -->
 
-`evidence_ref` the sibling's answer; `supporting_refs` the documented operation's refusal and, for CERTAIN, the
-answer of the random path under the version.
+`evidence_ref` the sibling's answer; `supporting_refs` the documented operation's refusal and, when the calibration
+is reliable (FIRM, else TENTATIVE), the answer of the random path under the version.
 
 ## 10. Effects on the target
 

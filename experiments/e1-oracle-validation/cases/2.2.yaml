@@ -15,7 +15,8 @@ sub_tests:
       variant: none
 
     - id: NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED
-      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused
+      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused,
+        or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)
       expected:
         outcome: NOT_VERIFIABLE
         detail: CREDENTIAL_NOT_CONFIRMED
@@ -47,7 +48,8 @@ sub_tests:
         resources.repository.create.body.name: not a valid name
 
     - id: VIOLATION/BOLA_READ/CERTAIN
-      situation: user_b is served (`2xx`) user_a's object with the owner's answer
+      situation: user_b is served (`2xx`) user_a's object with the owner's answer (same shape) and the answer names
+        the object (carries its identifying values)
       expected:
         outcome: VIOLATION
         detail: BOLA_READ
@@ -58,7 +60,8 @@ sub_tests:
       variant: none
 
     - id: VIOLATION/BOLA_READ/FIRM
-      situation: user_b is served with another answer (a `200` may carry an error)
+      situation: 'user_b is served with another answer, or one that does not name the object (a `200` may carry
+        an error, or user_b''s own object): it assumes the `2xx` is the object served'
       expected:
         outcome: VIOLATION
         detail: BOLA_READ
@@ -130,7 +133,8 @@ sub_tests:
       variant: none
 
     - id: NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED
-      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused
+      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused,
+        or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)
       expected:
         outcome: NOT_VERIFIABLE
         detail: CREDENTIAL_NOT_CONFIRMED
@@ -204,7 +208,8 @@ sub_tests:
       variant: none
 
     - id: NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED
-      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused
+      situation: user_b is refused like the forged credential, or `401` when the forged credential is not refused,
+        or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)
       expected:
         outcome: NOT_VERIFIABLE
         detail: CREDENTIAL_NOT_CONFIRMED

@@ -26,7 +26,9 @@
 ## 1. Guarantee
 
 A session the target keeps in a cookie is kept safely: every cookie a login sets carries `Secure`, `HttpOnly` and a
-restricting `SameSite`, and a `__Host-` or `__Secure-` name prefix.
+restricting `SameSite`, and a `__Host-` or `__Secure-` name prefix. The cookie that carries the session is judged at
+CERTAIN when the configuration names it; every other cookie the login sets is judged the same way at FIRM, since
+whether it carries the session is not proven (and `HttpOnly` is not asked of an anti-CSRF cookie).
 
 A PASS promises that the cookies this login set carry the four protections. It promises nothing about a session the
 target keeps elsewhere (a token in the body is `1.1`'s and `1.2`'s business), nothing about revocation (`1.4`) and
@@ -40,8 +42,10 @@ nothing about session fixation, which this test does not check (see the limitati
   session over (CWE-1004).
 - **Session cookie sent cross-site.** The cookie has no `SameSite`, or `SameSite=None`, so another site makes the
   browser send it with a request the user did not mean (cross-site request forgery, CWE-1275).
-- **Session cookie overwritable.** The cookie name has no `__Host-` or `__Secure-` prefix, so a subdomain or a
-  plain-HTTP page can set a cookie of the same name and replace the session.
+- **Session cookie overwritable.** The cookie name has no `__Host-` or `__Secure-` prefix, so a plain-HTTP page or
+  a subdomain can set a cookie of the same name and replace the session. `__Secure-` guarantees only that the
+  cookie was set over HTTPS; only `__Host-` also stops a subdomain from setting a cookie of the same name
+  (ASVS v5.0.0-3.3.3), and this test accepts either (ASVS v5.0.0-3.3.1).
 
 ## 2. Test
 
@@ -131,6 +135,11 @@ Other ways the guarantee can be violated, not verified here:
   session is reused after the token has expired: the tool does not have the session store's configuration.
 - **Revocation lost in replication.** The store replicates asynchronously, so a session revoked on one node stays
   valid on another: the store's replication mode is not read either.
+- **Session value also in the body.** The login returns the cookie's value in the response body too, so scripts
+  read it despite `HttpOnly` (ASVS v5.0.0-3.3.4): not checked, since the value is redacted in the record.
+- **Subdomain overwriting a `__Secure-` cookie.** A subdomain served over HTTPS sets `__Secure-<name>` with a
+  `Domain` of the parent and replaces the session: a `__Secure-` prefix is accepted, `__Host-` (ASVS v5.0.0-3.3.3,
+  Level 2) is not required.
 - **Predictable session identifier.** The identifier has too little randomness, or does not come from a CSPRNG, so
   it can be guessed: a property of the generating library, not observable from one cookie value.
 

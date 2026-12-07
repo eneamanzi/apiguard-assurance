@@ -109,6 +109,11 @@ _SPOKE_BUT_UNREAD: frozenset[TransportError] = frozenset(
     {TransportError.TLS_ERROR, TransportError.PROTOCOL_ERROR}
 )
 
+# Details of the cases the first rule of the sub-test did not name.
+_NOT_ROUTED: str = "PROBE_NOT_ROUTED"
+_ANSWER_UNREAD: str = "ANSWER_UNREAD"
+_REFUSES_DIRECT: str = "BACKEND_REFUSES_DIRECT"
+
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.OWASP_API_TOP10, id="API8:2023"),
     Reference(standard=Standard.NIST_SP, id="800-228", section="4.1"),
@@ -122,11 +127,18 @@ _REFUSED: frozenset[ResponseCategory] = frozenset(
 
 _ORACLE: tuple[OracleCase, ...] = (
     OracleCase(
-        when="an address answers with the status, media type and body shape the gateway gives "
-        "for the path",
+        when="an address the gateway declares for a backend answers with the status, media type "
+        "and body shape the gateway gives for the path",
         outcome=Outcome.VIOLATION,
         detail="BACKEND_ANSWERS_DIRECTLY",
         confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        when="the same, at the derived address (the target's host, the backend's port): it assumes "
+        "that port is not another listener of the gateway itself",
+        outcome=Outcome.VIOLATION,
+        detail="BACKEND_ANSWERS_DIRECTLY",
+        confidence=Confidence.FIRM,
     ),
     OracleCase(
         when="an address the gateway declares answers unlike the gateway, or opens a connection "
@@ -146,6 +158,24 @@ _ORACLE: tuple[OracleCase, ...] = (
         "declared address of that backend refused",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="DERIVED_REFUSAL_ONLY",
+    ),
+    OracleCase(
+        when="the probe path through the gateway gets the gateway's own no-route answer: nothing "
+        "to compare a direct answer with (another gateway instance would answer the same)",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_NOT_ROUTED,
+    ),
+    OracleCase(
+        when="a declared address fails the TLS handshake: a backend that requires the gateway's "
+        "client certificate, or one whose certificate this run cannot verify (not told apart)",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_ANSWER_UNREAD,
+    ),
+    OracleCase(
+        when="a declared address answers `401` or `403` where the gateway serves the path: it "
+        "asks a direct caller for what only the gateway carries",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_REFUSES_DIRECT,
     ),
     OracleCase(
         when="the derived address answers unlike the gateway: another service",
@@ -270,7 +300,6 @@ class Test04BackendWithoutTheGateway(BaseTest):
             self._finish(), self._skip() without an attack surface, or
             self._error(exc).
         """
-        del context
         try:
             missing = self._requires_attack_surface(target)
             if missing is not None:
@@ -290,6 +319,12 @@ class Test04BackendWithoutTheGateway(BaseTest):
                     self._record(_SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, reason)
                 else:
                     self._judge(through, store, _SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, reason)
+                return self._finish()
+            refusal = context.references.gateway_refusal()
+            if refusal.reliable and fingerprint_of(through) == refusal.fingerprint:
+                # The probe path is not routed: through the gateway it gets the gateway's own
+                # no-route answer, which any other instance of the gateway would give too.
+                self._judge(through, store, _SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, _NOT_ROUTED)
                 return self._finish()
             candidates = self._candidates(target, store)
             if candidates is None:
@@ -495,6 +530,13 @@ class Test04BackendWithoutTheGateway(BaseTest):
                 return
             self._judge(record, store, _SUB_ADDRESSES, Outcome.ENFORCED, "BACKEND_UNREACHABLE")
             return
+        if failure == TransportError.TLS_ERROR and candidate.declared:
+            # A TLS failure is a backend that refuses a client without the gateway's
+            # certificate (mutual TLS), or one whose certificate this run cannot verify: the
+            # record keeps no reason, so it is not told which (NIST SP 800-228 section 4.1
+            # names the first as the mitigation).
+            self._judge(record, store, _SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, _ANSWER_UNREAD)
+            return
         if failure is not None and candidate.declared:
             self._judge(
                 record,
@@ -520,6 +562,13 @@ class Test04BackendWithoutTheGateway(BaseTest):
             )
             return
         if candidate.declared:
+            if category_of(record) in _REFUSED and category_of(through) == ResponseCategory.SERVED:
+                # The gateway serves the path and the backend refuses a direct caller (a 401
+                # or 403): it asks for what only the gateway carries, the mitigation the
+                # standard names. Whether the refusal is the gateway's proof or a credential an
+                # attacker could hold is not known.
+                self._judge(record, store, _SUB_ADDRESSES, Outcome.NOT_VERIFIABLE, _REFUSES_DIRECT)
+                return
             self._judge(
                 record,
                 store,
@@ -570,7 +619,13 @@ class Test04BackendWithoutTheGateway(BaseTest):
                 "gives for the same path, so the same application answered without passing "
                 "through the gateway"
             )
-            confidence = Confidence.CERTAIN
+            if candidate.declared:
+                confidence = Confidence.CERTAIN
+            else:
+                # Derived from the target's host: assumes that port is not another listener
+                # of the gateway itself.
+                what += " (assuming that port is not another listener of the gateway itself)"
+                confidence = Confidence.FIRM
         elif unread:
             what = (
                 f"a connection opened and the answer could not be read "

@@ -100,6 +100,32 @@ sub_tests:
       lab: forgejo-kong
       variant: none
 
+    - id: NOT_VERIFIABLE/ANONYMOUS_NOT_JUDGEABLE
+      situation: 'user_a is served an operation the specification declares public, and the anonymous request gets
+        an answer that is neither served nor a refusal (a redirect, a method not allowed, an invalid request): whether
+        the operation is protected in practice is not known'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: ANONYMOUS_NOT_JUDGEABLE
+      how: the run reads a local copy of crAPI's specification where GET /workshop/api/management/users/all is public,
+        and a temporary route answers it 200 to a request with a credential and 302 to one without
+      lab: crapi-kong
+      variant: kong-2-1-users-all-anon-redirect
+      spec:
+        set: {}
+        add_operations:
+          - path: /workshop/api/management/users/all
+            method: get
+            operation:
+              operationId: get_workshop_users_all
+              summary: Get Workshop Users Detail
+              security: []
+              responses:
+                '200':
+                  description: OK
+        drop_plain_get: false
+        drop_operations: []
+
     - id: NOT_VERIFIABLE/DESTRUCTIVE_NOT_PROBED
       situation: a destructive method of a privileged path, never sent
       expected:
@@ -209,7 +235,7 @@ sub_tests:
         drop_operations: []
 
     - id: ENFORCED/METHODS_CONSISTENT
-      situation: two or more protected safe methods of one privileged path agree
+      situation: two or more protected safe methods of one privileged path agree, all refusing user_a
       expected:
         outcome: ENFORCED
         detail: METHODS_CONSISTENT
@@ -232,8 +258,20 @@ sub_tests:
         drop_plain_get: false
         drop_operations: []
 
+    - id: NOT_APPLICABLE/ALL_METHODS_SERVED
+      situation: 'two or more safe methods of one privileged path all serve user_a: no role check exists that a
+        change of method could bypass (the violation is the first sub-test''s)'
+      expected:
+        outcome: NOT_APPLICABLE
+        detail: ALL_METHODS_SERVED
+      how: 'a route GET and HEAD ~/api/v1/admin/orgs$ whose pre-function answers 200 to any request: GET and HEAD
+        both serve user_a'
+      lab: forgejo-kong
+      variant: kong-2-1-admin-orgs-all-200
+
     - id: NOT_APPLICABLE/SINGLE_SAFE_METHOD
-      situation: no privileged path has two decided protected safe methods
+      situation: no privileged path has two decided protected safe methods (the documented ones, and `HEAD` beside
+        a documented `GET`)
       expected:
         outcome: NOT_APPLICABLE
         detail: SINGLE_SAFE_METHOD

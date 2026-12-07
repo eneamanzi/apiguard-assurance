@@ -81,21 +81,45 @@ sub_tests:
       variant: kong-1-5-http-302-to-https
 
     - id: VIOLATION/HTTP_SERVED_CLEARTEXT/CERTAIN
-      situation: a `2xx` over plain HTTP
+      situation: a `2xx` over plain HTTP, the same answer (status, media type, body shape) as over HTTPS
       expected:
         outcome: VIOLATION
         detail: HTTP_SERVED_CLEARTEXT
         confidence: CERTAIN
-      how: an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200
+      how: a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 200 with the same body to both
       lab: forgejo-kong
-      variant: kong-1-5-http-200
+      variant: kong-1-5-both-200
+
+    - id: VIOLATION/HTTP_SERVED_CLEARTEXT/FIRM
+      situation: 'a `2xx` over plain HTTP, another answer than over HTTPS: it assumes the plain-HTTP listener is
+        the API''s own and not another responder''s'
+      expected:
+        outcome: VIOLATION
+        detail: HTTP_SERVED_CLEARTEXT
+        confidence: FIRM
+      how: 'an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200 text/plain: another answer than over
+        HTTPS'
+      lab: forgejo-kong
+      variant: kong-1-5-http-200-text
 
     - id: VIOLATION/HTTP_PROCESSED_CLEARTEXT/CERTAIN
-      situation: 'any other answer over plain HTTP: the same `4xx` as over HTTPS, or a `5xx`'
+      situation: any other answer over plain HTTP, the same `4xx` as over HTTPS with the same shape
       expected:
         outcome: VIOLATION
         detail: HTTP_PROCESSED_CLEARTEXT
         confidence: CERTAIN
+      how: 'a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 401 with the same body to both:
+        the plain-HTTP probe gets the same 4xx as over HTTPS'
+      lab: forgejo-kong
+      variant: kong-1-5-both-401
+
+    - id: VIOLATION/HTTP_PROCESSED_CLEARTEXT/FIRM
+      situation: 'any other answer over plain HTTP, of another shape than over HTTPS, or a `5xx`: it assumes the
+        plain-HTTP listener is the API''s own and not another responder''s'
+      expected:
+        outcome: VIOLATION
+        detail: HTTP_PROCESSED_CLEARTEXT
+        confidence: FIRM
       how: 'a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: the plain-HTTP probe gets a
         5xx'
       lab: forgejo-kong
@@ -153,12 +177,12 @@ sub_tests:
       lab: forgejo-kong
       variant: kong-1-5-hsts-max-age-60
 
-    - id: VIOLATION/HSTS_NO_SUBDOMAINS/FIRM
+    - id: VIOLATION/HSTS_NO_SUBDOMAINS/CERTAIN
       situation: '`max-age` sufficient, no `includeSubDomains`'
       expected:
         outcome: VIOLATION
         detail: HSTS_NO_SUBDOMAINS
-        confidence: FIRM
+        confidence: CERTAIN
       how: the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains
       lab: forgejo-kong
       variant: kong-1-5-hsts-no-subdomains

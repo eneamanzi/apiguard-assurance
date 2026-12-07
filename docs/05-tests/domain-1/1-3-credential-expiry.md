@@ -30,8 +30,12 @@ The credential must be a JSON Web Token; an opaque token (Forgejo's) carries no 
 `NOT_APPLICABLE` there.
 
 A PASS of the claim checks promises that the token declares an expiry and that its lifetime is not excessive. It
-does not promise that an expired token is actually refused: minting one needs the signing key, which the target
-does not give us, so that case is reported `NEEDS_KEY_MATERIAL`.
+does not promise that an expired token is actually refused: the test neither mints one (that needs the signing key)
+nor waits for the obtained token's `exp` to pass, so that case is reported `NEEDS_KEY_MATERIAL`.
+
+Neither RFC 7519 (`exp` is optional) nor ASVS v5.0.0-9.2.1 (which applies to a token that declares a validity span)
+requires an `exp`: a missing one is a violation through ASVS v5.0.0-7.3.2, an absolute maximum lifetime, which a
+token without `exp` and without state at the server cannot have.
 
 **How it is violated.**
 
@@ -130,15 +134,17 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- The lifetime bound is a heuristic reported at TENTATIVE confidence, because the token's purpose (access or
-  refresh) cannot be read from it.
+- The 24-hour lifetime bound is the tool's choice, not a line a standard draws: ASVS v5.0.0-7.3.2 leaves the
+  absolute maximum to the application's risk analysis, so the finding is TENTATIVE and carries the measured
+  lifetime.
 - An opaque token is not examined: its lifetime is managed at the server, out of view.
 
 Other ways the guarantee can be violated, not verified here:
 
 - **`exp` ignored.** The API decodes the token but does not check its expiry, so a token stolen months ago stays
-  usable: not tried, because an expired token signed by the issuer needs the signing key (`expired_rejected`
-  records `NEEDS_KEY_MATERIAL`), and a configured static token whose `exp` has passed is not sent either.
+  usable: not tried. Minting an expired token needs the signing key; the test does not wait for the obtained token's
+  `exp` to pass (a target with tokens of a few minutes could be checked that way), and a configured static token
+  whose `exp` has passed is not sent either (`expired_rejected` records `NEEDS_KEY_MATERIAL`).
 - **Clock skew exploit.** The validator's clock is behind the issuer's, so an expired token is accepted for the
   difference: not tried, because it needs a token signed with a chosen `exp`.
 - **Degenerate expiry mishandled.** An `exp` of `0`, a negative number or a value that is not a number makes the
@@ -161,8 +167,9 @@ time of the login that returned it (the login artefact, pinned as evidence); it 
 
 ## 8. Outcomes
 
-SKIP when every sub-test is `NOT_APPLICABLE` (opaque token). Otherwise FAIL on a missing or excessive expiry, with
-`expired_rejected` always NOT_VERIFIABLE (`NEEDS_KEY_MATERIAL`).
+SKIP when every sub-test is `NOT_APPLICABLE` (opaque token). Otherwise FAIL on a missing or excessive expiry, PASS
+when both claims hold; the PASS is always partial, since `expired_rejected` is always NOT_VERIFIABLE
+(`NEEDS_KEY_MATERIAL`).
 
 ## 9. Findings
 

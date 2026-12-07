@@ -15,6 +15,40 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
 
 ### Added
 
+- **Test pages reviewed for an expert reader (2026-12-07, owner).** The 31 pages in `docs/05-tests/` were checked
+  against the code and the cited standards, re-read at their source: guarantees aligned with what the standards ask
+  (levels stated where ASVS puts a requirement at Level 3), missing ways of violation added to the limitations, the
+  run order of the stress tests stated as it is (after the read-only and data-changing tests, not last), and
+  statements the code contradicts corrected (0.1's named writes, ext.3.1's writes on crAPI's public operations, 2.5's
+  failed deletes).
+- **Oracles corrected after the review (2026-12-07, owner).** Every claim the review made about the code was checked on
+  the code and on the standards before it was applied, and the confidence of each case was measured with one rule
+  (CERTAIN: the observation, or a reference to the same request; FIRM: one assumption, stated in the finding;
+  TENTATIVE: a hint). **Changed results:**
+  - *Confidence:* 1.1 `ACCEPTED_*` and `SERVED_AS_*` FIRM (was CERTAIN); 1.5 `HSTS_NO_SUBDOMAINS` CERTAIN (was FIRM),
+    `HTTP_SERVED_CLEARTEXT` and `HTTP_PROCESSED_CLEARTEXT` CERTAIN only when the plain-HTTP answer is the HTTPS one;
+    2.2 `BOLA_READ` CERTAIN only when the answer names the object; 2.4 `VERSION_DROPS_AUTH` FIRM (TENTATIVE when the
+    calibration is unreliable); 0.1 `UNDOCUMENTED_VERSION` and `ROUTE_NOT_DOCUMENTED` FIRM; 0.4 `BACKEND_ANSWERS_DIRECTLY`
+    FIRM at the derived address; 3.3 `WEAK_ALGORITHM` CERTAIN; 6.2 a refused preflight that reflects the origin FIRM.
+  - *Outcomes:* a refusal or an answer that says nothing is no longer a judged outcome in 1.7 and 7.1 (a `429` to the
+    first request), 2.1 (an anonymous `302`, `429`, `5xx`; a forged credential that gets no answer), 2.2, 2.4, 4.4 (a
+    forged credential that gets no answer: the answer of user_a was judged a missing size limit); 4.4 the gateway's own
+    no-route answer; 4.3 a Kong active probe with zero thresholds does not detect a failure, and an admin view with no
+    route is not judged; 7.1 reads the refusal status of the gateway's rate limits (APISIX's `503`) and tolerates a
+    single answer that says nothing; 7.3 sends one request alone after the burst (`NOT_ONCE_ONLY` is not a race) and
+    checks that the requests overlapped; 7.2 no longer reads the submitted URL as a metadata marker; 0.1 no longer sends
+    a write to a derived version, nor a body the calibration does not send; 0.4 a backend that refuses a direct caller
+    (`401`, `403`, a TLS failure) is not a finding; 0.2 compares with the not-found of every service, at the root of the
+    host; ext.0.1 a `401` or `403` unlike the siblings is not a finding; 2.5 a read that is not JSON is not
+    `NO_SENSITIVE_FIELD`; ext.1.5 a certificate that expires soon is a note and the test is `STRESSES_TARGET`; 0.3 a
+    path answered like a random sibling is `ENFORCED`; 1.1 the two spellings of the header's name are judged only when
+    the arbitrary string was refused.
+  - *Default:* 3.3 `forbidden_algorithms` forbids `hmac-sha1` (ASVS 5.0 Appendix C: legacy) besides `hmac-md5`.
+  - *Gateway concepts:* `ActiveCheck` carries the active thresholds, `GatewayRoute` its hosts; `SecurityClient.origin`.
+  Each changed case has its E1 validation case.
+- **dev:check loads E2's predictions and origins (2026-12-06, owner).** `complete_run.py --check` loads
+  `predictions.yaml` and `finding_origins.yaml` as a campaign does, without a lab, and fails on a file that does not
+  load or a test with no prediction: a YAML error stopped the 2026-12-06 campaign at its start.
 - **E3 says where each challenge's endpoint comes from (2026-11-27, owner).** `challenges.yaml` gives each measured
   challenge `endpoint_from` (`solution` 1, 8, 9, 15; `partial_solution` 2; `feature_named` 3, 5, 6, 7, 10, 12, 13;
   `our_reading` 4, 11, 14), with the line of crAPI's `docs/challenges.md` or `docs/challengeSolutions.md` it rests on,

@@ -27,14 +27,14 @@ versions, cipher suites, certificate, known TLS CVEs); this test covers the HTTP
 ## 1. Guarantee
 
 A credential never travels on an insecure channel. A target that keeps the guarantee forces every request onto
-TLS: nothing serves or processes a plain-HTTP request to an API path (no listener, a `426`, or an error the same
+TLS: nothing serves or processes a plain-HTTP request to an API path (no listener, a `426`, or a `4xx` the same
 path does not get over HTTPS), and every HTTPS response carries an HSTS header so a
 browser never tries plain HTTP again. A redirect to HTTPS is not enough on an API path: OWASP ASVS v5.0.0-4.1.2
 allows it only on endpoints meant for a browser, since the first request, with its credential, has already crossed
 in cleartext, and an API client that wrongly uses HTTP is never told and keeps doing it.
 
 A PASS promises two things: nothing served or processed a plain-HTTP request to a documented API path (no listener,
-a `426`, or an error the same path does not get over HTTPS), and an HTTPS response
+a `426`, or a `4xx` the same path does not get over HTTPS), and an HTTPS response
 carried a sound HSTS header. It promises nothing about the strength of the TLS
 handshake itself (protocols, ciphers, certificate): that is `ext.1.5.testssl`. The threat is a man in the middle on
 the network path who reads a credential sent in cleartext, or downgrades a connection a browser would otherwise keep
@@ -93,8 +93,10 @@ Two read-only requests, both through the client so they are recorded:
 | a `301`/`308` to an `https://` location (ASVS v5.0.0-4.1.2) | `VIOLATION/TRANSPARENT_REDIRECT` | CERTAIN |
 | a `301`/`308` whose location is not `https` | `VIOLATION/WEAK_REDIRECT` | CERTAIN |
 | any other redirect | `VIOLATION/TEMPORARY_REDIRECT` | CERTAIN |
-| a `2xx` over plain HTTP | `VIOLATION/HTTP_SERVED_CLEARTEXT` | CERTAIN |
-| any other answer over plain HTTP: the same `4xx` as over HTTPS, or a `5xx` | `VIOLATION/HTTP_PROCESSED_CLEARTEXT` | CERTAIN |
+| a `2xx` over plain HTTP, the same answer (status, media type, body shape) as over HTTPS | `VIOLATION/HTTP_SERVED_CLEARTEXT` | CERTAIN |
+| a `2xx` over plain HTTP, another answer than over HTTPS: it assumes the plain-HTTP listener is the API's own and not another responder's | `VIOLATION/HTTP_SERVED_CLEARTEXT` | FIRM |
+| any other answer over plain HTTP, the same `4xx` as over HTTPS with the same shape | `VIOLATION/HTTP_PROCESSED_CLEARTEXT` | CERTAIN |
+| any other answer over plain HTTP, of another shape than over HTTPS, or a `5xx`: it assumes the plain-HTTP listener is the API's own and not another responder's | `VIOLATION/HTTP_PROCESSED_CLEARTEXT` | FIRM |
 | `426`, or a `4xx` the same path does not get over HTTPS: the protocol is refused and the client told | `ENFORCED/HTTP_REFUSED` | - |
 | a `4xx` other than `426`, and no HTTPS answer that says something to compare it with | `NOT_VERIFIABLE/HTTPS_ANSWER_UNKNOWN` | - |
 
@@ -105,7 +107,7 @@ Two read-only requests, both through the client so they are recorded:
 | HSTS with `max-age` at least `hsts_min_max_age_seconds` and `includeSubDomains` | `ENFORCED/HSTS_COMPLIANT` | - |
 | the HTTPS answer has no `Strict-Transport-Security` | `VIOLATION/HSTS_MISSING` | CERTAIN |
 | `max-age` absent or below `hsts_min_max_age_seconds` | `VIOLATION/HSTS_MAX_AGE_LOW` | CERTAIN |
-| `max-age` sufficient, no `includeSubDomains` | `VIOLATION/HSTS_NO_SUBDOMAINS` | FIRM |
+| `max-age` sufficient, no `includeSubDomains` | `VIOLATION/HSTS_NO_SUBDOMAINS` | CERTAIN |
 | `base_url` is plain HTTP: no TLS to carry HSTS | `NOT_APPLICABLE/NO_TLS` | - |
 
 <!-- [[[end]]] -->
@@ -152,12 +154,12 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `hsts_present/ENFORCED/HSTS_COMPLIANT` | forgejo-kong: the lab as built: the HTTPS GET /api/v1/orgs carries max-age=31536000; includeSubDomains | OK |
 | `hsts_present/VIOLATION/HSTS_MISSING/CERTAIN` | forgejo-kong: the Strict-Transport-Security line removed from forgejo-service's response-transformer | OK |
 | `hsts_present/VIOLATION/HSTS_MAX_AGE_LOW/CERTAIN` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=60; includeSubDomains | OK |
-| `hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/FIRM` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains | OK |
 | `hsts_present/NOT_APPLICABLE/NO_TLS` | forgejo-kong: base_url pointed at Kong's plain-HTTP listener http://localhost:8000 (the same run as PLAIN_HTTP) | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function answers 503: hsts_present gets the gateway's 503 | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function answers 429: hsts_present gets the 429 | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: hsts_present gets the 500 (the same run as HTTP_PROCESSED_CLEARTEXT) | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function sleeps 7 s, with the run's read_timeout at 5 s: the HTTPS probe gets no answer | OK |
+| `hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/FIRM` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains | OK |
 
 <!-- [[[end]]] -->
 
@@ -178,6 +180,11 @@ Other ways the guarantee can be violated, not verified here:
 
 - **Plain HTTP accepted on another path.** A gateway that refuses plain HTTP on most routes but serves one in
   cleartext is seen only if that route serves the shortest documented path: one path is probed.
+- **Plain HTTP on another port or from another network.** A refused connection is read from where the tool runs and
+  on one port (80, or `http_url`): a listener on another port, or one reachable from the clients' networks but
+  filtered from the tool's, is not seen.
+- **HSTS only on some responses.** The header is set on one route or status and missing on others (ASVS
+  v5.0.0-3.4.1 asks for it on all responses): it is read on one response, the HTTPS answer to the probed path.
 - **TLS 1.0/1.1 supported.** The server accepts deprecated protocols, and an attacker forces a downgrade: the TLS
   handshake is not judged here; test `ext.1.5.testssl` fails an offered SSLv2, SSLv3, TLS 1.0 or TLS 1.1.
 - **Weak TLS configuration.** Broken ciphers, a known TLS vulnerability, or a certificate that is expired,
@@ -215,7 +222,7 @@ Other ways the guarantee can be violated, not verified here:
 
 Never SKIP a reachable target (a plain-HTTP target is a FAIL, not a SKIP, so the worst state is not hidden). FAIL on
 any violation; PASS when nothing serves or processes the HTTP request (no listener, a `426`, or an error the same
-path does not get over HTTPS) and the HSTS header is sound.
+path does not get over HTTPS: a `4xx`) and the HSTS header is sound.
 
 ## 9. Findings
 

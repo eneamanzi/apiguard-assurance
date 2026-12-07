@@ -67,6 +67,9 @@ challenges:
       where: docs/challenges.md:49
       quote: 'In this challenge, you need to find an internal property of the video resource that shouldn’t be exposed to the user.'
     # crAPI publishes no solution: the hint names the video's internal property; the endpoint is ours.
+    # Missed on the lab: a video is created by a multipart upload (POST /identity/api/v2/user/videos,
+    # multipart/form-data in the lab's specification), which a prepared resource cannot send (its create request has
+    # a JSON body only, src/core/models/resources.py:145), so the lab's configuration prepares no video for 2.5.
     caught_by:
       - {test: "2.5", finding_matches: /identity/api/v2/user/videos}
   - number: 6
@@ -121,6 +124,8 @@ challenges:
       where: docs/challenges.md:78
       quote: 'try to find an endpoint that would allow you to change the internal property of the video.'
     # crAPI publishes no solution: the hint names a change of the video's internal property; the endpoint is ours.
+    # Missed on the lab, as challenge 5: a video is created by a multipart upload, which a prepared resource cannot
+    # send, so 2.5 has no video whose properties it could try to set.
     caught_by:
       - {test: "2.5", finding_matches: /identity/api/v2/user/videos}
   - number: 11

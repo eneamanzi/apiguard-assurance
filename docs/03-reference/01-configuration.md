@@ -372,7 +372,7 @@ Test [3.3](../05-tests/domain-3/3-3-request-signing-audit.md), Request Signing A
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `max_replay_window_seconds` | int ≥1 | `300` | The largest acceptable replay window (clock-skew tolerance) in seconds; above it a signed request can be replayed. Default 300 (5 minutes). |
-| `forbidden_algorithms` | list | `hmac-md5`, `md5` | HMAC algorithms treated as weak (compared lowercased). Default md5: RFC 6151 advises against HMAC-MD5 in new designs; HMAC-SHA-1 is not weak (RFC 6194) unless added here. |
+| `forbidden_algorithms` | list | 4 values (`hmac-md5`, `md5`, …) | HMAC algorithms treated as weak (compared lowercased). Default md5 and sha1: RFC 6151 advises against HMAC-MD5 in new designs, and ASVS v5.0.0 Appendix C rates HMAC-SHA-1 legacy (RFC 6194 and NIST SP 800-107r1 still find it secure: remove it here to accept it). |
 
 ### `tests.domain_4.test_4_1`
 

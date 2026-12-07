@@ -73,6 +73,7 @@ from src.core.models import (
     TestStrategy,
     TransportError,
 )
+from src.core.references import fingerprint_of
 from src.core.response_category import UNINFORMATIVE_CATEGORIES
 from src.core.test_metadata import DecisiveAnswer, Effect, OracleCase, TestInfo
 from src.tests.base import BaseTest
@@ -110,6 +111,8 @@ _HSTS_MIN_FLOOR_SECONDS: int = 86_400
 # 426 Upgrade Required (RFC 9110 section 15.5.22): Kong's answer to plain HTTP on a
 # route that accepts only HTTPS.
 _UPGRADE_REQUIRED: int = 426
+# From this status on, an answer is a server error.
+_SERVER_ERROR: int = 500
 _HSTS_DEFAULT_MAX_AGE_SECONDS: int = 31_536_000
 
 _REFERENCES: tuple[Reference, ...] = (
@@ -196,17 +199,34 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_TLS,
-        when="a `2xx` over plain HTTP",
+        when="a `2xx` over plain HTTP, the same answer (status, media type, body shape) as "
+        "over HTTPS",
         outcome=Outcome.VIOLATION,
         detail="HTTP_SERVED_CLEARTEXT",
         confidence=Confidence.CERTAIN,
     ),
     OracleCase(
         sub_test=_SUB_TLS,
-        when="any other answer over plain HTTP: the same `4xx` as over HTTPS, or a `5xx`",
+        when="a `2xx` over plain HTTP, another answer than over HTTPS: it assumes the plain-HTTP "
+        "listener is the API's own and not another responder's",
+        outcome=Outcome.VIOLATION,
+        detail="HTTP_SERVED_CLEARTEXT",
+        confidence=Confidence.FIRM,
+    ),
+    OracleCase(
+        sub_test=_SUB_TLS,
+        when="any other answer over plain HTTP, the same `4xx` as over HTTPS with the same shape",
         outcome=Outcome.VIOLATION,
         detail="HTTP_PROCESSED_CLEARTEXT",
         confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        sub_test=_SUB_TLS,
+        when="any other answer over plain HTTP, of another shape than over HTTPS, or a `5xx`: it "
+        "assumes the plain-HTTP listener is the API's own and not another responder's",
+        outcome=Outcome.VIOLATION,
+        detail="HTTP_PROCESSED_CLEARTEXT",
+        confidence=Confidence.FIRM,
     ),
     OracleCase(
         sub_test=_SUB_TLS,
@@ -246,7 +266,7 @@ _ORACLE: tuple[OracleCase, ...] = (
         when="`max-age` sufficient, no `includeSubDomains`",
         outcome=Outcome.VIOLATION,
         detail="HSTS_NO_SUBDOMAINS",
-        confidence=Confidence.FIRM,
+        confidence=Confidence.CERTAIN,
     ),
     OracleCase(
         sub_test=_SUB_HSTS,
@@ -576,6 +596,17 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
                 "HTTP_PROCESSED_CLEARTEXT",
                 f"processed the request over cleartext and answered HTTP {status}",
             )
+        # A redirect is the observation itself. An answer served or processed is the API's
+        # only when the plain-HTTP listener is its own: the same answer as over HTTPS shows it.
+        same_answer = https is not None and fingerprint_of(record) == fingerprint_of(https)
+        confidence = (
+            Confidence.CERTAIN
+            if category == ResponseCategory.REDIRECT
+            or (same_answer and (status or 0) < _SERVER_ERROR)
+            else Confidence.FIRM
+        )
+        if confidence != Confidence.CERTAIN:
+            why += " (another answer than over HTTPS: this assumes the listener is the API's own)"
         self._judge(
             record,
             store,
@@ -592,7 +623,7 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
                     "allowed only on endpoints meant for a browser (OWASP ASVS v5.0.0-4.1.2, "
                     "RFC 9110 section 4.2.2)."
                 ),
-                confidence=Confidence.CERTAIN,
+                confidence=confidence,
                 references=list(_REFS_HTTP),
             ),
         )
@@ -687,11 +718,10 @@ class Test15InsecureCredentialTransport(BaseTest[Test15Params]):
                     detail=(
                         f"The HSTS header on GET {probe_path} is {value!r}: it has a sufficient "
                         "max-age but no includeSubDomains, so a subdomain served over HTTP is not "
-                        "protected (ASVS v5.0.0-3.4.1). Add includeSubDomains unless a subdomain "
-                        "is deliberately HTTP-only. Reported at lower confidence: a bounded "
-                        "max-age already forces HTTPS on this host."
+                        "protected (ASVS v5.0.0-3.4.1, which asks for it from Level 2). Add "
+                        "includeSubDomains unless a subdomain is deliberately HTTP-only."
                     ),
-                    confidence=Confidence.FIRM,
+                    confidence=Confidence.CERTAIN,
                     references=list(_REFS_HSTS),
                 ),
             )

@@ -62,6 +62,18 @@ sub_tests:
       lab: forgejo-kong
       variant: kong-4-orgs-key-auth
 
+    - id: NOT_VERIFIABLE/REFUSED_BY_GATEWAY
+      situation: 'the body is answered, not with `413`, by the gateway''s own refusal of an unrouted path (what
+        its no-route answer looks like): the route that carries the limit was not matched, so the body never met
+        a size check'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: REFUSED_BY_GATEWAY
+      how: the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route
+        404 (the same answer an unrouted path gets)
+      lab: forgejo-kong
+      variant: kong-4-4-writes-unrouted
+
   chunked_body_rejected:
 
     - id: ENFORCED/SIZE_LIMIT_ENFORCED
@@ -121,6 +133,18 @@ sub_tests:
         a credential, with user_a''s Forgejo token, and with the forged one'
       lab: forgejo-kong
       variant: kong-4-orgs-key-auth
+
+    - id: NOT_VERIFIABLE/REFUSED_BY_GATEWAY
+      situation: 'the chunked body is answered, not with `413`, by the gateway''s own refusal of an unrouted path
+        (what its no-route answer looks like): the route that carries the limit was not matched, so the body never
+        met a size check'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: REFUSED_BY_GATEWAY
+      how: the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route
+        404 (the same answer an unrouted path gets), the body sent in chunks
+      lab: forgejo-kong
+      variant: kong-4-4-writes-unrouted
 
   any_sub_test:
 

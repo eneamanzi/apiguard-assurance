@@ -39,7 +39,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Sequence
 from typing import NamedTuple
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
@@ -511,7 +511,15 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             auth = auth_parts(target, context, ROLE_USER_A)
             headers, params = dict(auth.headers), dict(auth.params)
             enabled = [c for c in _CATEGORIES if c in cfg.payload_categories]
-            self._leaves = context if endpoint.resource is None else None
+            # What an accepted URL creates goes with the resource when the endpoint
+            # lives under it (a repository's webhooks: its path names the resource's
+            # values); an endpoint that only takes a value in its body leaves its
+            # objects behind, and they are named.
+            self._leaves = (
+                context
+                if endpoint.resource is None or not placeholder_names(endpoint.path)
+                else None
+            )
             try:
                 values = self._resource_values(target, context, client, endpoint)
             except (ResourceSetupError, SecurityClientError) as exc:
@@ -704,7 +712,9 @@ class Test72SSRFPrevention(BaseTest[Test72Params]):
             return False, category_of(record) == ResponseCategory.UPSTREAM_UNAVAILABLE
         if situation == _SITUATION_ACCEPTED:
             body = record.response_body or ""
-            if series.reflects and any(marker in body for marker in _METADATA_MARKERS):
+            if series.reflects and any(
+                marker in _without_url(body, payload.url) for marker in _METADATA_MARKERS
+            ):
                 self._judge(
                     record,
                     store,
@@ -924,3 +934,17 @@ def _classify_rejection(url: str, body: str) -> str:
 def _matches(lowered_body: str, keywords: Sequence[str]) -> bool:
     """True when any keyword is a substring of the already-lowercased body."""
     return any(keyword in lowered_body for keyword in keywords)
+
+
+def _without_url(body: str, url: str) -> str:
+    """
+    The body without the submitted URL, in the three spellings an answer echoes it.
+
+    Several payload URLs hold a metadata marker themselves (`security-credentials`,
+    `computeMetadata`): an endpoint that repeats the URL it was given would show the
+    marker without having fetched anything.
+    """
+    spellings = (url, url.replace("/", "\\/"), quote(url, safe=""), quote(url))
+    for spelling in spellings:
+        body = body.replace(spelling, "")
+    return body

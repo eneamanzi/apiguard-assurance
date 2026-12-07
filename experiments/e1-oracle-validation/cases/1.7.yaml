@@ -92,8 +92,9 @@ sub_tests:
   repeated_attempts:
 
     - id: ENFORCED/ATTEMPTS_LIMITED
-      situation: a `429`, or the refusal status a gateway limit states (APISIX's `503`) after other answers, within
-        the attempts
+      situation: a `429`, or the refusal status a rate limit of the login's routes states (APISIX's `503`) after
+        other answers, within the attempts; a `429` counts only after an earlier login request of the test got another
+        answer
       expected:
         outcome: ENFORCED
         detail: ATTEMPTS_LIMITED
@@ -101,6 +102,17 @@ sub_tests:
         and the six comparison attempts pass, a later attempt gets Kong''s 429'
       lab: forgejo-kong
       variant: kong-1-7-login-rate-limit
+
+    - id: NOT_VERIFIABLE/THROTTLED_BEFORE_ATTEMPTS
+      situation: 'a `429` to the first login request of the test: the attempts did not trigger it (a budget earlier
+        traffic filled answers it), so nothing is known of a limit on the login'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: THROTTLED_BEFORE_ATTEMPTS
+      how: 'a temporary route on POST ~/api/v1/users/[^/]+/tokens$ answers 429 to every request after the engine''s
+        login: the first login request of the test gets a 429'
+      lab: forgejo-kong
+      variant: kong-1-7-login-429
 
     - id: ENFORCED/ATTEMPTS_BLOCKED
       situation: three consecutive answers alike and unlike the normal one, by status or masked body

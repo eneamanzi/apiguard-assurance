@@ -159,8 +159,9 @@ _ORACLE: tuple[OracleCase, ...] = (
         detail="SUNSET_NOT_A_DATE",
     ),
     OracleCase(
-        when="a path without parameters answers like a random sibling: the operation is gone",
-        outcome=Outcome.NOT_APPLICABLE,
+        when="a path without parameters answers like a random sibling: the operation is gone "
+        "(a missing route cannot be told from a removed one, and either is switched off)",
+        outcome=Outcome.ENFORCED,
         detail="NOT_SERVED",
     ),
     OracleCase(
@@ -363,7 +364,7 @@ class Test03DeprecatedOperations(BaseTest):
             # On a path with parameters the siblings are random objects of the
             # same route: answering like them may be the operation gone or the
             # seeded object not found, so it is not NOT_APPLICABLE there.
-            outcome = Outcome.NOT_VERIFIABLE if parametric else Outcome.NOT_APPLICABLE
+            outcome = Outcome.NOT_VERIFIABLE if parametric else Outcome.ENFORCED
             detail = "OBJECT_OR_OPERATION_ABSENT" if parametric else "NOT_SERVED"
             self._judge(
                 record, store, _SUB_DEPRECATED, outcome, detail, reference_responses=(point,)

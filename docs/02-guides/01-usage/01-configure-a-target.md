@@ -346,9 +346,9 @@ read-only first:
 
 | Effect | What it does to the target | Tests |
 |---|---|---|
-| `READ_ONLY` | Reads only: no state of the target changes | `0.2`, `0.3`, `0.4`, `1.2`, `1.3`, `1.5`, `1.6`, `2.1`, `2.4`, `3.3`, `4.2`, `4.3`, `5.1`, `6.2`, `6.4`, `ext.1.5.testssl` |
+| `READ_ONLY` | Reads only: no state of the target changes | `0.2`, `0.3`, `0.4`, `1.2`, `1.3`, `1.5`, `1.6`, `2.1`, `2.4`, `3.3`, `4.2`, `4.3`, `5.1`, `6.2`, `6.4` |
 | `CHANGES_DATA` | Creates, modifies or deletes data on the target | `1.1`, `1.4`, `2.2`, `2.5`, `6.1`, `7.1`, `7.2`, `7.4` |
-| `STRESSES_TARGET` | Bursts of requests, or payloads that can degrade the target | `0.1`, `1.7`, `4.1`, `4.4`, `7.3`, `ext.0.1.ffuf`, `ext.3.1.schemathesis` |
+| `STRESSES_TARGET` | Bursts of requests, or payloads that can degrade the target | `0.1`, `1.7`, `4.1`, `4.4`, `7.3`, `ext.0.1.ffuf`, `ext.1.5.testssl`, `ext.3.1.schemathesis` |
 
 <!-- [[[end]]] -->
 

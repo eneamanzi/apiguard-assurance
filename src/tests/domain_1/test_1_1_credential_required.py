@@ -116,6 +116,10 @@ _MALFORMED_VALUES: tuple[tuple[str, str], ...] = (
     ("ARBITRARY_STRING", "zqxv-not-a-credential"),
 )
 
+# The two cases that vary the spelling of the header's name (the arbitrary string under
+# another case): judged only when the arbitrary string under the exact name was refused.
+_HEADER_CASE_VARIANTS: frozenset[str] = frozenset({"HEADER_LOWERCASE", "HEADER_UPPERCASE"})
+
 # The fallback placement, when the configuration declares none.
 _FALLBACK_HEADER: str = "Authorization"
 _FALLBACK_PREFIX: str = "Bearer "
@@ -230,10 +234,12 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_MALFORMED,
-        when="a credential that cannot be valid is served (`2xx`) where none is refused",
+        when="a credential that cannot be valid is served (`2xx`) where none is refused (assuming "
+        "the `2xx` is the operation served, not an error envelope); the two spellings of the "
+        "header's name are judged only when the arbitrary string under the exact name was refused",
         outcome=Outcome.VIOLATION,
         detail="ACCEPTED_",
-        confidence=Confidence.CERTAIN,
+        confidence=Confidence.FIRM,
         members=(
             "EMPTY_CREDENTIAL",
             "WORD_NULL",
@@ -265,10 +271,11 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_VARIANTS,
-        when="a variant is served (`2xx`) without a credential where the path itself is refused",
+        when="a variant is served (`2xx`) without a credential where the path itself is refused "
+        "(assuming the variant reaches the same operation, not another route)",
         outcome=Outcome.VIOLATION,
         detail="SERVED_AS_",
-        confidence=Confidence.CERTAIN,
+        confidence=Confidence.FIRM,
         members=(
             "UPPER_SEGMENT",
             "TRAILING_SLASH",
@@ -454,8 +461,15 @@ class Test11CredentialRequired(BaseTest):
             # frameworks give it before authentication.
             self._judge(record, store, _SUB_NONE, Outcome.NOT_VERIFIABLE, "OPTIONS_ANSWERED")
             return
+        # A path with parameters: its random siblings are the same route, so an
+        # operation that serves every object would read as a catch-all; the
+        # comparison is with paths of the same shape outside the route.
         similarity = context.references.same_as_unknown(
-            record, endpoint.path, None, endpoint.parameters
+            record,
+            endpoint.path,
+            None,
+            endpoint.parameters,
+            outside_route="{" in endpoint.path,
         )
         if similarity == Similarity.SAME_AS_UNKNOWN:
             # Random paths get the same 2xx (a catch-all, a single-page app
@@ -574,7 +588,12 @@ class Test11CredentialRequired(BaseTest):
         """
         method = endpoint.method.upper()
         path = resolve_path_with_seed(endpoint.path, target.path_seed)
+        arbitrary_accepted = False
         for detail, parts in _malformed_credentials(target):
+            if detail in _HEADER_CASE_VARIANTS and arbitrary_accepted:
+                # A control that only checks a credential is there accepts every spelling
+                # of the header: the arbitrary string already named that defect once.
+                continue
             # Values written in this test, not secrets: shown in the evidence as
             # sent (an Authorization header is otherwise always redacted, so a
             # reader could not tell which probe was sent).
@@ -597,6 +616,7 @@ class Test11CredentialRequired(BaseTest):
                 # malformed one with 400).
                 self._judge(record, store, _SUB_MALFORMED, Outcome.ENFORCED, "CREDENTIAL_REFUSED")
                 continue
+            arbitrary_accepted = arbitrary_accepted or detail == "ARBITRARY_STRING"
             self._judge(
                 record,
                 store,
@@ -609,9 +629,10 @@ class Test11CredentialRequired(BaseTest):
                         f"{method} {endpoint.path} refuses a request with no credential, and "
                         f"answered HTTP {record.response_status_code} to one carrying "
                         f"{_shown(parts)}. The control checks that the credential is there, not "
-                        "what it holds, so any string passes it."
+                        "what it holds, so any string passes it (this assumes the 2xx is the "
+                        "operation served and not an error envelope answered with 200)."
                     ),
-                    confidence=Confidence.CERTAIN,
+                    confidence=Confidence.FIRM,
                 ),
             )
 
@@ -678,9 +699,10 @@ class Test11CredentialRequired(BaseTest):
                         f"{variant.path} ({variant.kind.value}) answered HTTP "
                         f"{record.response_status_code} without one. The control is attached to "
                         "the path as written, and the target routes another spelling of it to "
-                        "the same operation: normalise the path before applying the control."
+                        "the same operation (this assumes the variant reaches that operation and "
+                        "not another route): normalise the path before applying the control."
                     ),
-                    confidence=Confidence.CERTAIN,
+                    confidence=Confidence.FIRM,
                 ),
             )
 

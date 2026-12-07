@@ -78,6 +78,8 @@ _RULE_PRIVILEGED: str = "privileged_endpoints"
 # The sub-tests, in the order the page lists them.
 _SUB_REFUSES: str = "privileged_function_refuses_user"
 _SUB_METHOD: str = "method_not_confused"
+_ANONYMOUS_UNCLEAR: str = "ANONYMOUS_NOT_JUDGEABLE"
+_ALL_SERVED: str = "ALL_METHODS_SERVED"
 
 # The methods probed on a privileged operation: the safe ones. A destructive
 # method (POST, PUT, PATCH, DELETE) is never sent (rule 5): it would change the
@@ -153,6 +155,15 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_REFUSES,
+        when="user_a is served an operation the specification declares public, and the anonymous "
+        "request gets an answer that is neither served nor a refusal (a redirect, a method not "
+        "allowed, an invalid request): whether the operation is protected in practice is not "
+        "known",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_ANONYMOUS_UNCLEAR,
+    ),
+    OracleCase(
+        sub_test=_SUB_REFUSES,
         when="a destructive method of a privileged path, never sent",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="DESTRUCTIVE_NOT_PROBED",
@@ -181,13 +192,21 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_METHOD,
-        when="two or more protected safe methods of one privileged path agree",
+        when="two or more protected safe methods of one privileged path agree, all refusing user_a",
         outcome=Outcome.ENFORCED,
         detail="METHODS_CONSISTENT",
     ),
     OracleCase(
         sub_test=_SUB_METHOD,
-        when="no privileged path has two decided protected safe methods",
+        when="two or more safe methods of one privileged path all serve user_a: no role check "
+        "exists that a change of method could bypass (the violation is the first sub-test's)",
+        outcome=Outcome.NOT_APPLICABLE,
+        detail=_ALL_SERVED,
+    ),
+    OracleCase(
+        sub_test=_SUB_METHOD,
+        when="no privileged path has two decided protected safe methods (the documented ones, and "
+        "`HEAD` beside a documented `GET`)",
         outcome=Outcome.NOT_APPLICABLE,
         detail="SINGLE_SAFE_METHOD",
     ),
@@ -251,6 +270,7 @@ class Test21FunctionLevelAuthorization(BaseTest):
                 self._record(_SUB_METHOD, Outcome.NOT_APPLICABLE, "NO_PRIVILEGED_ENDPOINT")
                 return self._finish(message="No privileged operation found.")
             served: dict[str, dict[str, bool | None]] = {}
+            self._public: set[tuple[str, str]] = set()
             for method, path, requires_auth in privileged:
                 if method not in _SAFE_METHODS:
                     # A destructive method on a derived candidate is not sent
@@ -275,7 +295,18 @@ class Test21FunctionLevelAuthorization(BaseTest):
                 # A public operation is not compared: served to user_a because it is
                 # public, it says nothing about a privilege check another method of
                 # the path applies.
-                served.setdefault(path, {})[method] = verdict if requires_auth else None
+                served.setdefault(path, {})[method] = (
+                    None if (method, path) in self._public else verdict
+                )
+                if method == "GET" and verdict is not None and (method, path) not in self._public:
+                    # HEAD beside a documented GET: a safe method every general-purpose
+                    # server supports (RFC 9110 section 9.1), the usual way round a rule
+                    # written for GET. It joins the comparison of methods only.
+                    documented = {(m, p) for m, p, _ in privileged}
+                    if ("HEAD", path) not in documented:
+                        head = self._head_verdict(client, concrete, user_a)
+                        if head is not None:
+                            served[path]["HEAD"] = head
             self._judge_methods(target, served)
             return self._finish()
         except AuthenticationSetupError as exc:
@@ -361,18 +392,34 @@ class Test21FunctionLevelAuthorization(BaseTest):
             self._judge(record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, uninformative)
             return None
         if category == ResponseCategory.SERVED:
+            protected = requires_auth
+            if not requires_auth:
+                # Declared public: an anonymous request that is refused makes it
+                # protected in practice; one that says nothing leaves it open.
+                anonymous = self._anonymous_protected(client, store, method, concrete_path)
+                if anonymous is None:
+                    return None
+                protected = anonymous
             return self._served(
                 store,
                 context,
                 method,
                 template_path,
                 concrete_path,
-                requires_auth or _refused_anonymously(client, method, concrete_path, self.info.id),
+                protected,
                 admin,
                 record,
             )
         if category in _REFUSED or category == ResponseCategory.NOT_FOUND:
-            if not self._credential_confirmed(client, method, concrete_path, forged, category):
+            confirmed, silent = self._credential_confirmed(
+                client, method, concrete_path, forged, category
+            )
+            if silent is not None:
+                # The control got an answer that says nothing (a reset, a 429, a 5xx):
+                # whether user_a's credential was accepted is not known (rule 4).
+                self._judge(record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, silent)
+                return None
+            if not confirmed:
                 self._judge(
                     record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, "CREDENTIAL_NOT_CONFIRMED"
                 )
@@ -401,9 +448,10 @@ class Test21FunctionLevelAuthorization(BaseTest):
         path: str,
         forged: RequestAuthParts,
         category: ResponseCategory,
-    ) -> bool:
+    ) -> tuple[bool, str | None]:
         """
         Whether user_a's refusal can be about the role, not about the credential.
+
 
         Nothing else in the run proves that user_a's credential was accepted (a
         static token is stored as configured, and may have expired). The same
@@ -420,15 +468,20 @@ class Test21FunctionLevelAuthorization(BaseTest):
             category: The category of user_a's answer.
 
         Returns:
-            True when the refusal can be counted.
+            (True when the refusal can be counted, the reason the control said nothing: an
+            answer of an unavailable, throttled or silent target, else None).
         """
         record = _send(client, method, path, forged, self.info.id)
-        if record is not None:
-            self._step(record)
-        control = category_of(record) if record is not None else None
+        if record is None:
+            return False, "NO_RESPONSE"
+        self._step(record)
+        silent = self._uninformative(record, _SUB_REFUSES)
+        if silent is not None:
+            return False, silent
+        control = category_of(record)
         if control not in _CONTROL_REFUSALS:
-            return category != ResponseCategory.UNAUTHENTICATED
-        return category != control
+            return category != ResponseCategory.UNAUTHENTICATED, None
+        return category != control, None
 
     def _served(
         self,
@@ -445,6 +498,7 @@ class Test21FunctionLevelAuthorization(BaseTest):
         if not requires_auth:
             # A public endpoint (whatever its path): whether it should require a
             # credential at all is 1.1's question, not a privilege escalation.
+            self._public.add((method, template_path))
             self._judge(record, store, _SUB_REFUSES, Outcome.NOT_APPLICABLE, "PUBLIC_ENDPOINT")
             return True
         control = (
@@ -504,6 +558,55 @@ class Test21FunctionLevelAuthorization(BaseTest):
         self._judge(record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, "ENDPOINT_NOT_CONFIRMED")
         return None
 
+    def _anonymous_protected(
+        self, client: SecurityClient, store: EvidenceStore, method: str, path: str
+    ) -> bool | None:
+        """
+        Whether an operation the specification declares public refuses an anonymous request.
+
+        A refusal (401, 403) or a `404` to an anonymous caller while user_a is served
+        makes the operation protected in practice: not PUBLIC_ENDPOINT. An answer that
+        says nothing, or that is neither served nor a refusal, decides nothing.
+
+        Returns:
+            True when protected, False when served anonymously (public), None when
+            not decided (NOT_VERIFIABLE recorded).
+        """
+        record = _send(client, method, path, RequestAuthParts(), self.info.id)
+        if record is None:
+            self._record(_SUB_REFUSES, Outcome.NOT_VERIFIABLE, "NO_RESPONSE")
+            return None
+        category = category_of(record)
+        if category == ResponseCategory.SERVED:
+            self._step(record)
+            return False
+        if category in _REFUSED or category == ResponseCategory.NOT_FOUND:
+            self._step(record)
+            return True
+        reason = self._uninformative(record, _SUB_REFUSES) or _ANONYMOUS_UNCLEAR
+        self._judge(record, store, _SUB_REFUSES, Outcome.NOT_VERIFIABLE, reason)
+        return None
+
+    def _head_verdict(
+        self, client: SecurityClient, concrete_path: str, user_a: RequestAuthParts
+    ) -> bool | None:
+        """
+        user_a's answer to HEAD on a privileged GET path: True served, False refused.
+
+        None when it decides nothing (not allowed, not found, an answer that says
+        nothing): it then stays out of the comparison of methods.
+        """
+        record = _send(client, "HEAD", concrete_path, user_a, self.info.id)
+        if record is None:
+            return None
+        self._step(record)
+        category = category_of(record)
+        if category == ResponseCategory.SERVED:
+            return True
+        if category in _REFUSED:
+            return False
+        return None
+
     def _judge_methods(
         self, target: TargetContext, served: dict[str, dict[str, bool | None]]
     ) -> None:
@@ -546,7 +649,10 @@ class Test21FunctionLevelAuthorization(BaseTest):
                 )
             elif len(decided) > 1:
                 any_judged = True
-                self._record(_SUB_METHOD, Outcome.ENFORCED, "METHODS_CONSISTENT")
+                if all(decided.values()):
+                    self._record(_SUB_METHOD, Outcome.NOT_APPLICABLE, _ALL_SERVED)
+                else:
+                    self._record(_SUB_METHOD, Outcome.ENFORCED, "METHODS_CONSISTENT")
         if not any_judged:
             self._record(_SUB_METHOD, Outcome.NOT_APPLICABLE, "SINGLE_SAFE_METHOD")
 
@@ -570,18 +676,6 @@ def _send(
     except SecurityClientError as exc:
         return exc.record
     return record
-
-
-def _refused_anonymously(client: SecurityClient, method: str, path: str, test_id: str) -> bool:
-    """
-    Whether the operation refuses a request with no credential (401, 403).
-
-    A specification without `security` marks nothing protected; an operation
-    that refuses an anonymous request while serving user_a is protected in
-    practice, not PUBLIC_ENDPOINT.
-    """
-    record = _send(client, method, path, RequestAuthParts(), test_id)
-    return record is not None and category_of(record) in _REFUSED
 
 
 def _admin_control(

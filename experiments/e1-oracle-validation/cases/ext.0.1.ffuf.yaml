@@ -4,8 +4,19 @@ sub_tests:
 
   undocumented_paths:
 
+    - id: NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN
+      situation: 'the candidate answers `401` or `403` unlike random siblings under its parent: something refuses
+        it specially (a deny rule, a WAF), no endpoint served'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: REFUSED_UNLIKE_UNKNOWN
+      how: a temporary Kong route GET ~/api/healthz$ lets ffuf's request through to Forgejo and answers the test's
+        re-verification 403, unlike random siblings (404)
+      lab: forgejo-kong
+      variant: kong-healthz-reverify-403
+
     - id: VIOLATION/UNDOCUMENTED_PATH/FIRM
-      situation: the candidate answers unlike random siblings under its parent
+      situation: the candidate answers unlike random siblings under its parent, neither refused nor not found
       expected:
         outcome: VIOLATION
         detail: UNDOCUMENTED_PATH

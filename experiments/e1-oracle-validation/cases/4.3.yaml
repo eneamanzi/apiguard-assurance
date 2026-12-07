@@ -35,6 +35,20 @@ sub_tests:
       lab: forgejo-kong
       variant: kong-4-3-no-healthchecks
 
+    - id: NOT_VERIFIABLE/NO_ROUTES
+      situation: 'neither, and the gateway states no route at all: an empty admin view (another or an empty instance),
+        whose backends are not the target''s'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: NO_ROUTES
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: environment
+        reason: an admin view with no route is another or an empty Kong instance; the lab has one gateway, and emptying
+          its routes also removes the path the tool downloads the specification from
+
     - id: NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE
       situation: neither in what was read, and a concept the gateway has could not be read
       expected:

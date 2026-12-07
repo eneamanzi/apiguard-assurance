@@ -241,6 +241,36 @@ class ActiveCheck(BaseModel):
         ge=0, description="Probe interval for unhealthy targets; 0 or None: not probed."
     )
     http_path: str | None = Field(description="Path of the probe request.")
+    unhealthy_http_failures: int | None = Field(
+        ge=0,
+        description=(
+            "Failed probes (HTTP) before a target is marked unhealthy; 0: not counted (Kong's "
+            "default); None: not stated, the gateway's own default applies."
+        ),
+    )
+    unhealthy_tcp_failures: int | None = Field(
+        ge=0, description="Failed probes (TCP) before unhealthy; 0: not counted; None: not stated."
+    )
+    unhealthy_timeouts: int | None = Field(
+        ge=0, description="Probe timeouts before unhealthy; 0: not counted; None: not stated."
+    )
+    healthy_successes: int | None = Field(
+        ge=0,
+        description=(
+            "Successful probes before an unhealthy target is healthy again; 0: never (Kong's "
+            "default); None: not stated, the gateway's own default applies."
+        ),
+    )
+
+    @property
+    def counts_failures(self) -> bool:
+        """Whether a failed probe can mark a target unhealthy (a threshold above zero)."""
+        thresholds = (
+            self.unhealthy_http_failures,
+            self.unhealthy_tcp_failures,
+            self.unhealthy_timeouts,
+        )
+        return any(value is None or value > 0 for value in thresholds)
 
 
 class HealthCheck(BaseModel):
@@ -261,10 +291,14 @@ class HealthCheck(BaseModel):
         Whether an excluded target comes back by itself.
 
         Only active checks on unhealthy targets re-enable a target: passive
-        checks alone never do (Kong and APISIX documentation).
+        checks alone never do (Kong and APISIX documentation), and only when a
+        successful probe counts (Kong's `healthy.successes` defaults to 0, never).
         """
-        interval = self.active.unhealthy_interval_seconds if self.active is not None else None
-        return interval is not None and interval > 0
+        if self.active is None:
+            return False
+        interval = self.active.unhealthy_interval_seconds
+        successes = self.active.healthy_successes
+        return interval is not None and interval > 0 and (successes is None or successes > 0)
 
 
 class SigningPolicy(BaseModel):
@@ -367,6 +401,9 @@ class GatewayRoute(BaseModel):
         description="Paths the route exposes, and how each matches."
     )
     methods: tuple[str, ...] = Field(description="Allowed methods; empty means all.")
+    hosts: tuple[str, ...] = Field(
+        default=(), description="Hosts the route is restricted to; empty means any."
+    )
     backend: str | None = Field(
         description="Name of the backend the route sends to (same names as the other concepts)."
     )

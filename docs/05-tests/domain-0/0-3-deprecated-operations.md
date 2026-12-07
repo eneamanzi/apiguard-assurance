@@ -25,9 +25,14 @@
 
 ## 1. Guarantee
 
-An operation the specification marks `deprecated: true` is either switched off, answering `410 Gone`, or still
-served while declaring its own deadline: a `Sunset` date in the future (RFC 8594), and ideally the `Deprecation`
-date that RFC 9745 made a Standards Track header in March 2025. NIST SP 800-228 section 2.1 states the risk:
+An operation the specification marks `deprecated: true` is either switched off, answering `410 Gone` (or `405`, or, on
+a path without parameters, an answer like a random sibling's, `NOT_SERVED`: a missing route cannot be told from a
+removed one, and either is switched off), or still served while declaring its own deadline: a `Sunset` date in the future (RFC 8594), and
+ideally the `Deprecation` date that RFC 9745 made a Standards Track header in March 2025. Neither RFC makes the
+headers mandatory (RFC 9745 section 4: the Sunset header field "can be used in addition"): requiring a declared
+deadline is the test's reading of OWASP API9:2023 ("no retirement plan for each API version") and of NIST SP 800-228
+REC-API-4.4 (strategies for deprecation and sunsetting), applied to what the operation's caller receives. NIST SP
+800-228 section 2.1 states the risk:
 deprecated APIs "may have been replaced or superseded by newer systems but have not yet been entirely removed" and
 "risk falling behind the latest security policies and protections".
 
@@ -80,7 +85,7 @@ nothing about what an operation returns.
 | served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date that has passed | `VIOLATION/PAST_SUNSET_STILL_SERVED` | FIRM |
 | served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` date in the future | `ENFORCED/SUNSET_DECLARED` | - |
 | served or validated (`2xx`, `4xx` invalid) unlike a random sibling, with a `Sunset` that is not an HTTP-date | `NOT_VERIFIABLE/SUNSET_NOT_A_DATE` | - |
-| a path without parameters answers like a random sibling: the operation is gone | `NOT_APPLICABLE/NOT_SERVED` | - |
+| a path without parameters answers like a random sibling: the operation is gone (a missing route cannot be told from a removed one, and either is switched off) | `ENFORCED/NOT_SERVED` | - |
 | a path with parameters answers like a random object: the operation gone, or the seeded object not found | `NOT_VERIFIABLE/OBJECT_OR_OPERATION_ABSENT` | - |
 | refused (`401`, `403`) without a credential and with user_a's, or without and no user_a account | `NOT_VERIFIABLE/REFUSED_BEFORE_ANSWER` | - |
 | a redirect, a `404` unlike a random sibling, or a rare status never decisive alone (1xx, `304`, `408`, `418`, ...) | `NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | - |
@@ -120,7 +125,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `deprecated_operations/VIOLATION/PAST_SUNSET_STILL_SERVED/FIRM` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: Wed, 01 Jan 2020 00:00:00 GMT' to Forgejo's answer | OK |
 | `deprecated_operations/ENFORCED/SUNSET_DECLARED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: Sat, 31 Dec 2099 23:59:59 GMT' to Forgejo's answer | OK |
 | `deprecated_operations/NOT_VERIFIABLE/SUNSET_NOT_A_DATE` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: soon' to Forgejo's answer | OK |
-| `deprecated_operations/NOT_APPLICABLE/NOT_SERVED` | forgejo-kong: the run reads a local copy of Forgejo's specification with one added operation without path parameters, GET /api/v1/apiguard-deprecated-probe marked deprecated, that Forgejo does not serve: it answers 404 like its random sibling | OK |
 | `deprecated_operations/NOT_VERIFIABLE/OBJECT_OR_OPERATION_ABSENT` | forgejo-kong: a temporary Kong route on times/<any> (the deprecated read and its random siblings) answers the same fixed 404 itself | OK |
 | `deprecated_operations/NOT_VERIFIABLE/REFUSED_BEFORE_ANSWER` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 401 itself, with or without user_a's credential | OK |
 | `deprecated_operations/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 302 to https://localhost:8443/ itself | OK |
@@ -131,6 +135,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 500 itself | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) sleeps 7 s before proxying, and the run's read timeout is 5 s | OK |
+| `deprecated_operations/NOT_APPLICABLE/NOT_SERVED` | forgejo-kong: the run reads a local copy of Forgejo's specification with one added operation without path parameters, GET /api/v1/apiguard-deprecated-probe marked deprecated, that Forgejo does not serve: it answers 404 like its random sibling | OK |
 
 <!-- [[[end]]] -->
 
@@ -145,11 +150,21 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 ## 5. Limitations
 
 - A parametric path needs a value in `path_seed` for each of its parameters.
+- Only path parameters are filled: an operation that needs a query parameter or a body answers `4xx`, and its
+  headers are judged on that answer, which a framework may send before the code that adds `Deprecation` and
+  `Sunset`.
+- An operation hidden behind a `404` to anonymous callers is not retried with user_a (only a `401` or `403` is): on a
+  path without parameters it reads as not served.
 - No primary CWE: the catalogue holds no entry describing an API operation still served after being deprecated.
   The guarantee rests on the standards above.
 
 Other ways the guarantee can be violated, not verified here:
 
+- **Deadline declared elsewhere.** A retirement date published in the documentation, in a specification extension or
+  behind a `Link rel="deprecation"` is not read: only the `Sunset` header counts, so such an operation is reported
+  without a deadline.
+- **Deprecated parameter or field.** OpenAPI also marks parameters and schema properties `deprecated: true`: only
+  whole operations are examined.
 - **Deprecated in fact, not in the specification.** An operation deprecated in practice but not marked
   `deprecated: true`, or one the server flags with `Deprecation` while the specification does not, is invisible here:
   only marked operations are examined, and finding the others needs a probe of the whole documented surface.
@@ -168,7 +183,7 @@ Other ways the guarantee can be violated, not verified here:
 - RFC 9745, The Deprecation HTTP Response Header Field: https://www.rfc-editor.org/rfc/rfc9745.html
 - RFC 8594, The Sunset HTTP Header Field: https://www.rfc-editor.org/rfc/rfc8594.html
 - RFC 9110 section 15.5.11, 410 Gone: https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.11
-- NIST SP 800-228 sections 2.1 and 3.1.1 (REC-API-4.4): https://doi.org/10.6028/NIST.SP.800-228
+- NIST SP 800-228 sections 2.1 and 3.1.1 (REC-API-4.4): https://doi.org/10.6028/NIST.SP.800-228-upd1
 
 ## 7. Inputs
 

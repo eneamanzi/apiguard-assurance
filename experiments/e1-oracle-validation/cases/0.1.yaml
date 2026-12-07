@@ -35,7 +35,8 @@ sub_tests:
       variant: kong-0-1-served-routes
 
     - id: VIOLATION/UNDECLARED_METHOD_HANDLED/FIRM
-      situation: a path with parameters serves the method (`2xx`) on a random object
+      situation: a path with parameters serves the method (`2xx`) on a random object, and a path of the same shape
+        outside the route is not served alike (a catch-all would serve both)
       expected:
         outcome: VIOLATION
         detail: UNDECLARED_METHOD_HANDLED
@@ -166,18 +167,19 @@ sub_tests:
       lab: forgejo-kong
       variant: none
 
-    - id: VIOLATION/UNDOCUMENTED_VERSION/TENTATIVE
-      situation: answers unlike a random version, neither not found nor refused
+    - id: VIOLATION/UNDOCUMENTED_VERSION/FIRM
+      situation: answers unlike a random version, neither not found, nor refused, nor a redirect
       expected:
         outcome: VIOLATION
         detail: UNDOCUMENTED_VERSION
-        confidence: TENTATIVE
+        confidence: FIRM
       how: a Kong route ~/api/v2/orgs$ answers 200, while random versions reach Forgejo and get its 404
       lab: forgejo-kong
       variant: kong-0-1-served-routes
 
     - id: NOT_VERIFIABLE/VERSION_UNCLEAR
-      situation: 'not found or refused unlike a random version: the version may exist without this path'
+      situation: 'not found, refused or redirected unlike a random version: the version may exist without this path,
+        or be retired by a redirect to the current one'
       expected:
         outcome: NOT_VERIFIABLE
         detail: VERSION_UNCLEAR
@@ -248,12 +250,13 @@ sub_tests:
       lab: forgejo-kong
       variant: none
 
-    - id: VIOLATION/ROUTE_NOT_DOCUMENTED/CERTAIN
-      situation: an enabled route with a path under which no documented path falls
+    - id: VIOLATION/ROUTE_NOT_DOCUMENTED/FIRM
+      situation: an enabled route with a path under which no documented path falls (assuming the gateway serves
+        only this API)
       expected:
         outcome: VIOLATION
         detail: ROUTE_NOT_DOCUMENTED
-        confidence: CERTAIN
+        confidence: FIRM
       how: 'the lab as built: hmac-audit-route (/hmac-audit-probe-not-a-real-path) has no documented path under
         it'
       lab: forgejo-kong

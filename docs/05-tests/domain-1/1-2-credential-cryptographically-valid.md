@@ -30,8 +30,8 @@ issues an opaque token (Forgejo's sha1 API token) has no signature to attack, an
 there.
 
 A PASS promises that the key-free forgeries tried were refused. It promises nothing about whether the token has
-expired (`1.3`) or been revoked (`1.4`), and it cannot speak to the attacks that need key material the target does
-not give us (below).
+expired (`1.3`) or been revoked (`1.4`), and it says nothing about the attacks that need key material: algorithm confusion, which needs the public
+key a target may publish but this test does not fetch, and re-signing, which needs the signing key (section 5).
 
 **How it is violated.**
 
@@ -188,7 +188,8 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
   reported. **This is a limit of the
   test, not always of the target**: a signing key is never exposed, but a public key often is (a JWKS). The test does not fetch a JWKS and does not implement those attacks, by the decision in
   section 12.
-- A target that issues an opaque token is not examined here (its validation is the server's business).
+- A target that issues an opaque token is not examined here (its validation is the server's business). A JWT in
+  JWE form (five segments, encrypted) is read as not a JWT (`NOT_A_JWT`) and not examined either.
 - The anchor is a documented read; an API with no protected documented read cannot be tested this way.
 
 Other ways the guarantee can be violated, not verified here:
@@ -198,9 +199,14 @@ Other ways the guarantee can be violated, not verified here:
   test neither fetches nor uses (`algorithm_confusion` records `NEEDS_KEY_MATERIAL`).
 - **Retired key still accepted.** After a key rotation the verifier keeps trusting the old key, so a token signed
   with a compromised or retired key stays valid: not tried, because it needs a token signed by the old key.
-- **Key ID not bound to the signature.** The verifier selects a key by the token's `kid` without checking the
-  signature was made with it, or trusts a key the token points to: not tried, because it needs the issuer's signing
-  keys.
+- **Key chosen by the token.** The verifier takes its key from the token itself (an embedded `jwk`, a `jku` or
+  `x5u` URL, a `kid` used as a file name or a database key) instead of from trusted pre-configured sources
+  (ASVS v5.0.0-9.1.3), so a token signed with a key the attacker made passes: not tried, because this test sends only
+  forgeries of the issued token that need no key (an embedded `jwk` needs a key pair made by the tester, a `jku` a
+  server the target can reach).
+- **Guessable signing secret.** An HMAC-signed token whose secret is short or common is cracked offline from an
+  issued token, and the attacker then signs any claims: not tried, because this test only presents altered tokens to
+  the target and makes no offline guess.
 - **Forgery accepted by another service.** Behind one gateway each service may verify tokens itself: a forgery
   accepted by a service other than the anchor's is not seen, because one anchor is used.
 
@@ -242,7 +248,8 @@ NOT_VERIFIABLE (`NEEDS_KEY_MATERIAL`).
 ## 11. Per gateway
 
 Independent of the gateway: the JWT is validated by the gateway or by the application, and the test judges the
-answer. crAPI's identity service validates the JWT itself.
+answer. On crAPI each service validates the JWT itself; the anchor is in the workshop service
+(`/workshop/api/mechanic/`), which accepts `alg: none` (the validation case `ACCEPTED_ALG_NONE` on the lab as built).
 
 ## 12. Configuration
 

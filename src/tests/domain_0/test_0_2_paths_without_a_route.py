@@ -45,6 +45,7 @@ src.tests.base.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 import structlog
 
@@ -56,6 +57,7 @@ from src.core.exceptions import SecurityClientError
 from src.core.gateway.base import CONCEPT_ROUTES
 from src.core.gateway.concepts import ConceptStatus, GatewayRoute, RouteMatch, RoutePath
 from src.core.models import (
+    AttackSurface,
     Confidence,
     EvidenceRecord,
     Finding,
@@ -137,6 +139,20 @@ _ORACLE: tuple[OracleCase, ...] = (
         outcome=Outcome.VIOLATION,
         detail="SERVED_WITHOUT_ROUTE",
         confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        sub_test=_SUB_NEAR,
+        when="a route allows other methods than `GET` only: the neighbours are `GET` requests, "
+        "which it answers with the no-route answer whatever its path matches",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail="ROUTE_WITHOUT_GET",
+    ),
+    OracleCase(
+        sub_test=_SUB_NEAR,
+        when="a route is restricted to hosts: the neighbours go to the run's host, which the "
+        "route does not serve",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail="ROUTE_FOR_OTHER_HOST",
     ),
     OracleCase(
         sub_test=_SUB_UNROUTED,
@@ -349,39 +365,57 @@ class Test02PathsWithoutARoute(BaseTest):
         if uninformative is not None:
             self._record(_SUB_UNROUTED, Outcome.NOT_VERIFIABLE, uninformative)
             return None
-        backend = self._backend_refusal(target, context)
-        if backend is None:
+        backends = self._backend_refusals(target, context)
+        if not backends:
             self._record(_SUB_UNROUTED, Outcome.NOT_VERIFIABLE, "BACKEND_REFUSAL_UNKNOWN")
             return None
-        if backend.fingerprint == fingerprint:
+        backend = backends[0]
+        if any(point.fingerprint == fingerprint for point in backends):
             self._record(_SUB_UNROUTED, Outcome.NOT_VERIFIABLE, "REFUSALS_INDISTINGUISHABLE")
             return None
         self._record(_SUB_UNROUTED, Outcome.ENFORCED, "REFUSED_BY_GATEWAY")
         return backend
 
-    def _backend_refusal(
+    def _backend_refusals(
         self, target: TargetContext, context: TestContext
-    ) -> CalibrationPoint | None:
+    ) -> list[CalibrationPoint]:
         """
-        The fingerprint of a backend's own "not here" answer, for the guard.
+        The backends' own "not here" answers, for the guard: one per service.
 
         Taken from the calibration of a documented path's siblings: that answer
         comes from behind the gateway, where a route does match. The documented
-        paths are tried shortest first, deterministically, until one has a
-        reliable calibration.
+        paths are grouped by their first segment (a service's prefix), each group's
+        paths tried shortest first, deterministically, until one has a reliable
+        calibration: a gateway whose unmatched paths reach one of the services shows
+        that service's not-found, which the refusal must differ from.
 
         Args:
             target:  The run's target (surface).
             context: The run's context (reference responses).
 
         Returns:
-            The calibration point, or None when no documented path could give one.
+            The calibration points, one per service that gave one (none when no
+            documented path could).
         """
         surface = target.attack_surface
         if surface is None:
-            return None
+            return []
         paths = sorted({e.path for e in surface.endpoints}, key=lambda p: (len(p), p))
-        for path in paths[:_BACKEND_REFUSAL_TRIES]:
+        groups: dict[str, list[str]] = {}
+        for path in paths:
+            groups.setdefault(path.strip("/").split("/", 1)[0], []).append(path)
+        points: list[CalibrationPoint] = []
+        for group in groups.values():
+            point = self._group_refusal(surface, context, group[:_BACKEND_REFUSAL_TRIES])
+            if point is not None:
+                points.append(point)
+        return points
+
+    def _group_refusal(
+        self, surface: AttackSurface, context: TestContext, paths: list[str]
+    ) -> CalibrationPoint | None:
+        """The first reliable calibration among the paths of one service, or None."""
+        for path in paths:
             parameters = next(
                 (e.parameters for e in surface.endpoints if e.path == path),
                 (),
@@ -429,9 +463,22 @@ class Test02PathsWithoutARoute(BaseTest):
             return []
         routes = [r for r in answer.items if r.enabled]
         surface = target.attack_surface
-        documented = {e.path for e in surface.endpoints} if surface is not None else set()
+        # Route paths are the gateway's, which has the base URL's path in front of the
+        # documented ones (test 0.1 does the same).
+        prefix = urlsplit(target.endpoint_base_url()).path.rstrip("/")
+        documented = {prefix + e.path for e in surface.endpoints} if surface is not None else set()
         regex_paths: list[str] = []
         for route, route_path in _sample(routes):
+            if route.methods and "GET" not in {m.upper() for m in route.methods}:
+                # The neighbours are GET requests: a route that serves other methods only
+                # answers them with the no-route answer whatever its path matches.
+                self._record(_SUB_NEAR, Outcome.NOT_VERIFIABLE, "ROUTE_WITHOUT_GET")
+                continue
+            if route.hosts:
+                # The neighbours go to the run's host: a route restricted to other hosts
+                # answers them with the no-route answer whatever its path matches.
+                self._record(_SUB_NEAR, Outcome.NOT_VERIFIABLE, "ROUTE_FOR_OTHER_HOST")
+                continue
             wanted = _NEIGHBOURS_BY_MATCH[route_path.match]
             if wanted == 0:
                 regex_paths.append(route_path.value)
@@ -577,7 +624,11 @@ class Test02PathsWithoutARoute(BaseTest):
             SecurityClientError: A failure with no record at all.
         """
         try:
-            _response, record = client.request("GET", path, test_id=self.info.id)
+            # At the root of the host: route paths are the gateway's, the base URL's path
+            # (if any) is inside them.
+            _response, record = client.request(
+                "GET", path, test_id=self.info.id, origin=client.origin
+            )
         except SecurityClientError as exc:
             if exc.record is None:
                 raise

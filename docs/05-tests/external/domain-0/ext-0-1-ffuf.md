@@ -28,8 +28,10 @@
 ## 1. Guarantee
 
 Every endpoint that answers behind the gateway is documented in the OpenAPI specification (OWASP API9:2023): an
-undocumented path escapes review, rate limiting and authentication policies. This test searches for undocumented
-paths. A PASS promises that none of the paths tried answered unlike an unknown one; it does not promise that no
+undocumented path escapes review, and a control applied per documented operation, at the gateway or in the
+application, may not cover it. This test searches for undocumented paths. A PASS promises that, on the base paths
+where the search could tell (section 2.2), none of the paths ffuf proposed answered on re-verification as an
+existing path; it does not promise that no
 other undocumented path exists, nor anything about what a path does: whether it requires a credential is test
 1.1, whether it shows credentials test 6.4, whether the gateway forwards paths it has no route for test 0.2.
 
@@ -62,7 +64,9 @@ Calibration (`src/core/references.py`), measured once per run and shared by ever
   path that refuses an unknown path (401, 403, or a redirect) instead of reporting it missing hides its paths from an
   unauthenticated search, and is recorded `NOT_VERIFIABLE/SEARCH_BLIND` instead of counting as verified;
 - **each undocumented candidate** is compared with random siblings under its parent; a point whose two random
-  answers differ cannot judge.
+  answers differ cannot judge. The candidate is asked as ffuf found it (a trailing slash kept: a strict router may
+  serve only that spelling). A candidate that answers `401` or `403` unlike its siblings (a deny rule on dotfiles, a
+  WAF) is `NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN`: nothing shows an endpoint behind the refusal.
 
 No positive control: the test asks whether a path exists, not who may use it.
 
@@ -82,7 +86,8 @@ No positive control: the test asks whether a path exists, not who may use it.
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
-| the candidate answers unlike random siblings under its parent | `VIOLATION/UNDOCUMENTED_PATH` | FIRM |
+| the candidate answers `401` or `403` unlike random siblings under its parent: something refuses it specially (a deny rule, a WAF), no endpoint served | `NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN` | - |
+| the candidate answers unlike random siblings under its parent, neither refused nor not found | `VIOLATION/UNDOCUMENTED_PATH` | FIRM |
 | the candidate answers `404` or `410` in another shape (another component said not found) | `NOT_APPLICABLE/NOT_FOUND` | - |
 | the candidate answers like a random sibling (a false positive of ffuf) | `NOT_APPLICABLE/LIKE_UNKNOWN` | - |
 | the calibration of a base path or of a candidate's parent is unstable | `NOT_VERIFIABLE/CALIBRATION_UNSTABLE` | - |
@@ -149,6 +154,11 @@ No E2 campaign yet ([experiments](../../../../experiments/README.md)).
 
 Other ways the guarantee can be violated, not verified here:
 
+- **Path dropped by ffuf's own calibration.** ffuf (`-ac`) filters out every answer of the same size (or words, or
+  lines) as a random path, whatever its status: an existing path that answers with the not-found's body size (an
+  empty `401` beside an empty `404`) is never proposed, so never re-verified.
+- **Undocumented path shaped like a documented template.** A path that a documented template matches
+  (`/users/admin` beside `/users/{username}`) is taken as documented and not judged: it is only listed in a note.
 - **Undocumented path outside the lists.** A path no list holds is never tried: the search finds what the lists
   contain (a deeper list can be given as `wordlist`).
 - **Undocumented path hidden behind a not-found answer.** A path that answers "not found" without a credential (an

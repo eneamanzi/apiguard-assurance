@@ -29,7 +29,11 @@ from src.core.assessment_test import CONCEPT_NOT_ACCESSIBLE
 from src.core.client import SecurityClient
 from src.core.context import TargetContext, TestContext
 from src.core.evidence import EvidenceStore
-from src.core.gateway.base import CONCEPT_CIRCUIT_BREAKERS, CONCEPT_HEALTH_CHECKS
+from src.core.gateway.base import (
+    CONCEPT_CIRCUIT_BREAKERS,
+    CONCEPT_HEALTH_CHECKS,
+    CONCEPT_ROUTES,
+)
 from src.core.gateway.concepts import (
     CircuitBreaker,
     ConceptRead,
@@ -56,6 +60,9 @@ _SUB: str = "degradation_configured"
 _DETAIL_BREAKER: str = "CIRCUIT_BREAKER"
 _DETAIL_HEALTH_CHECK: str = "HEALTH_CHECK"
 _DETAIL_NONE: str = "NO_CIRCUIT_BREAKER"
+# The admin view holds no route: a view of another or an empty instance, not a
+# gateway that fronts backends without protection.
+_DETAIL_EMPTY_VIEW: str = "NO_ROUTES"
 _DETAIL_NOT_READ: str = CONCEPT_NOT_ACCESSIBLE
 
 _REFERENCES: tuple[Reference, ...] = (
@@ -83,6 +90,12 @@ _ORACLE: tuple[OracleCase, ...] = (
         outcome=Outcome.VIOLATION,
         detail=_DETAIL_NONE,
         confidence=Confidence.CERTAIN,
+    ),
+    OracleCase(
+        when="neither, and the gateway states no route at all: an empty admin view (another or an "
+        "empty instance), whose backends are not the target's",
+        outcome=Outcome.NOT_VERIFIABLE,
+        detail=_DETAIL_EMPTY_VIEW,
     ),
     OracleCase(
         when="neither in what was read, and a concept the gateway has could not be read",
@@ -175,6 +188,12 @@ class Test43CircuitBreakerAudit(BaseTest):
                     notes=[_not_read_note(unread, breakers, checks, ref_cb, ref_hc)]
                 )
 
+            routes = gateway.routes()
+            if routes.status == ConceptStatus.READ and not routes.items:
+                self._record_gateway_concept(target, store, CONCEPT_ROUTES, routes)
+                self._record(_SUB, Outcome.NOT_VERIFIABLE, _DETAIL_EMPTY_VIEW)
+                return self._finish(notes=[_empty_view_note()])
+
             self._record(
                 _SUB,
                 Outcome.VIOLATION,
@@ -184,7 +203,7 @@ class Test43CircuitBreakerAudit(BaseTest):
                     detail=(
                         "The gateway has no circuit breaker, and no health check that detects a "
                         "failing backend (the passive thresholds are zero and no active probe "
-                        "runs on healthy targets): when a backend fails, every request waits for "
+                        "counts a failure): when a backend fails, every request waits for "
                         "its timeout, the thread pool fills and one failing dependency cascades "
                         "to the whole gateway (OWASP API4:2023, ASVS v5.0.0-16.5.2). Configure a "
                         "circuit breaker, or a passive health check with a failure threshold "
@@ -230,19 +249,34 @@ def _passive_configured(item: HealthCheck) -> bool:
 
 def _actively_probed(item: HealthCheck) -> bool:
     """
-    An active health check that actually probes the healthy targets.
+    An active health check that probes the healthy targets and counts a failure.
 
     Kong answers with its defaults filled in, so the `active` record exists
     even where nothing is configured; an interval of zero means the target is
     never probed (concepts.ActiveCheck), so the record's presence proves
     nothing by itself. On APISIX an upstream without `checks` has no `active`
-    record at all.
+    record at all. A probe marks a target unhealthy only when a failure
+    threshold is above zero: Kong's defaults are 0 ("disabled"), and its
+    health checker ignores a failure whose threshold is 0.
     """
     active = item.active
     if active is None:
         return False
     interval = active.healthy_interval_seconds
-    return interval is not None and interval > 0
+    return interval is not None and interval > 0 and active.counts_failures
+
+
+def _empty_view_note() -> InfoNote:
+    """The note for an admin view that holds no route."""
+    return InfoNote(
+        title="Graceful degradation not verifiable: the gateway states no route",
+        detail=(
+            "The admin API answered, but it holds no route: it may be another or an empty "
+            "instance, so the absence of a circuit breaker or a health check says nothing about "
+            "the backends the target uses. Check that gateway.admin points to the gateway in "
+            "front of the target."
+        ),
+    )
 
 
 def _why(answer: ConceptRead[Any]) -> str:

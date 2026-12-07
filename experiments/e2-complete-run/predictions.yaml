@@ -13,7 +13,7 @@
     status: FAIL
     findings:
     - ROUTE_NOT_DOCUMENTED
-    why: gateway_route_drift records ROUTE_NOT_DOCUMENTED (CERTAIN) for an enabled route with no documented path under
+    why: gateway_route_drift records ROUTE_NOT_DOCUMENTED (FIRM, assuming the gateway serves only this API) for an enabled route with no documented path under
       it (docs/05-tests/domain-0/0-1-shadow-api-discovery.md:135, src/tests/domain_0/test_0_1_shadow_api_discovery.py:953-982),
       and Kong holds hmac-audit-route on /hmac-audit-probe-not-a-real-path (test-environments/forgejo-kong/kong/kong.yml:123-125);
       /api and the regex spec route are covered (kong.yml:42-44, 56-58; test_0_1:1016-1056). Forgejo answers undeclared
@@ -696,7 +696,7 @@
       database (models/repo/repo.go:132,135, UNIQUE(s) on OwnerID and LowerName); a request that passes the check
       while another inserts fails on that constraint and gets 500 (routers/api/v1/repo/fork.go:156-161, any error but
       "already exists" is 500). So at most one fork is accepted and the others 409 or 500; a 500 says nothing
-      (SERVER_ERROR, 7-3 page:82), so NOT_VERIFIABLE and the test INCONCLUSIVE. At the end there is one fork only: the
+      (SERVER_ERROR, 7-3 page:82), so NOT_VERIFIABLE and the test INCONCLUSIVE. At the end there is one fork only, so the
       guarantee in fact holds; the 500s show that the application check is passed under concurrency and that the
       unique name is what stops the duplicate. Uncertain, it depends on timing; a run where no request reaches the
       constraint is PASS (CONCURRENCY_SERIALIZED).
@@ -709,7 +709,7 @@
       (crapi-kong/config.yaml:88-94, 152-160). crAPI''s check of a prior claim and its write are not atomic, so more than
       max_successful 1 are accepted (7-3 page:68). Uncertain: it depends on timing, since the threads reach the server
       within a handshake, not at one instant (7-3 limitations). It also depends on the workshop upstream being healthy
-      when the test runs (last, STRESSES_TARGET), after 7.2''s 504 counted towards Kong''s passive check (kong.yml:96-103).'
+      when the test runs (with the stress tests, after the read-only ones), after 7.2''s 504 counted towards Kong''s passive check (kong.yml:96-103). The request sent alone after the burst is refused (the coupon is already claimed), so the finding is RACE_DOUBLE_EFFECT and not NOT_ONCE_ONLY (the lab as built, E1 case).'
   forgejo-apisix:
     status: INCONCLUSIVE
     uncertain: true
@@ -727,6 +727,10 @@
   crapi-kong:
     status: SKIP
     why: No webhook_endpoint in crapi-kong/config.yaml (domain_7 at lines 129-160 sets 7.1, 7.2 and 7.3 only).
+      crAPI has no receiver of signed deliveries. Its specification (test-environments/crapi-kong/crapi-openapi-spec.json,
+      identical to openapi-spec/crapi-openapi-spec.json at https://github.com/OWASP/crAPI/tree/700f03d) has no webhook,
+      callback or signature header among its 40 paths, and the repository at that commit names no webhook in its code
+      or docs (HMAC appears only in vendored database drivers, services/community/vendor).
   forgejo-apisix:
     status: SKIP
     why: No webhook_endpoint in forgejo-apisix/config.yaml (domain_7 at lines 193-234). Forgejo has no receiver of HMAC-signed

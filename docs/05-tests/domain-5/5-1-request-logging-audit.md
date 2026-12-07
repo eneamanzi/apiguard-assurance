@@ -150,9 +150,13 @@ Other ways the guarantee can be violated, not verified here:
   unnoticed: it needs the log stream too.
 - **Log injection.** A value with a line break writes a false entry that hides the attack or raises false alarms:
   it needs the log stream.
-- **Sensitive data in a body or in the application's logs.** A login body, or the application's own logs, holds a
-  password or token in clear: the body is not judged, and the application's logs are not in the gateway's
-  configuration.
+- **Sensitive data in a body or in the application's logs.** A login body, a token in a login answer, or the
+  application's own logs hold a credential in clear: bodies are not judged (APISIX's loggers ship them with
+  `include_req_body` and `include_resp_body`, which the adapter does not read), and the application's logs are not in
+  the gateway's configuration.
+- **Logs sent to an unsafe destination.** The shipper's destination is not judged: an endpoint on the gateway's own
+  host, one that does not answer, or one reached without TLS counts as a shipper (ASVS v5.0.0-16.4.3 asks for a
+  logically separate system reached securely).
 
 ## 6. Sources
 

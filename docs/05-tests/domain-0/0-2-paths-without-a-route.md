@@ -25,7 +25,8 @@
 
 ## 1. Guarantee
 
-The gateway answers a request whose path matches none of its routes itself, and does not forward it. What is
+The gateway answers itself, and does not forward, a request whose path is neither equal to nor, segment by segment,
+under one of its route paths. What is
 forwarded without a route arrives at a backend without the policies the gateway attaches to its routes
 (authentication, rate limiting, request signing), because those are configured per route.
 
@@ -34,7 +35,8 @@ path exists, and it says nothing about whether a path ought to exist (test `0.1`
 credential (test `1.1`), or about reaching the backend without the gateway at all (test `0.4`).
 
 NIST SP 800-228 REC-API-13 (section 3.2.1) asks that every request be validated against the API schema "before it
-is processed by the business logic"; a path with no route is not in the schema and must not reach it.
+is processed by the business logic"; a path the specification does not document cannot pass that validation, so it
+must not reach a backend unvalidated, which a request forwarded without a route does.
 
 **How it is violated.**
 
@@ -60,8 +62,8 @@ is processed by the business logic"; a path with no route is not in the schema a
 - **the gateway's own refusal** (`ReferenceResponses.gateway_refusal()`, measured once per run): two unauthenticated
   `GET` requests to random paths at the root. Unlike a calibration point it has no spoiling rule, because a refusal
   is what is being measured. Without it no verdict is given;
-- **a backend's own refusal**, from the calibration of the shortest documented paths, used as a guard: when the two
-  refusals cannot be told apart, a forwarded path would be indistinguishable from a refused one, and the test says
+- **the backends' own refusals**, one per service, from the calibration of its shortest documented paths, used as a
+  guard: when the gateway's refusal cannot be told apart from any of them, a forwarded path would be indistinguishable from a refused one, and the test says
   so instead of claiming a PASS.
 
 ### 2.3 Probes
@@ -105,6 +107,8 @@ is processed by the business logic"; a path with no route is not in the schema a
 
 | Case | Outcome / detail | Confidence |
 |---|---|---|
+| a route allows other methods than `GET` only: the neighbours are `GET` requests, which it answers with the no-route answer whatever its path matches | `NOT_VERIFIABLE/ROUTE_WITHOUT_GET` | - |
+| a route is restricted to hosts: the neighbours go to the run's host, which the route does not serve | `NOT_VERIFIABLE/ROUTE_FOR_OTHER_HOST` | - |
 | a neighbour of a route path (outside it by whole segments) is served (`2xx`) | `VIOLATION/SERVED_WITHOUT_ROUTE` | CERTAIN |
 | a neighbour answers unlike the gateway's refusal, neither `2xx` nor `401`, `403` | `VIOLATION/ANSWERED_WITHOUT_ROUTE` | FIRM |
 | no neighbour answered, and one got the gateway's refusal | `ENFORCED/REFUSED_BY_GATEWAY` | - |
@@ -184,6 +188,15 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - A route path matched by a regular expression is not interpreted: no neighbour is built for it, and a path counted
   as unrouted may be matched by one of them. The note names them.
 - A forwarded path far from every route is `ext.0.1.ffuf`'s business.
+- `unrouted_paths` tells the gateway's refusal from a backend's by comparing it with the not-found of the documented
+  paths of every service (one per first path segment: the shortest with a reliable calibration). A default backend
+  the specification does not document at all (a web front end), answering unknown paths with a not-found of its own
+  shape, is taken for the gateway's refusal (`ENFORCED`); only a catch-all that serves the random paths (`2xx`) is a
+  violation.
+- Every neighbour is a `GET` without a credential, sent to the run's host at the root (the base URL's path is not
+  prepended: route paths are the gateway's): a route restricted to other methods or to hosts is `NOT_VERIFIABLE`
+  (`ROUTE_WITHOUT_GET`, `ROUTE_FOR_OTHER_HOST`), as it would answer them with the no-route answer whatever its path
+  matches.
 - An over-matched route whose policy refuses every request is reported as not verifiable, not as a pass: the policy
   did apply, but nothing proves a backend would not have been reached without it.
 - A neighbour refused with `401`/`403` unlike the gateway's no-route answer proves a route matched it (the policies of that route ran), but it is `REFUSED_BEFORE_ROUTING`, not a finding.
@@ -206,7 +219,7 @@ Other ways the guarantee can be violated, not verified here:
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
-- NIST SP 800-228 section 3.2.1 (REC-API-13): https://doi.org/10.6028/NIST.SP.800-228
+- NIST SP 800-228 section 3.2.1 (REC-API-13): https://doi.org/10.6028/NIST.SP.800-228-upd1
 - CWE-183 Permissive List of Allowed Inputs: https://cwe.mitre.org/data/definitions/183.html
 
 ## 7. Inputs

@@ -24,9 +24,8 @@ With user_a's credential (when configured, and sent in a header or a cookie) it 
 reads only (GET), their path parameters fixed by path_seed; without it, it runs
 unauthenticated and every method the specification declares. In that run the
 writes are generated too: on a target that requires a credential for them
-nothing is created, which is the case on the three labs (every operation served
-without a credential there is a GET), but on an API with an unauthenticated
-write that write is exercised. The effect stays
+nothing is created, but a write the specification declares public is exercised
+with generated bodies (crAPI declares eight public POSTs, signup among them). The effect stays
 STRESSES_TARGET, the last slot of the run order: the vocabulary has no value
 for "stresses and may write", and an operator who cannot accept that disables
 the external tools. The deep injection confirmation (sqlmap,
@@ -124,9 +123,6 @@ _COMMAND_CHARS: int = 1000
 
 _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.ASVS, id="v5.0.0-2.2.1"),
-    # 16.5.3: fails gracefully when an exception occurs, what
-    # "no server error to a generated input" checks.
-    Reference(standard=Standard.ASVS, id="v5.0.0-16.5.3"),
     Reference(standard=Standard.NIST_SP, id="800-53r5", section="3.19"),
 )
 
@@ -351,7 +347,7 @@ class ExtTest31InputValidationSchemathesis(ExternalToolTest):
                     detail=(
                         f"Schemathesis found that {operation} answers a server error to a "
                         f"generated input: {detail}. The input reached code that does not handle "
-                        "it, instead of being rejected with a 4xx (CWE-20, ASVS v5.0.0-16.5.3, "
+                        "it, instead of being rejected with a 4xx (CWE-20, ASVS v5.0.0-2.2.1, "
                         "NIST SP 800-53 Rev.5 SI-10). Validate every input against its type, "
                         "format, range and pattern before the business logic."
                     ),

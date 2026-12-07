@@ -110,14 +110,11 @@ _TRACE_ECHO: re.Pattern[str] = re.compile(r"^\s*TRACE\s+/", re.IGNORECASE)
 # Answers that refuse TRACE outright.
 _TRACE_REFUSALS: frozenset[int] = frozenset({405, 501})
 
-# The methods that carry a body; an empty JSON object is sent with them.
-_BODY_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH"})
 # Values put in place of a template's parameters when a gateway route is a
 # regular expression (_route_covers): a number and a word.
 _REGEX_PARAMETER_SAMPLES: tuple[str, ...] = ("1", "a")
 # The methods that change something when they are accepted (_clean_up).
 _WRITE_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-_EMPTY_BODY: dict[str, object] = {}
 
 # The categories in which an answer is a refusal of the request itself: the
 # target did not look at the method or the path, so an unauthenticated probe
@@ -179,7 +176,8 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_METHODS,
-        when="a path with parameters serves the method (`2xx`) on a random object",
+        when="a path with parameters serves the method (`2xx`) on a random object, and a path of "
+        "the same shape outside the route is not served alike (a catch-all would serve both)",
         outcome=Outcome.VIOLATION,
         detail="UNDECLARED_METHOD_HANDLED",
         confidence=Confidence.FIRM,
@@ -257,15 +255,15 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_VERSIONS,
-        when="answers unlike a random version, neither not found nor refused",
+        when="answers unlike a random version, neither not found, nor refused, nor a redirect",
         outcome=Outcome.VIOLATION,
         detail="UNDOCUMENTED_VERSION",
-        confidence=Confidence.TENTATIVE,
+        confidence=Confidence.FIRM,
     ),
     OracleCase(
         sub_test=_SUB_VERSIONS,
-        when="not found or refused unlike a random version: the version may exist without this "
-        "path",
+        when="not found, refused or redirected unlike a random version: the version may exist "
+        "without this path, or be retired by a redirect to the current one",
         outcome=Outcome.NOT_VERIFIABLE,
         detail="VERSION_UNCLEAR",
     ),
@@ -302,10 +300,11 @@ _ORACLE: tuple[OracleCase, ...] = (
     ),
     OracleCase(
         sub_test=_SUB_ROUTES,
-        when="an enabled route with a path under which no documented path falls",
+        when="an enabled route with a path under which no documented path falls (assuming the "
+        "gateway serves only this API)",
         outcome=Outcome.VIOLATION,
         detail="ROUTE_NOT_DOCUMENTED",
-        confidence=Confidence.CERTAIN,
+        confidence=Confidence.FIRM,
     ),
     OracleCase(
         sub_test=_SUB_ROUTES,
@@ -565,9 +564,10 @@ class Test01ShadowApiDiscovery(BaseTest):
             left_behind: Filled with what a handled write created and could not
                          be deleted.
         """
-        body = _EMPTY_BODY if method in _BODY_METHODS else None
+        # No body: the calibration of the random siblings sends none, and a probe that
+        # differs from it only by a body could read as a path treating the method specially.
         try:
-            _response, record = client.request(method, path, test_id=self.info.id, json=body)
+            _response, record = client.request(method, path, test_id=self.info.id)
         except SecurityClientError as exc:
             if exc.record is None:
                 raise
@@ -624,8 +624,19 @@ class Test01ShadowApiDiscovery(BaseTest):
                 record, store, _SUB_METHODS, Outcome.NOT_VERIFIABLE, "SIBLING_ROUTE_DOCUMENTED"
             )
             return
-        if served and similarity == Similarity.SAME_AS_UNKNOWN and not parametric:
-            # Random siblings are served the same 2xx (a catch-all answers every
+        catch_all = served and (
+            (similarity == Similarity.SAME_AS_UNKNOWN and not parametric)
+            or (
+                parametric
+                and references.same_as_unknown(
+                    record, endpoint.path, None, endpoint.parameters, outside_route=True
+                )
+                == Similarity.SAME_AS_UNKNOWN
+            )
+        )
+        if catch_all:
+            # Random siblings (or, on a path with parameters, paths of the same shape
+            # outside the route) are served the same 2xx (a catch-all answers every
             # path): this path does not treat the method specially. A write is
             # still not undone: it is named (rule 7).
             if record.request_method in _WRITE_METHODS:
@@ -795,10 +806,10 @@ class Test01ShadowApiDiscovery(BaseTest):
             # Calibrated on a random version in place of this one: its siblings
             # leave the candidate version, not a segment inside it.
             unknown = f"{base}/{{version}}{concrete[len(base) + 1 + len(version) :]}"
-            self._probe_version(
-                concrete, unknown, endpoint.method, fact.value, context, client, store
-            )
-            probed.append(f"{endpoint.method} {concrete}")
+            # GET only: a candidate version is derived, not confirmed, so no write is sent to
+            # it (rule 5); a route that serves only writes still answers a GET with a 405.
+            self._probe_version(concrete, unknown, "GET", fact.value, context, client, store)
+            probed.append(f"GET {concrete}")
         if not probed:
             return []
         return [
@@ -875,9 +886,8 @@ class Test01ShadowApiDiscovery(BaseTest):
             client:    The HTTP client.
             store:     The evidence store.
         """
-        body = _EMPTY_BODY if method in _BODY_METHODS else None
         try:
-            _response, record = client.request(method, path, test_id=self.info.id, json=body)
+            _response, record = client.request(method, path, test_id=self.info.id)
         except SecurityClientError as exc:
             if exc.record is None:
                 raise
@@ -907,7 +917,7 @@ class Test01ShadowApiDiscovery(BaseTest):
         if similarity == Similarity.SAME_AS_UNKNOWN:
             self._judge(record, store, _SUB_VERSIONS, Outcome.ENFORCED, "VERSION_ABSENT")
             return
-        if category in (ResponseCategory.NOT_FOUND, *_REFUSING):
+        if category in (ResponseCategory.NOT_FOUND, ResponseCategory.REDIRECT, *_REFUSING):
             # Not found or refused, unlike an unknown version: the version may
             # exist without this path, or a router refuse it, so a 404 alone
             # does not show the version absent.
@@ -928,8 +938,9 @@ class Test01ShadowApiDiscovery(BaseTest):
                     "version left active lacks the controls added later; remove it or document "
                     "it. Whether two versions enforce the same controls is judged by test 2.4."
                 ),
-                # The candidate comes from a heuristic rule (rule 6, TENTATIVE).
-                confidence=Confidence.TENTATIVE,
+                # One stated assumption: the answer unlike a random version's means the
+                # version exists. The heuristic only chose where to look.
+                confidence=Confidence.FIRM,
             ),
             reference_responses=(point,),
         )
@@ -995,11 +1006,13 @@ class Test01ShadowApiDiscovery(BaseTest):
                         "which the specification documents no "
                         f"operation (backend: {route.backend or 'unknown'}). Either the route "
                         "exposes an API nobody reviewed, or it is left over from a removed one: "
-                        "remove it or document what it serves."
+                        "remove it or document what it serves (this assumes the gateway serves "
+                        "only the API this specification describes)."
                     ),
                     evidence_ref=evidence_ref,
-                    # The configuration read: the observed fact itself (rule 6).
-                    confidence=Confidence.CERTAIN,
+                    # The route is read from the configuration, but that it is a route nobody
+                    # reviewed assumes the gateway serves only this API.
+                    confidence=Confidence.FIRM,
                 ),
             )
         return []
@@ -1031,6 +1044,28 @@ def _captured_by_a_template(declared: dict[str, set[str]]) -> frozenset[str]:
         if not _TEMPLATE_PARAMETER.search(template)
         and template.rsplit("/", 1)[0] in parametric_last
     )
+
+
+def _segments_under(route_value: str, documented: str, *, prefix: bool) -> bool:
+    """
+    Whether a documented path is under a route path, its parameters standing for any segment.
+
+    A route on a concrete instance of a documented template (`/api/v1/users/admin`
+    beside `/api/v1/users/{username}`) is that operation, not an undocumented one.
+    With `prefix`, the route's last segment may be the start of a segment.
+    """
+    route = [segment for segment in route_value.split("/") if segment]
+    path = [segment for segment in documented.split("/") if segment]
+    if not route or len(path) < len(route):
+        return False
+    for index, segment in enumerate(route):
+        wanted = path[index]
+        if _TEMPLATE_PARAMETER.search(wanted):
+            continue
+        last = index == len(route) - 1
+        if wanted != segment and not (prefix and last and wanted.startswith(segment)):
+            return False
+    return True
 
 
 def _route_covers(
@@ -1072,5 +1107,13 @@ def _route_covers(
         # (APISIX writes /api beside /api/*) is their parent, and test
         # ext.0.1.ffuf does not judge such a parent either.
         under = route_path.value.rstrip("/") + "/"
-        return any(path == route_path.value or path.startswith(under) for path in candidates)
-    return any(path.startswith(route_path.value) for path in candidates)
+        return any(
+            path == route_path.value
+            or path.startswith(under)
+            or _segments_under(route_path.value, path, prefix=False)
+            for path in candidates
+        )
+    return any(
+        path.startswith(route_path.value) or _segments_under(route_path.value, path, prefix=True)
+        for path in candidates
+    )

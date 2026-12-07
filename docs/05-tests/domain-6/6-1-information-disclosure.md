@@ -30,7 +30,7 @@ error carried no stack trace or database error, a sampled read no debug field, a
 provoked error a leaky version header. It says
 nothing about the endpoints outside the sample, nor about errors provoked by other inputs. The standards: OWASP
 API8:2023, CWE-209; ASVS v5.0.0-16.5.1 (a generic message to the client), v5.0.0-13.4.2 (debug modes disabled),
-v5.0.0-13.4.6 (no version disclosure).
+v5.0.0-13.4.6 (no version disclosure; Level 3).
 
 **How it is violated.**
 
@@ -151,9 +151,12 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 
 ## 5. Limitations
 
-- What counts as a stack trace is a list of markers (`src/tests/data/inspector_patterns.py`) and a file-system path
-  that starts a value (`"/app/main.py"`, `/usr/src/...`): a path inside a URL (`https://host/home/...`) and the
-  generic `app/` and `at /` do not count.
+- What counts as a stack trace is a list of markers (`src/tests/data/inspector_patterns.py`: Java, Python, Node.js,
+  Ruby and PHP traces, the error messages of five database families) and a file-system path that starts a value
+  (`"/app/main.py"`, `/usr/src/...`): a .NET or Go trace is caught only through such a path; a path inside a URL
+  (`https://host/home/...`) and the generic `app/` and `at /` do not count.
+- A `400` or `422` is taken as the application's parser error: one answered by a validation layer in front of it (a
+  gateway's request validation) gives `NO_STACK_TRACE` although the application's error handling was not reached.
 - An answer of an unavailable or throttled backend (`503`, `429`), or no answer, is not looked at for debug fields or
   headers (a read's, or an error probe's); with no usable answer the two sub-tests are `NOT_VERIFIABLE` with the reason of the answers left out.
 - Detection is by keyword/field-name/header-name heuristics: an oddly-shaped leak is missed, a benign match is a
@@ -178,13 +181,16 @@ Other ways the guarantee can be violated, not verified here:
 - **Credentials in a debug error page.** A debug mode's error page lists environment variables with keys and
   passwords: the page is caught by its stack trace, but the credentials in it are not looked for (test `6.4` looks
   for credentials on debug and configuration paths and in the gateway's configuration).
+- **Debug error page on an unknown path or method.** A debug mode answers a `404` or `405` with the framework's
+  page (Django lists every URL pattern): only the answers to malformed JSON on documented writes are scanned for a
+  trace.
 - **Differential information in authentication errors.** A different answer for "user not found" and "wrong
   password" enables username enumeration: test `1.7` (`account_enumeration`) checks it.
 
 ## 6. Sources
 
 - OWASP API8:2023 Security Misconfiguration: https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/
-- OWASP ASVS v5.0.0-13.4.2 (debug modes disabled), v5.0.0-13.4.6 (no version disclosure): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md
+- OWASP ASVS v5.0.0-13.4.2 (debug modes disabled), v5.0.0-13.4.6 (no version disclosure; Level 3): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md
 - OWASP ASVS v5.0.0-16.5.1 (generic error message): https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md
 - CWE-209 Generation of Error Message Containing Sensitive Information: https://cwe.mitre.org/data/definitions/209.html
 

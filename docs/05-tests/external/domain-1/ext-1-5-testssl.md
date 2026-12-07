@@ -11,7 +11,7 @@
 | Name | TLS Stack Analysis (testssl.sh) |
 | Domain | 1 - Identity and Authentication |
 | Priority / strategy | P2 / BLACK_BOX |
-| Effect | READ_ONLY |
+| Effect | STRESSES_TARGET |
 | CWE | CWE-326 |
 | Standards | `OWASP API8:2023`, `NIST SP 800-52r2`, `OWASP ASVS v5.0.0-12.1.1`, `OWASP ASVS v5.0.0-12.1.2`, `OWASP ASVS v5.0.0-12.2.2`, `RFC 8996` |
 | Tags | `transport-security`, `tls`, `cipher-suite`, `protocol-version` |
@@ -28,8 +28,8 @@ forced onto HTTPS, the HSTS header); this test scans the TLS handshake.
 
 ## 1. Guarantee
 
-The TLS handshake that carries the credential is sound: only TLS 1.2/1.3 are offered, the cipher suites give forward
-secrecy and authenticated encryption, the certificate chain is valid and trusted, and no known TLS vulnerability is
+The TLS handshake that carries the credential is sound: only TLS 1.2/1.3 are offered, only recommended cipher suites
+(authenticated encryption; forward secrecy, which ASVS v5.0.0-12.1.2 requires only at Level 3), the certificate chain is valid and trusted, and no known TLS vulnerability is
 present. testssl.sh performs the scan; we point it at the gateway's HTTPS listener and judge its findings. We do not
 reimplement the handshake (rule 11).
 
@@ -74,7 +74,7 @@ an exit code above 200 is an error (242 and above are its own failures: connecti
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | testssl.sh finds SSLv2, SSLv3, TLS 1.0 or TLS 1.1 offered (a handshake succeeded) | `VIOLATION/DEPRECATED_PROTOCOL` | CERTAIN |
-| testssl.sh rates a finding HIGH or CRITICAL (not about revocation) | `VIOLATION/TLS_WEAKNESS` | FIRM |
+| testssl.sh rates a finding HIGH or CRITICAL (not about revocation, and not a valid certificate that expires soon) | `VIOLATION/TLS_WEAKNESS` | FIRM |
 | a HIGH or CRITICAL finding about revocation (no OCSP or CRL) | `NOT_VERIFIABLE/CERT_REVOCATION_NOT_CHECKABLE` | - |
 | no weakness, and a FATAL entry says the scan did not finish | `NOT_VERIFIABLE/SCAN_INCOMPLETE` | - |
 | no weakness and no deprecated protocol in a finished scan | `ENFORCED/NO_TLS_WEAKNESS` | - |
@@ -127,6 +127,11 @@ Other ways the guarantee can be violated, not verified here:
 - **Certificate not revocable.** The certificate offers no OCSP or CRL, so a compromised certificate cannot be
   revoked: reported `NOT_VERIFIABLE/CERT_REVOCATION_NOT_CHECKABLE`, not failed, since it is the normal state of an
   internal private-CA gateway (on a public-CA certificate, enable OCSP).
+- **Latest protocol or strongest suite not preferred.** TLS 1.3 not offered, or no server cipher order
+  (ASVS v5.0.0-12.1.1, 12.1.2): testssl.sh rates them below HIGH, so they are not failed.
+- **Certificate not publicly trusted.** With `target.tls.ca_bundle` set, a certificate trusted only through that
+  authority passes (a note says so): ASVS v5.0.0-12.2.2, publicly trusted certificates on external facing services,
+  is then not verified.
 - **Credential over plain HTTP, or HSTS missing.** No TLS at all, plain HTTP accepted or redirected, HSTS missing
   or weak: the HTTP layer, judged by test `1.5`.
 
@@ -170,7 +175,9 @@ could not be checked, which is NOT_VERIFIABLE with a note).
 
 ## 10. Effects on the target
 
-`READ_ONLY`: a TLS handshake scan, no credential, no change to the target.
+`STRESSES_TARGET`: a TLS scan is hundreds of handshakes, malformed-handshake probes (Heartbleed, ROBOT) and up to ten
+client renegotiations; no credential, no change to the data. It runs with the other stress tests, after the read-only
+and data-changing ones (rule 7), since a connection limit or a ban it trips would spoil the tests that follow.
 
 ## 11. Per gateway
 

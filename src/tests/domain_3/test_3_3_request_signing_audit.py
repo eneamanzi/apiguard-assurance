@@ -64,7 +64,7 @@ _SUB_CONTENT: str = "content_signed"
 # to include in a new protocol design, though its known attacks "do not seem to
 # indicate a practical vulnerability". HMAC-SHA-1 is not forbidden by default:
 # RFC 6194 section 4, "HMAC-SHA-1 remains secure". The operator can add it.
-_DEFAULT_FORBIDDEN: tuple[str, ...] = ("hmac-md5", "md5")
+_DEFAULT_FORBIDDEN: tuple[str, ...] = ("hmac-md5", "md5", "hmac-sha1", "sha1")
 
 # Default maximum replay window: the methodology's 5 minutes (no standard sets it).
 _DEFAULT_MAX_REPLAY_SECONDS: int = 300
@@ -77,6 +77,9 @@ _REFERENCES: tuple[Reference, ...] = (
     Reference(standard=Standard.RFC, id="6151", section="2.3"),
     Reference(standard=Standard.ASVS, id="v5.0.0-4.1.5"),
     Reference(standard=Standard.ASVS, id="v5.0.0-11.4.1"),
+    # RFC 9421 section 7.2: what a signature does not cover can be changed, a signature can be
+    # replayed, and the content is covered only through a signed digest.
+    Reference(standard=Standard.RFC, id="9421", section="7.2"),
 )
 
 _ORACLE: tuple[OracleCase, ...] = (
@@ -92,7 +95,7 @@ _ORACLE: tuple[OracleCase, ...] = (
         when="the policy allows an algorithm of `forbidden_algorithms`",
         outcome=Outcome.VIOLATION,
         detail="WEAK_ALGORITHM",
-        confidence=Confidence.FIRM,
+        confidence=Confidence.CERTAIN,
     ),
     OracleCase(
         sub_test=_SUB_ALGO,
@@ -202,9 +205,10 @@ class Test33Params(BaseModel):
     forbidden_algorithms: tuple[str, ...] = Field(
         default=_DEFAULT_FORBIDDEN,
         description=(
-            "HMAC algorithms treated as weak (compared lowercased). Default md5: RFC 6151 "
-            "advises against HMAC-MD5 in new designs; HMAC-SHA-1 is not weak (RFC 6194) unless "
-            "added here."
+            "HMAC algorithms treated as weak (compared lowercased). Default md5 and sha1: RFC 6151 "
+            "advises against HMAC-MD5 in new designs, and ASVS v5.0.0 Appendix C rates HMAC-SHA-1 "
+            "legacy (RFC 6194 and NIST SP 800-107r1 still find it secure: remove it here to "
+            "accept it)."
         ),
     )
 
@@ -312,12 +316,12 @@ class Test33RequestSigningAudit(BaseTest[Test33Params]):
                         f"The signing policy '{policy.name}' allows {', '.join(weak)}, which the "
                         "configuration treats as weak. For HMAC-MD5, RFC 6151 section 2.3 says it "
                         "should not be included in a new protocol design, though no practical "
-                        "forgery is known. Allow only HMAC-SHA-256 or stronger."
+                        "forgery is known; ASVS v5.0.0 Appendix C rates HMAC-SHA-1 legacy. Allow "
+                        "only HMAC-SHA-256 or stronger."
                     ),
-                    # A policy, not an exploit: what is certain is that the
-                    # algorithm is allowed; that it is weak is the standard's
-                    # advice, not a demonstrated forgery.
-                    confidence=Confidence.FIRM,
+                    # The violation is a value read from the gateway's configuration (an
+                    # algorithm the list forbids is allowed): the observation itself.
+                    confidence=Confidence.CERTAIN,
                     evidence_ref=evidence_ref,
                 ),
             )

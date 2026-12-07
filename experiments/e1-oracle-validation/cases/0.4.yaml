@@ -5,7 +5,8 @@ sub_tests:
   backend_addresses:
 
     - id: VIOLATION/BACKEND_ANSWERS_DIRECTLY/CERTAIN
-      situation: an address answers with the status, media type and body shape the gateway gives for the path
+      situation: an address the gateway declares for a backend answers with the status, media type and body shape
+        the gateway gives for the path
       expected:
         outcome: VIOLATION
         detail: BACKEND_ANSWERS_DIRECTLY
@@ -14,6 +15,22 @@ sub_tests:
         that IP answers the probe path GET /api/v1/orgs 200 with the shape Kong gives'
       lab: forgejo-kong
       variant: none
+
+    - id: VIOLATION/BACKEND_ANSWERS_DIRECTLY/FIRM
+      situation: 'the same, at the derived address (the target''s host, the backend''s port): it assumes that port
+        is not another listener of the gateway itself'
+      expected:
+        outcome: VIOLATION
+        detail: BACKEND_ANSWERS_DIRECTLY
+        confidence: FIRM
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: environment
+        reason: at the derived address (the gateway host, the backend's port) to answer as the gateway does, that
+          port would have to be another listener of the gateway itself, and no lab backend shares a port with its
+          gateway
 
     - id: VIOLATION/ADDRESS_ANSWERS_DIRECTLY/FIRM
       situation: an address the gateway declares answers unlike the gateway, or opens a connection whose answer
@@ -47,6 +64,45 @@ sub_tests:
         and its resolved IP answers'
       lab: forgejo-kong
       variant: none
+
+    - id: NOT_VERIFIABLE/PROBE_NOT_ROUTED
+      situation: 'the probe path through the gateway gets the gateway''s own no-route answer: nothing to compare
+        a direct answer with (another gateway instance would answer the same)'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: PROBE_NOT_ROUTED
+      how: 'forgejo-service keeps only its specification route, so the probe path GET /api/v1/orgs is unrouted:
+        through the gateway it gets Kong''s own no-route 404'
+      lab: forgejo-kong
+      variant: kong-0-4-api-unrouted
+
+    - id: NOT_VERIFIABLE/ANSWER_UNREAD
+      situation: 'a declared address fails the TLS handshake: a backend that requires the gateway''s client certificate,
+        or one whose certificate this run cannot verify (not told apart)'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: ANSWER_UNREAD
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: environment
+        reason: no lab backend fails the TLS handshake of the run (a backend that requires a client certificate,
+          or one with a certificate the run cannot verify)
+
+    - id: NOT_VERIFIABLE/BACKEND_REFUSES_DIRECT
+      situation: 'a declared address answers `401` or `403` where the gateway serves the path: it asks a direct
+        caller for what only the gateway carries'
+      expected:
+        outcome: NOT_VERIFIABLE
+        detail: BACKEND_REFUSES_DIRECT
+      how: ''
+      lab: ''
+      variant: ''
+      not_producible:
+        group: environment
+        reason: a declared backend that answers 401 or 403 to a direct caller where the gateway serves the path
+          exists on no lab (crAPI's services refuse the gateway's own probe path alike through the gateway)
 
     - id: NOT_APPLICABLE/ANOTHER_SERVICE
       situation: 'the derived address answers unlike the gateway: another service'

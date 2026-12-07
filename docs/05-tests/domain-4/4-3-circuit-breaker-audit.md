@@ -27,9 +27,9 @@
 
 The gateway degrades gracefully when a backend fails: a circuit breaker opens after repeated failures and answers at
 once instead of waiting for a timeout on every request. A passive health check (a failing backend is taken out of
-rotation) is the accepted equivalent. A PASS promises the gateway can **notice** a failing backend and stop sending
-to it: either an enabled breaker, or a health check with a failure threshold above zero or an active probe on its
-healthy targets. The threat (OWASP API4:2023, ASVS v5.0.0-16.5.2): without it, a failing dependency makes every
+rotation) is the accepted equivalent. A PASS promises that at least one backend is covered: the gateway has an
+enabled breaker, or a health check with a failure threshold above zero (passive, or an active probe of its healthy targets);
+the note names the backends covered, and the others are not judged (section 5). The threat (OWASP API4:2023, ASVS v5.0.0-16.5.2): without it, a failing dependency makes every
 request wait for its timeout and the thread pool fills, cascading the failure.
 
 **How it is violated.**
@@ -38,7 +38,8 @@ request wait for its timeout and the thread pool fills, cascading the failure.
   failing backend waits for its timeout, pending requests pile up, and the failure of one dependency cascades to the
   whole gateway.
 - **Health check that detects nothing.** Health checks are present but inert: every passive failure threshold is
-  zero and no active probe runs on healthy targets (Kong's filled-in defaults). The configuration looks
+  zero, and no active probe both runs on healthy targets and counts a failure (Kong's filled-in defaults: intervals
+  and thresholds of zero, which its health checker treats as disabled). The configuration looks
   resilient; a failing backend stays in rotation as with no breaker.
 
 ## 2. Test
@@ -47,7 +48,7 @@ request wait for its timeout and the thread pool fills, cascading the failure.
 
 | Sub-test | What it verifies |
 |---|---|
-| `degradation_configured` | **No circuit breaker** and **Health check that detects nothing**: an enabled breaker, else a health check with a passive failure threshold above zero or an active probe of healthy targets, read from the gateway's configuration |
+| `degradation_configured` | **No circuit breaker** and **Health check that detects nothing**: an enabled breaker, else a health check with a passive failure threshold above zero or an active probe of healthy targets with a failure threshold above zero, read from the gateway's configuration; an admin view with no route is not judged |
 
 ### 2.2 Preconditions and reference responses
 
@@ -66,6 +67,7 @@ None: a configuration audit. The two concepts are read and pinned as evidence.
 | an enabled circuit breaker | `ENFORCED/CIRCUIT_BREAKER` | - |
 | no breaker, and a health check that detects a failing backend: a compensating control (the note says whether an excluded backend comes back by itself) | `ENFORCED/HEALTH_CHECK` | - |
 | neither, each concept read or one the gateway does not have | `VIOLATION/NO_CIRCUIT_BREAKER` | CERTAIN |
+| neither, and the gateway states no route at all: an empty admin view (another or an empty instance), whose backends are not the target's | `NOT_VERIFIABLE/NO_ROUTES` | - |
 | neither in what was read, and a concept the gateway has could not be read | `NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | - |
 
 <!-- [[[end]]] -->
@@ -113,7 +115,8 @@ Other ways the guarantee can be violated, not verified here:
   another backend has none: the oracle asks whether the gateway has the control; the note names the backends that
   have it, so the gap is visible to the reader.
 - **Excluded backend never comes back.** A failing backend is taken out of rotation and nothing probes it again:
-  the note says so (no active probe of unhealthy targets), not a finding, since the control exists without it.
+  the note says so (no active probe of unhealthy targets, or one whose successful probes never count: Kong's
+  `healthy.successes` of zero), not a finding, since the control exists without it.
 - **Breaker state not observable.** The breaker exposes no state to a health endpoint or the monitoring system:
   that needs the gateway's status endpoints and the monitoring history, which the test does not read.
 - **Control configured and not firing.** A configured breaker or check does not act on a real failure: that needs

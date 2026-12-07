@@ -25,10 +25,10 @@
 
 ## 1. Guarantee
 
-Every backend the gateway routes to has connect, read and write timeouts that are set and bounded, so that a slow
-backend cannot hold the gateway's workers indefinitely. The threat (OWASP API4:2023, NIST SP 800-204A section 4.3):
-without a bound, requests to a hanging dependency accumulate until the worker pool is exhausted and the gateway
-stops serving everyone, including the endpoints that are healthy.
+Every backend the gateway routes to has connect, read and write timeouts that are set and bounded, so that a
+backend that stops answering releases the request within a known time. The threat (OWASP API4:2023, NIST SP 800-204A
+section 4.3): without a bound, requests to a hanging dependency accumulate open connections and memory on the
+gateway until its capacity is reached, and it stops serving everyone, including the endpoints that are healthy.
 
 A PASS promises that every timeout the gateway applies towards its backends, set in the configuration or the
 gateway's own default, is within the thresholds. It promises nothing about the application's own timeouts (its
@@ -39,8 +39,8 @@ honours the bound: no slow backend is simulated.
 
 - **Timeout above the bound.** The gateway's connect, read or write timeout towards a backend is set above its
   threshold, or left unset at a gateway default above it (60 s on Kong and under APISIX's nginx): a backend that
-  hangs holds a gateway worker per request for that long, and a handful of slow requests per second fills the
-  workers for every API behind the gateway.
+  hangs keeps a connection open per request for that long, and a steady flow of requests to it fills the gateway's
+  capacity for every API behind it.
 - **Unbounded timeout.** A timeout of `0`: the gateway waits on a hanging backend without any bound.
 
 ## 2. Test
@@ -153,7 +153,13 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 - The thresholds are the methodology's, not the target's: a backend that legitimately needs longer is a finding
   until the parameter is raised and the deviation documented.
 - Every backend the gateway states is judged, also one that no route reaches: its timeouts hold no worker until a
-  route uses it, and its finding is about the configuration only.
+  route uses it, and its finding is about the configuration only. The same holds for a backend whose routes all set
+  their own timeouts (an APISIX route's `timeout` replaces its upstream's), and for a disabled service or route.
+- The read and write timeouts bound the time between two successive reads or writes (Kong, nginx), not the whole
+  response: a backend that sends a little data before each timeout expires holds the request without limit. A bound
+  on the total time is not read.
+- The gateway retries a failed attempt (Kong's `retries`, 5 by default; APISIX's `retries`), so a request can wait
+  up to the timeout times the attempts: the number of retries is not read.
 
 Other ways the guarantee can be violated, not verified here:
 

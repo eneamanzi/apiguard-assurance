@@ -27,7 +27,8 @@
 
 A privileged function (an admin or management operation) refuses an ordinary authenticated user. A PASS promises
 that every privileged operation the tool probed turned user_a away. The threat is Broken Function Level Authorization
-(OWASP API5:2023); ASVS v5.0.0-8.3.1 asks that authorization be enforced at a trusted service layer. It does not
+(OWASP API5:2023); ASVS v5.0.0-8.2.1 asks that function-level access be restricted to consumers with explicit
+permissions, and v5.0.0-8.3.1 that authorization be enforced at a trusted service layer. It does not
 cover guarantee 2.3 (destructive operations need privilege), which has no test: a destructive method is never sent.
 
 **How it is violated.**
@@ -59,7 +60,12 @@ A refusal is evidence only if user_a's credential was accepted, and nothing else
 token is stored as configured, and may have expired). So when user_a is refused, the same safe request is sent with a
 forged credential, a random value placed as the run's credential is: a refusal in the same category as the forged
 credential's answer is not counted. When the forged credential is not refused, the control says nothing, and a `401`
-to user_a is then not counted as a refusal either.
+to user_a is then not counted as a refusal either; when it gets an answer that says nothing (a reset, a `429`, a
+`5xx`), the operation is `NOT_VERIFIABLE`. For an operation the specification declares public, the anonymous request
+decides: a refusal (`401`, `403`) or a `404` makes it protected in practice, an answer that says nothing or is neither
+served nor a refusal leaves it `NOT_VERIFIABLE` (`ANONYMOUS_NOT_JUDGEABLE`). `HEAD` is sent beside every documented
+`GET` of a privileged path that does not document it (a safe method every general-purpose server supports, RFC 9110
+section 9.1), and joins the comparison of methods only.
 
 ### 2.3 Probes
 
@@ -82,6 +88,7 @@ resolved from `path_seed`. A destructive method on a derived candidate is not se
 | user_a and the admin account are both refused: a scope or a precondition, not the role | `NOT_VERIFIABLE/ADMIN_REFUSED_TOO` | - |
 | user_a is refused like the forged credential, or `401` when the forged credential is not refused | `NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | - |
 | user_a gets `404` and no admin account, or the admin account is not served either | `NOT_VERIFIABLE/ENDPOINT_NOT_CONFIRMED` | - |
+| user_a is served an operation the specification declares public, and the anonymous request gets an answer that is neither served nor a refusal (a redirect, a method not allowed, an invalid request): whether the operation is protected in practice is not known | `NOT_VERIFIABLE/ANONYMOUS_NOT_JUDGEABLE` | - |
 | a destructive method of a privileged path, never sent | `NOT_VERIFIABLE/DESTRUCTIVE_NOT_PROBED` | - |
 | user_a's answer is `REDIRECT`: neither served nor refused | `NOT_VERIFIABLE/REDIRECT` | - |
 | user_a's answer is `METHOD_NOT_ALLOWED`: neither served nor refused | `NOT_VERIFIABLE/METHOD_NOT_ALLOWED` | - |
@@ -94,8 +101,9 @@ resolved from `path_seed`. A destructive method on a derived candidate is not se
 | Case | Outcome / detail | Confidence |
 |---|---|---|
 | the protected safe methods of one privileged path give user_a different outcomes | `VIOLATION/METHOD_CONFUSION` | FIRM |
-| two or more protected safe methods of one privileged path agree | `ENFORCED/METHODS_CONSISTENT` | - |
-| no privileged path has two decided protected safe methods | `NOT_APPLICABLE/SINGLE_SAFE_METHOD` | - |
+| two or more protected safe methods of one privileged path agree, all refusing user_a | `ENFORCED/METHODS_CONSISTENT` | - |
+| two or more safe methods of one privileged path all serve user_a: no role check exists that a change of method could bypass (the violation is the first sub-test's) | `NOT_APPLICABLE/ALL_METHODS_SERVED` | - |
+| no privileged path has two decided protected safe methods (the documented ones, and `HEAD` beside a documented `GET`) | `NOT_APPLICABLE/SINGLE_SAFE_METHOD` | - |
 | no documented path has an `admin` or `management` segment | `NOT_APPLICABLE/NO_PRIVILEGED_ENDPOINT` | - |
 
 <!-- [[[end]]] -->
@@ -158,7 +166,13 @@ No E2 campaign yet ([experiments](../../../experiments/README.md)).
 ## 5. Limitations
 
 - The privileged operations come only from the specification, by the names of their paths (`admin`,
-  `management`): an administrator function under another name is not probed, and no configuration adds it.
+  `management`), the assumption OWASP API5:2023 warns against ("Don't assume that an API endpoint is regular or
+  administrative only based on the URL path"). Both errors follow: an administrator function under another name, or
+  one absent from the specification, is not probed, and no configuration adds it; an operation with such a segment
+  that ordinary users may legitimately call is reported as a BFLA, which is why the finding is FIRM.
+- user_a's refusal is taken as a refusal of the role: when user_a's token lacks a scope the user could grant itself
+  (Forgejo's token scopes), a refusal by scope counts as enforced, while the same user with that scope may be served.
+  The Forgejo labs give every account the same scopes as the admin (`read:admin`).
 - A privileged operation whose resource must exist first stays not verifiable (`ENDPOINT_NOT_CONFIRMED`) when
   `path_seed` does not supply it: the admin control reads the same path and gets `404` too.
 - A catch-all `2xx` on a privileged path is not compared with a random path: it would read as a BFLA.
@@ -170,10 +184,11 @@ Other ways the guarantee can be violated, not verified here:
   `DESTRUCTIVE_NOT_PROBED`, and no configuration can authorise it.
 - **Inconsistency involving a write method.** `GET` and `DELETE` on a privileged path require the role but `PATCH`
   forgets it: not checked, because no write method is sent.
-- **Undocumented safe method.** A gateway rule written for `GET` lets `HEAD` through on a path that documents only
-  `GET`: only the methods the specification documents are sent.
-- **Role hierarchy escalation.** An intermediate role (a moderator) reaches the functions of a higher one: the test
-  knows two roles, user_a and the optional admin.
+- **Undocumented safe method other than `HEAD`.** A rule written for `GET` lets `OPTIONS` or another safe method
+  through: only the documented methods and `HEAD` are sent.
+- **Role hierarchy escalation.** An intermediate role (a moderator) reaches the functions of a higher one, or a user
+  of group X reaches a function meant for group Y (OWASP API5:2023): the test knows two roles, user_a and the
+  optional admin.
 - **Scope escalation.** A token whose scope does not include a privileged function is served it: the test does not
   know the scope each operation requires (guarantee 2.3, which no test covers).
 

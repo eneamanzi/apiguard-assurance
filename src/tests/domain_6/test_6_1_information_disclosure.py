@@ -380,7 +380,9 @@ class Test61InformationDisclosure(BaseTest):
         if not self._sampled_ok(_SUB_HEADER, seen.hits, seen.records, seen.silent):
             return
         names = _names(seen.hits)
-        operation = next(iter(seen.hits))
+        # The operation cited carries the proof: one whose header names a version, when the
+        # finding is CERTAIN because of it.
+        operation = next(iter(seen.versioned & seen.hits.keys() or seen.hits))
         finding = Finding(
             title=f"Response carries a leaky header: {names}",
             detail=_leak_detail(

@@ -30,7 +30,7 @@ methodology's own claims are broader
 | `1.3` | Credential Expiry | P0 | GREY_BOX | READ_ONLY | CWE-613 | `USER_ACCOUNT` | [1.3](domain-1/1-3-credential-expiry.md) |
 | `1.4` | Credential Revocation | P2 | WHITE_BOX | CHANGES_DATA | CWE-613 | `USER_ACCOUNT`, `REVOCABLE_LOGIN` | [1.4](domain-1/1-4-credential-revocation.md) |
 | `1.5` | Credentials Over an Insecure Channel | P2 | BLACK_BOX | READ_ONLY | CWE-319 | - | [1.5](domain-1/1-5-credentials-over-an-insecure-channel.md) |
-| `ext.1.5.testssl` | TLS Stack Analysis (testssl.sh) | P2 | BLACK_BOX | READ_ONLY | CWE-326 | - | [ext.1.5.testssl](external/domain-1/ext-1-5-testssl.md) |
+| `ext.1.5.testssl` | TLS Stack Analysis (testssl.sh) | P2 | BLACK_BOX | STRESSES_TARGET | CWE-326 | - | [ext.1.5.testssl](external/domain-1/ext-1-5-testssl.md) |
 | `1.6` | Session Cookie Safety | P3 | GREY_BOX | READ_ONLY | CWE-1004 | `USER_ACCOUNT` | [1.6](domain-1/1-6-session-cookie-safety.md) |
 | `1.7` | Authentication Endpoints Resist Guessing | P1 | GREY_BOX | STRESSES_TARGET | CWE-307 | `USER_ACCOUNT`, `GATEWAY` (optional) | [1.7](domain-1/1-7-authentication-resistance.md) |
 | **Domain 2 - Authorization and Access Control** | | | | | | | |
@@ -53,7 +53,7 @@ methodology's own claims are broader
 | `6.2` | Security Headers Audit | P3 | BLACK_BOX | READ_ONLY | CWE-1021 | - | [6.2](domain-6/6-2-security-headers-audit.md) |
 | `6.4` | Hardcoded Credentials Audit | P2 | BLACK_BOX | READ_ONLY | CWE-798 | `GATEWAY` (optional) | [6.4](domain-6/6-4-hardcoded-credentials-audit.md) |
 | **Domain 7 - Business Logic and Sensitive Flows** | | | | | | | |
-| `7.1` | Sensitive Business Flow Protection | P1 | BLACK_BOX | CHANGES_DATA | CWE-799 | `sensitive_flow` | [7.1](domain-7/7-1-sensitive-flow-protection.md) |
+| `7.1` | Sensitive Business Flow Protection | P1 | BLACK_BOX | CHANGES_DATA | CWE-799 | `sensitive_flow`, `GATEWAY` (optional) | [7.1](domain-7/7-1-sensitive-flow-protection.md) |
 | `7.2` | Server-Side Request Forgery Prevention | P0 | GREY_BOX | CHANGES_DATA | CWE-918 | `USER_ACCOUNT`, `url_accepting_endpoint` | [7.2](domain-7/7-2-ssrf-prevention.md) |
 | `7.3` | Race Conditions in Critical Operations | P1 | GREY_BOX | STRESSES_TARGET | CWE-362 | `USER_ACCOUNT`, `race_operation` | [7.3](domain-7/7-3-race-conditions.md) |
 | `7.4` | Webhook Signature Verification | P1 | BLACK_BOX | CHANGES_DATA | CWE-347 | `webhook_endpoint` | [7.4](domain-7/7-4-webhook-verification.md) |

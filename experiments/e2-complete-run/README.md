@@ -13,6 +13,9 @@ test by test, whether it says it as predicted, whether a repeat says it again, a
   line; `uncertain` where the status depends on timing, random inputs or the lab's state; on the two Forgejo labs, a
   difference expected between Kong and APISIX with the gateway-side reason. Checked when E2 starts: a predicted
   finding must be a VIOLATION detail of the test's oracle.
+- `hatch run dev:check` loads `predictions.yaml` and `finding_origins.yaml` as a campaign does, without a lab
+  (`complete_run.py --check`): a file that does not load, an unknown origin, lab, status or finding, or a test with no
+  prediction fails it.
 - `finding_origins.yaml`: where the fix of each kind of finding goes, a judgement written by hand and fixed before the
   campaign. One question, where does the fix go, and four exclusive origins, each with the symbol of the paper's
   tables: the **service** `S` (the API's code must change), the **gateway** `G` (its configuration must change), the
@@ -28,8 +31,8 @@ test by test, whether it says it as predicted, whether a repeat says it again, a
   without running.
 - `results/`: a readable Markdown with each lab's run (statuses, findings, exit code, duration, requests), every test
   on every lab (its status, the number of its findings, the reason of a SKIP), each lab against its predictions (every
-  difference listed), the repeats against the first run (exit code; per test status, VIOLATION details, finding
-  titles), the findings of the tests that read the gateway and the findings by confidence, where the fix of each finding goes (the set-aside findings apart, the service check), per test and lab the status of each run with the prediction, the coverage of a PASS, the origins' symbols and the reason of a SKIP, the kinds of finding with their origin, confidences and labs,
+  difference listed), the repeats against the first run (exit code; per test status, VIOLATION details, number of
+  findings), the findings of the tests that read the gateway and the findings by confidence, where the fix of each finding goes (the set-aside findings apart, the service check), per test and lab the status of each run with the prediction, the coverage of a PASS, the origins' symbols and the reason of a SKIP, the kinds of finding with their origin, confidences and labs,
   and each lab's findings with their origin and why; a JSON with the same
   per test (status, coverage, findings, the cases judged, duration, requests). The raw report of each lab is in
   `<stamp>-runs/<lab>/`, local.
