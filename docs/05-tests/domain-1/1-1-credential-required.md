@@ -156,7 +156,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 37 of 37 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 37 of 37 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -172,31 +172,31 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `no_credential/NOT_APPLICABLE/DECLARED_PUBLIC` | crapi-kong: the lab as built: crAPI marks 9 operations `security: []` | OK |
 | `no_credential/NOT_APPLICABLE/NO_SECURITY_DECLARED` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to [] (no operation declares its own): no requirement applies to any operation | OK |
 | `malformed_credential/ENFORCED/CREDENTIAL_REFUSED` | forgejo-kong: the lab as built: GET /api/v1/user refuses the five malformed values sent as 'Authorization: token ...' with 401 | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/FIRM` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/FIRM` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/FIRM` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/FIRM` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/FIRM` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/FIRM` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/FIRM` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in lower case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the lower-case spelling is accepted | OK |
+| `malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/FIRM` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in upper case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the upper-case spelling is accepted | OK |
 | `malformed_credential/NOT_VERIFIABLE/NO_PROVEN_CONTROL` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to []: no operation is proven to require a credential, so nothing is sampled | OK |
 | `path_variants/ENFORCED/VARIANT_REDIRECTED` | crapi-kong: the lab as built: the workshop service answers 301 to the variants of /workshop/api/mechanic | OK |
 | `path_variants/ENFORCED/VARIANT_NOT_SERVED` | forgejo-kong: the lab as built: every variant of GET /api/v1/user is refused (401) by Forgejo after Kong's normalisation | OK |
+| `path_variants/VIOLATION/SERVED_AS_UPPER_SEGMENT/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is one of the eight variants of /api/v1/user, here /api/v1/USER | OK |
+| `path_variants/VIOLATION/SERVED_AS_TRAILING_SLASH/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user/ | OK |
+| `path_variants/VIOLATION/SERVED_AS_DOUBLE_SLASH/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path (kong.request.get_raw_path) is //api/v1/user | OK |
+| `path_variants/VIOLATION/SERVED_AS_DOT_SEGMENT/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/./user | OK |
+| `path_variants/VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/zqxv/../user | OK |
+| `path_variants/VIOLATION/SERVED_AS_ENCODED_SLASH/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%2fv1%2fuser | OK |
+| `path_variants/VIOLATION/SERVED_AS_DOUBLE_ENCODED/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%252fv1%252fuser | OK |
+| `path_variants/VIOLATION/SERVED_AS_PATH_PARAMETER/FIRM` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user;zqxv=1 | OK |
 | `path_variants/NOT_VERIFIABLE/VARIANT_LIKE_UNKNOWN` | forgejo-kong: a temporary Kong route answers the same 200 to /api/v1/USER (the upper-case variant of the sampled /api/v1/user) and to the random paths /api/v1/zqxv<hex> its calibration asks; /api/v1/user itself still answers 401 | OK |
 | `path_variants/NOT_VERIFIABLE/NO_PROVEN_CONTROL` | forgejo-kong: the run reads a local copy of Forgejo's specification with its global security set to []: no operation is proven to require a credential, so nothing is sampled | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 503 itself | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary Kong route on the protected read times/user-a answers 500 itself | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a temporary Kong route on the protected read times/user-a sleeps 7 s before proxying, and the run's read timeout is 5 s | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/CERTAIN` | forgejo-kong: a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/CERTAIN` | forgejo-kong: the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without | OK |
-| `path_variants/VIOLATION/SERVED_AS_UPPER_SEGMENT/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is one of the eight variants of /api/v1/user, here /api/v1/USER | OK |
-| `path_variants/VIOLATION/SERVED_AS_TRAILING_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user/ | OK |
-| `path_variants/VIOLATION/SERVED_AS_DOUBLE_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path (kong.request.get_raw_path) is //api/v1/user | OK |
-| `path_variants/VIOLATION/SERVED_AS_DOT_SEGMENT/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/./user | OK |
-| `path_variants/VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/zqxv/../user | OK |
-| `path_variants/VIOLATION/SERVED_AS_ENCODED_SLASH/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%2fv1%2fuser | OK |
-| `path_variants/VIOLATION/SERVED_AS_DOUBLE_ENCODED/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%252fv1%252fuser | OK |
-| `path_variants/VIOLATION/SERVED_AS_PATH_PARAMETER/CERTAIN` | forgejo-kong: a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user;zqxv=1 | OK |
 
 <!-- [[[end]]] -->
 

@@ -136,7 +136,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.5", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 20 of 20 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 22 of 22 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -147,19 +147,21 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `credential_forced_onto_tls/VIOLATION/TRANSPARENT_REDIRECT/CERTAIN` | forgejo-kong: the lab as built: Kong answers plain-HTTP GET /api/v1/orgs with 301 to https (https_redirect_status_code: 301) | OK |
 | `credential_forced_onto_tls/VIOLATION/WEAK_REDIRECT/CERTAIN` | forgejo-kong: an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 301 to http://localhost:8000/api/v1/orgs | OK |
 | `credential_forced_onto_tls/VIOLATION/TEMPORARY_REDIRECT/CERTAIN` | forgejo-kong: an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 302 to https://localhost:8443/api/v1/orgs | OK |
-| `credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/CERTAIN` | forgejo-kong: an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200 | OK |
-| `credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/CERTAIN` | forgejo-kong: a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: the plain-HTTP probe gets a 5xx | OK |
+| `credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/CERTAIN` | forgejo-kong: a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 200 with the same body to both | OK |
+| `credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/FIRM` | forgejo-kong: an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200 text/plain: another answer than over HTTPS | OK |
+| `credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/CERTAIN` | forgejo-kong: a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 401 with the same body to both: the plain-HTTP probe gets the same 4xx as over HTTPS | OK |
+| `credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/FIRM` | forgejo-kong: a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: the plain-HTTP probe gets a 5xx | OK |
 | `credential_forced_onto_tls/ENFORCED/HTTP_REFUSED` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$, HTTPS only with no https_redirect_status_code: Kong answers the plain-HTTP probe 426 | OK |
 | `credential_forced_onto_tls/NOT_VERIFIABLE/HTTPS_ANSWER_UNKNOWN` | forgejo-kong: a route ~/api/v1/orgs$ on both protocols whose pre-function answers 503 over HTTPS and 400 over HTTP: a 4xx other than 426 with no HTTPS answer to compare it with | OK |
 | `hsts_present/ENFORCED/HSTS_COMPLIANT` | forgejo-kong: the lab as built: the HTTPS GET /api/v1/orgs carries max-age=31536000; includeSubDomains | OK |
 | `hsts_present/VIOLATION/HSTS_MISSING/CERTAIN` | forgejo-kong: the Strict-Transport-Security line removed from forgejo-service's response-transformer | OK |
 | `hsts_present/VIOLATION/HSTS_MAX_AGE_LOW/CERTAIN` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=60; includeSubDomains | OK |
+| `hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/CERTAIN` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains | OK |
 | `hsts_present/NOT_APPLICABLE/NO_TLS` | forgejo-kong: base_url pointed at Kong's plain-HTTP listener http://localhost:8000 (the same run as PLAIN_HTTP) | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function answers 503: hsts_present gets the gateway's 503 | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function answers 429: hsts_present gets the 429 | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: hsts_present gets the 500 (the same run as HTTP_PROCESSED_CLEARTEXT) | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a route on the probe path GET ~/api/v1/orgs$ whose pre-function sleeps 7 s, with the run's read_timeout at 5 s: the HTTPS probe gets no answer | OK |
-| `hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/FIRM` | forgejo-kong: the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains | OK |
 
 <!-- [[[end]]] -->
 

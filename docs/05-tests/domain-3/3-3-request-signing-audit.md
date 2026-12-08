@@ -119,11 +119,12 @@ None: a configuration audit. Every **enabled** policy is audited (not only the f
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("3.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 5 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 15 of 15 produced cases gave the declared outcome; 5 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `algorithm_strong/VIOLATION/SIGNATURE_OPTIONAL/FIRM` | forgejo-kong: hmac-auth given an anonymous consumer: an unsigned request passes as that consumer | OK |
+| `algorithm_strong/VIOLATION/WEAK_ALGORITHM/CERTAIN` | forgejo-kong: hmac-auth allows hmac-sha1, and the run forbids hmac-sha1 | OK |
 | `algorithm_strong/ENFORCED/STRONG_ALGORITHM` | forgejo-kong: the lab as built: hmac-sha256, -384, -512 only | OK |
 | `algorithm_strong/NOT_VERIFIABLE/ALGORITHMS_NOT_STATED` | not producible (gateway): Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it | - |
 | `algorithm_strong/NOT_APPLICABLE/NO_SIGNING` | forgejo-apisix: hmac-auth removed from the only route that has it | OK |
@@ -142,7 +143,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `content_signed/NOT_VERIFIABLE/CONTENT_NOT_STATED` | not producible (gateway): Kong's Admin API gives every field of the plugin with its default, and the APISIX adapter fills a field left out from the plugin's schema read from the running APISIX: the supported gateways always state it | - |
 | `content_signed/NOT_APPLICABLE/NO_SIGNING` | forgejo-apisix: hmac-auth removed from the only route that has it | OK |
 | `content_signed/NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | forgejo-kong: the run's gateway.admin.url points to a closed port | OK |
-| `algorithm_strong/VIOLATION/WEAK_ALGORITHM/FIRM` | forgejo-kong: hmac-auth allows hmac-sha1, and the run forbids hmac-sha1 | OK |
 
 <!-- [[[end]]] -->
 

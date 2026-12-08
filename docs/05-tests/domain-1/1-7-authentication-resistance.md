@@ -123,7 +123,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.7", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -135,6 +135,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `account_enumeration/NOT_VERIFIABLE/ANSWER_NOT_STABLE` | forgejo-kong: a temporary route on POST ~/api/v1/users/[^/]+/tokens$ lets the engine's login through and answers every failed attempt 401 with a body cycling over three words, in less than 5 ms | OK |
 | `account_enumeration/NOT_VERIFIABLE/WRONG_PASSWORD_ACCEPTED` | forgejo-kong: the run's login resource is the public GET /api/v1/version, auth none, no body, credential read from 'version': every attempt is answered 200 | OK |
 | `repeated_attempts/ENFORCED/ATTEMPTS_LIMITED` | forgejo-kong: a temporary route on POST ~/api/v1/users/[^/]+/tokens$ with rate-limiting, 20 a minute per IP: the login and the six comparison attempts pass, a later attempt gets Kong's 429 | OK |
+| `repeated_attempts/NOT_VERIFIABLE/THROTTLED_BEFORE_ATTEMPTS` | forgejo-kong: a temporary route on POST ~/api/v1/users/[^/]+/tokens$ answers 429 to every request after the engine's login: the first login request of the test gets a 429 | OK |
 | `repeated_attempts/ENFORCED/ATTEMPTS_BLOCKED` | forgejo-kong: the same run as NO_DISCREPANCY: from the 21st request on the route the attempts are answered 423 'account locked', three alike in a row after the 401s | OK |
 | `repeated_attempts/ENFORCED/ATTEMPTS_SLOWED` | forgejo-kong: a temporary route on POST ~/api/v1/users/[^/]+/tokens$ whose pre-function counts the requests and, past the 30th, waits 0.6 s before letting the request go on to Forgejo | OK |
 | `repeated_attempts/VIOLATION/ATTEMPTS_NOT_LIMITED/FIRM` | forgejo-kong: the lab as built: Forgejo answers the 101 attempts against an account that cannot exist alike, with no limit | OK |

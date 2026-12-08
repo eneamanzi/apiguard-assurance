@@ -87,7 +87,7 @@ an exit code above 200 is an error (242 and above are its own failures: connecti
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.1.5.testssl", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `57668e8`. 4 of 4 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `b9d252d`. 4 of 4 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|

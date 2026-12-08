@@ -82,13 +82,14 @@ apply).
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 4 of 4 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 4 of 4 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `degradation_configured/ENFORCED/CIRCUIT_BREAKER` | forgejo-apisix: a temporary APISIX route on forgejo-upstream with the api-breaker plugin (3 failures to open) | OK |
 | `degradation_configured/ENFORCED/HEALTH_CHECK` | forgejo-kong: the lab as built: forgejo-upstream has a passive check (http_failures 5, timeouts 3) and active probes of unhealthy targets | OK |
 | `degradation_configured/VIOLATION/NO_CIRCUIT_BREAKER/CERTAIN` | forgejo-kong: forgejo-upstream's healthchecks replaced by an empty block, so Kong fills its defaults (zero thresholds, zero intervals) and no breaker plugin exists | OK |
+| `degradation_configured/NOT_VERIFIABLE/NO_ROUTES` | not producible (environment): an admin view with no route is another or an empty Kong instance; the lab has one gateway, and emptying its routes also removes the path the tool downloads the specification from | - |
 | `degradation_configured/NOT_VERIFIABLE/CONCEPT_NOT_ACCESSIBLE` | forgejo-kong: the run's gateway.admin.url points to a closed port: neither the breakers nor the health checks can be read | OK |
 
 <!-- [[[end]]] -->

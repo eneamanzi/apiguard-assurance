@@ -141,7 +141,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 19 of 19 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 21 of 21 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -151,6 +151,8 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `unrouted_paths/NOT_VERIFIABLE/CATCH_ALL_ROUTE` | forgejo-kong: a route with path / on forgejo-service: every path has a route | OK |
 | `unrouted_paths/NOT_VERIFIABLE/BACKEND_REFUSAL_UNKNOWN` | forgejo-kong: the forgejo container stopped: no documented path gives a reliable backend refusal | OK |
 | `unrouted_paths/NOT_VERIFIABLE/REFUSALS_INDISTINGUISHABLE` | forgejo-kong: a prefix route /zqxv on forgejo-service whose pre-function prefixes the path with /api/v1: the root probes get Forgejo's own 404, the same fingerprint as the backend refusal | OK |
+| `near_route_paths/NOT_VERIFIABLE/ROUTE_WITHOUT_GET` | forgejo-kong: a temporary route POST /review-post on forgejo-service, which allows no GET: its neighbours are GET requests | OK |
+| `near_route_paths/NOT_VERIFIABLE/ROUTE_FOR_OTHER_HOST` | forgejo-kong: a temporary route /review-host on forgejo-service restricted to the host review.invalid: its neighbours go to the run's host | OK |
 | `near_route_paths/VIOLATION/SERVED_WITHOUT_ROUTE/CERTAIN` | forgejo-kong: a prefix route /review-served whose pre-function answers 200: Kong also matches /review-served-<random> with it, and that neighbour is served | OK |
 | `near_route_paths/VIOLATION/ANSWERED_WITHOUT_ROUTE/FIRM` | forgejo-kong: the lab as built: Kong's prefix route /api forwards /api-<rand>, which Forgejo answers with its own 'Not found.' | OK |
 | `near_route_paths/ENFORCED/REFUSED_BY_GATEWAY` | forgejo-apisix: the lab as built: APISIX matches /api/* by segment and refuses every neighbour with its own 404 Route Not Found | OK |

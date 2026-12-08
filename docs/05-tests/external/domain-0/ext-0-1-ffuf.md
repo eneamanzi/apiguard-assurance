@@ -117,10 +117,11 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.0.1.ffuf", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `57668e8`. 11 of 11 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `b9d252d`. 12 of 12 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
+| `undocumented_paths/NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN` | forgejo-kong: a temporary Kong route GET ~/api/healthz$ lets ffuf's request through to Forgejo and answers the test's re-verification 403, unlike random siblings (404) | OK |
 | `undocumented_paths/VIOLATION/UNDOCUMENTED_PATH/FIRM` | forgejo-kong: the lab as built: /api/healthz and /api/swagger answer 200 and are not in the specification | OK |
 | `undocumented_paths/NOT_APPLICABLE/NOT_FOUND` | forgejo-kong: the lab as built: /api-doc and /api-docs reach Forgejo through Kong's prefix route /api and answer Forgejo's 404, unlike Kong's own 404 for a random root path | OK |
 | `undocumented_paths/NOT_APPLICABLE/LIKE_UNKNOWN` | forgejo-kong: the lab as built: ffuf keeps /api-docs/v1/openapi.json, which on re-verification answers 404 like its random siblings | OK |

@@ -104,11 +104,12 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 19 of 19 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 19 of 19 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
-| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/FIRM` | forgejo-kong: the same served GET ~/api/v2/user$, with a route answering the random probe names (zqxv + hex) 404 with one of two body shapes in turn, so the random path under /api/v2 is unreliable | OK |
+| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/FIRM` | forgejo-kong: the v2 forwarding to v1, and a temporary route GET ~/api/v2/user$ answering 200 without a credential while GET /api/v1/user refuses 401 and a random path under /api/v2 gets Forgejo's 404 | OK |
+| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/TENTATIVE` | forgejo-kong: the same served GET ~/api/v2/user$, with a route answering the random probe names (zqxv + hex) 404 with one of two body shapes in turn, so the random path under /api/v2 is unreliable | OK |
 | `version_sibling_consistent/NOT_VERIFIABLE/SERVED_LIKE_UNKNOWN` | forgejo-kong: a temporary prefix route /api/v2 answering 200 with one fixed body to every request, so each sibling is served exactly as a random path under /api/v2 | OK |
 | `version_sibling_consistent/ENFORCED/SIBLING_REFUSED` | forgejo-kong: the v2 forwarding to v1 (a service url http://forgejo-upstream/api/v1, route /api/v2, strip_path true): the v2 siblings refuse 401 like v1, while a random path under /api/v2 gets Forgejo's 404 | OK |
 | `version_sibling_consistent/NOT_VERIFIABLE/REFUSED_BEFORE_ROUTING` | crapi-kong: the lab as built: the v1 and v3 siblings of the protected identity operations answer 401 exactly as a random path under /identity/api/v1/ and /v3/ | OK |
@@ -126,7 +127,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ answering 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ answering 500 itself | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: the v2 forwarding to v1, and a route GET ~/api/v2/user/repos$ sleeping 7 s, past the run's read timeout of 5 s | OK |
-| `version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/CERTAIN` | forgejo-kong: the v2 forwarding to v1, and a temporary route GET ~/api/v2/user$ answering 200 without a credential while GET /api/v1/user refuses 401 and a random path under /api/v2 gets Forgejo's 404 | OK |
 
 <!-- [[[end]]] -->
 

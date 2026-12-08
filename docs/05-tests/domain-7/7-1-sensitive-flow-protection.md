@@ -91,11 +91,12 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 9 of 9 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `anti_automation_present/ENFORCED/ANTI_AUTOMATION_THROTTLE` | forgejo-kong: the scratch flow POST /api/v1/markdown as user_a, with rate-limiting minute 5, policy local, on a route POST ~/api/v1/markdown$: five served, the sixth 429 | OK |
+| `anti_automation_present/NOT_VERIFIABLE/THROTTLED_BEFORE_FLOW` | forgejo-kong: the scratch flow POST /api/v1/markdown as user_a on a route POST ~/api/v1/markdown$ whose pre-function answers every submission 429: the first one is a 429 | OK |
 | `anti_automation_present/ENFORCED/ANTI_AUTOMATION_CHALLENGE` | forgejo-kong: the scratch flow POST /api/v1/markdown as user_a, on which a route answers 202 with x-amzn-waf-action: challenge at the first submission | OK |
 | `anti_automation_present/VIOLATION/NO_ANTI_AUTOMATION/FIRM` | crapi-kong: the lab as built: 12 POST /identity/api/auth/forget-password, all accepted, no throttle and no challenge | OK |
 | `anti_automation_present/NOT_VERIFIABLE/FLOW_NOT_ACCEPTED` | forgejo-kong: a scratch flow POST /api/v1/orgs with no role: Forgejo answers every submission 401, nothing is created | OK |

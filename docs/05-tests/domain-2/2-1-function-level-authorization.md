@@ -127,7 +127,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 21 of 21 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 23 of 23 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -138,6 +138,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `privileged_function_refuses_user/NOT_VERIFIABLE/ADMIN_REFUSED_TOO` | forgejo-kong: the lab as built: one /api/v1/admin read refuses user_a and the admin token alike | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | crapi-kong: user_a given a static token crAPI does not accept: user_a and the forged credential both get 401 "Invalid JWT Token!" on GET /workshop/api/management/users/all | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/ENDPOINT_NOT_CONFIRMED` | forgejo-kong: the lab as built: the /api/v1/admin/quota reads answer 404 to user_a and to the admin token as well | OK |
+| `privileged_function_refuses_user/NOT_VERIFIABLE/ANONYMOUS_NOT_JUDGEABLE` | crapi-kong: the run reads a local copy of crAPI's specification where GET /workshop/api/management/users/all is public, and a temporary route answers it 200 to a request with a credential and 302 to one without | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/DESTRUCTIVE_NOT_PROBED` | forgejo-kong: the lab as built: the specification documents POST, PATCH and DELETE on /api/v1/admin paths, never sent | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/REDIRECT` | forgejo-kong: a temporary route GET ~/api/v1/admin/orgs$ answers 302 to https://localhost:8443/ itself | OK |
 | `privileged_function_refuses_user/NOT_VERIFIABLE/METHOD_NOT_ALLOWED` | forgejo-kong: the run reads a local copy of Forgejo's specification with a HEAD operation added to /admin/orgs; Forgejo answers HEAD there 405 | OK |
@@ -146,6 +147,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `privileged_function_refuses_user/NOT_APPLICABLE/NO_PRIVILEGED_ENDPOINT` | forgejo-kong: the run reads a local copy of Forgejo's specification whose paths are replaced by GET /version only, so no path has an admin or management segment | OK |
 | `method_not_confused/VIOLATION/METHOD_CONFUSION/FIRM` | forgejo-kong: the specification copy with HEAD added to /admin/orgs, and a temporary route HEAD ~/api/v1/admin/orgs$ answering 200 itself while GET refuses user_a 403 | OK |
 | `method_not_confused/ENFORCED/METHODS_CONSISTENT` | forgejo-kong: the specification copy with HEAD added to /admin/orgs, and a temporary route HEAD ~/api/v1/admin/orgs$ whose pre-function forwards the HEAD to Forgejo as a GET (user_a 403, the forged credential 401, on both methods) | OK |
+| `method_not_confused/NOT_APPLICABLE/ALL_METHODS_SERVED` | forgejo-kong: a route GET and HEAD ~/api/v1/admin/orgs$ whose pre-function answers 200 to any request: GET and HEAD both serve user_a | OK |
 | `method_not_confused/NOT_APPLICABLE/SINGLE_SAFE_METHOD` | forgejo-kong: the lab as built: every privileged path documents a single safe method (GET) | OK |
 | `method_not_confused/NOT_APPLICABLE/NO_PRIVILEGED_ENDPOINT` | forgejo-kong: the run reads a local copy of Forgejo's specification whose paths are replaced by GET /version only | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: a temporary route GET ~/api/v1/admin/orgs$ answers 503 itself | OK |

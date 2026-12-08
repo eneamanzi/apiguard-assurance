@@ -94,12 +94,14 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("7.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 9 of 9 produced cases gave the declared outcome; 1 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
-| `concurrent_requests_safe/ENFORCED/CONCURRENCY_SERIALIZED` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous applications 200 and every other one 400 'Coupon code is already claimed by you' | OK |
-| `concurrent_requests_safe/VIOLATION/RACE_DOUBLE_EFFECT/FIRM` | crapi-kong: the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200) | OK |
+| `concurrent_requests_safe/ENFORCED/CONCURRENCY_SERIALIZED` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous applications 200 and every other one 400 'Coupon code is already claimed by you' (the refused ones are in flight together with it) | OK |
+| `concurrent_requests_safe/NOT_VERIFIABLE/BURST_NOT_CONCURRENT` | not producible (code): the barrier releases the requests together, so the intervals of a burst meet at any target; the case arises only when the host delays the dispatch of the refused requests until the accepted one has been answered, which no change to a lab produces | - |
+| `concurrent_requests_safe/VIOLATION/NOT_ONCE_ONLY/FIRM` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 200: the 15 simultaneous ones and the one sent alone after them are all accepted | OK |
+| `concurrent_requests_safe/VIOLATION/RACE_DOUBLE_EFFECT/FIRM` | crapi-kong: the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200), and the application refuses the one sent alone after them (the coupon is already claimed) | OK |
 | `concurrent_requests_safe/NOT_VERIFIABLE/OPERATION_FAILED` | crapi-kong: a temporary route on POST /workshop/api/shop/apply_coupon answers every application 400 'Coupon code is already claimed by you' (the answer crAPI gives once user_a has claimed the coupon) | OK |
 | `concurrent_requests_safe/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | crapi-kong: a route POST ~/community/api/v2/coupon/new-coupon$ on community-service answers 403 itself, so the prepared resource coupon is not created | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | crapi-kong: a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 503 | OK |

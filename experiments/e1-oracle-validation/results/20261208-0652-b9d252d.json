@@ -1,7 +1,7 @@
 {
   "meta": {
-    "date": "2026-12-07 21:53 UTC",
-    "commit": "a7ba253",
+    "date": "2026-12-08 06:52 UTC",
+    "commit": "b9d252d",
     "dirty": false,
     "partial": false,
     "tool_version": "0.1.0"
@@ -2451,12 +2451,11 @@
       "variant": "forgejo-stopped",
       "how": "unauthenticated (user_a not configured), the forgejo container stopped, the specification read from a copy: every operation gets Kong's 503, none is checked",
       "observed": [
-        "NOT_VERIFIABLE NOTHING_CHECKED",
-        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
+        "none (test ERROR: )"
       ],
-      "verdict": "INCONCLUSIVE",
+      "verdict": "ERROR",
       "verdict_from_cases": true,
-      "result": "OK"
+      "result": "DIFFERENT"
     },
     {
       "test": "ext.3.1.schemathesis",
@@ -2467,12 +2466,11 @@
       "variant": "forgejo-stopped",
       "how": "same run as NOTHING_CHECKED: the forgejo container stopped, every operation's failing cases quote only Kong's 503",
       "observed": [
-        "NOT_VERIFIABLE NOTHING_CHECKED",
-        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
+        "none (test ERROR: )"
       ],
-      "verdict": "INCONCLUSIVE",
+      "verdict": "ERROR",
       "verdict_from_cases": true,
-      "result": "OK"
+      "result": "DIFFERENT"
     },
     {
       "test": "0.1",
@@ -8382,12 +8380,12 @@
       "variant": "none",
       "how": "user_a given a static token crAPI does not accept: user_a and the forged credential both get 401 \"Invalid JWT Token!\" on GET /workshop/api/management/users/all",
       "observed": [
-        "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED",
-        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
+        "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED"
       ],
       "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
-      "result": "DIFFERENT"
+      "result": "OK"
     },
     {
       "test": "1.3",

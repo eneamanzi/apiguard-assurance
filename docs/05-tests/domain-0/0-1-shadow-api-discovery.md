@@ -167,7 +167,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.1", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 27 of 27 produced cases gave the declared outcome; 5 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -186,12 +186,14 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `undeclared_methods/NOT_VERIFIABLE/TRACE_SERVED_NO_ECHO` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405): TRACE never reaches a route or the backend | - |
 | `undeclared_methods/ENFORCED/TRACE_NOT_SERVED` | not producible (gateway): Kong answers TRACE itself with 405, before any route (each gateway of the labs answers 405): the answer is always METHOD_REJECTED | - |
 | `undocumented_versions/ENFORCED/VERSION_ABSENT` | forgejo-kong: the lab as built: /api/v2/orgs answers as a path under a random version | OK |
+| `undocumented_versions/VIOLATION/UNDOCUMENTED_VERSION/FIRM` | forgejo-kong: a Kong route ~/api/v2/orgs$ answers 200, while random versions reach Forgejo and get its 404 | OK |
 | `undocumented_versions/NOT_VERIFIABLE/VERSION_UNCLEAR` | forgejo-kong: a Kong route ~/api/v2/orgs$ answers 404 with a JSON body of its own shape, unlike Forgejo's 404 to a random version | OK |
 | `undocumented_versions/NOT_VERIFIABLE/REFUSED_BEFORE_ROUTING` | crapi-kong: the lab as built: crAPI's /identity/api/v1 and /v3 answer 401 like any path of the identity service | OK |
 | `undocumented_versions/NOT_VERIFIABLE/CALIBRATION_UNSTABLE` | forgejo-kong: a Kong route matching the tool's random probe names (zqxv + hex) answers 404 with one of two JSON body shapes in turn | OK |
 | `undocumented_versions/NOT_APPLICABLE/NO_VERSIONED_PATH` | forgejo-kong: the run reads a copy of Forgejo's specification with basePath /api/vlatest, so no segment has the form v<number> | OK |
 | `undocumented_versions/NOT_APPLICABLE/NO_PATH_IN_GROUP` | not producible (code): a candidate version comes from a group that documents at least one operation (src/discovery/derivation.py, version_siblings), and since the sample accepts any method that operation is always found (the same pattern on the same documented paths) | - |
 | `gateway_route_drift/ENFORCED/ROUTE_DOCUMENTED` | forgejo-kong: the lab as built: forgejo-api-route (/api) and forgejo-spec-route have documented paths, or the specification, under them | OK |
+| `gateway_route_drift/VIOLATION/ROUTE_NOT_DOCUMENTED/FIRM` | forgejo-kong: the lab as built: hmac-audit-route (/hmac-audit-probe-not-a-real-path) has no documented path under it | OK |
 | `gateway_route_drift/NOT_VERIFIABLE/ROUTE_NOT_READ` | forgejo-kong: a Kong route whose regular expression uses \p{L}, accepted by Kong and not compiled by Python's re | OK |
 | `gateway_route_drift/NOT_APPLICABLE/ROUTE_DISABLED` | forgejo-apisix: hmac-audit-route given status 0 through APISIX's Admin API | OK |
 | `gateway_route_drift/NOT_APPLICABLE/NO_GATEWAY` | forgejo-kong: the run's configuration has no gateway section | OK |
@@ -200,8 +202,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: the forgejo container stopped: Kong cannot reach the backend and answers 502/503 to the method and version probes | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a Kong route on /api/v1/version answers 429 to PUT, PATCH, DELETE (undeclared there) | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | crapi-kong: the lab as built: crAPI's undeclared GET on /workshop/api/shop/orders answers 500 | OK |
-| `gateway_route_drift/VIOLATION/ROUTE_NOT_DOCUMENTED/CERTAIN` | forgejo-kong: the lab as built: hmac-audit-route (/hmac-audit-probe-not-a-real-path) has no documented path under it | OK |
-| `undocumented_versions/VIOLATION/UNDOCUMENTED_VERSION/TENTATIVE` | forgejo-kong: a Kong route ~/api/v2/orgs$ answers 200, while random versions reach Forgejo and get its 404 | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a Kong route on /api/v1/version makes POST (undeclared) sleep 7 s, beyond the run's read timeout of 5 s | OK |
 
 <!-- [[[end]]] -->

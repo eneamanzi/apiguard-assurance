@@ -118,13 +118,14 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.5", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `no_sensitive_field/VIOLATION/SENSITIVE_FIELD/FIRM` | forgejo-kong: a route answers the repository's read 200 with an object holding "salt": "lab-dummy-value" | OK |
 | `no_sensitive_field/ENFORCED/NO_SENSITIVE_FIELD` | forgejo-kong: the lab as built: user_a's private repository, read back, carries no sensitive field | OK |
 | `no_sensitive_field/NOT_VERIFIABLE/OBJECT_NOT_READABLE` | forgejo-kong: a route answers the repository's read 404 to everyone | OK |
+| `no_sensitive_field/NOT_VERIFIABLE/OBJECT_NOT_JSON` | forgejo-kong: a route GET ~/api/v1/repos/[^/]+/[^/]+$ whose pre-function answers 200 text/plain: user_a's repository read back is not JSON | OK |
 | `no_sensitive_field/NOT_VERIFIABLE/OBJECT_NOT_CREATED` | forgejo-kong: the repository resource's create body is given a name Forgejo refuses (spaces), so both creates answer 422 | OK |
 | `mass_assignment/VIOLATION/MASS_ASSIGNMENT/FIRM` | forgejo-kong: a pre-function on POST /api/v1/user/repos keeps the create body in Kong's shared memory (the request still reaches Forgejo) and the repository's read answers that body back, so the injected sentinels come back | OK |
 | `mass_assignment/ENFORCED/NO_MASS_ASSIGNMENT` | forgejo-kong: the lab as built: the repository created with injected role/owner/... shows owner (the real owner), not the sentinel | OK |

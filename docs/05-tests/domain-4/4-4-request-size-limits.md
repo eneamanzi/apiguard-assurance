@@ -121,7 +121,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 14 of 14 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 16 of 16 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -130,11 +130,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `oversized_body_rejected/VIOLATION/NO_SIZE_LIMIT/FIRM` | forgejo-kong: the lab as built: no size limit; the 2 MB body to POST /api/v1/orgs answers 401, then 403 with user_a's token, 401 with the forged one: forwarded | OK |
 | `oversized_body_rejected/NOT_VERIFIABLE/NO_CREDENTIAL_TO_RETRY` | forgejo-kong: the lab as built, user_a removed from the run's configuration: the body refused 401 without a credential to retry | OK |
 | `oversized_body_rejected/NOT_VERIFIABLE/REFUSED_BEFORE_SIZE_CHECK` | forgejo-kong: a route ~/api/v1/orgs$ with key-auth before request-size-limiting: the body refused 401 without a credential, with user_a's Forgejo token, and with the forged one | OK |
+| `oversized_body_rejected/NOT_VERIFIABLE/REFUSED_BY_GATEWAY` | forgejo-kong: the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route 404 (the same answer an unrouted path gets) | OK |
 | `chunked_body_rejected/ENFORCED/SIZE_LIMIT_ENFORCED` | forgejo-kong: request-size-limiting allowed_payload_size 1 (MB) on forgejo-service: the chunked body of 1049600 bytes to POST /api/v1/orgs answers 413 (the same run as the whole body) | OK |
 | `chunked_body_rejected/VIOLATION/NO_SIZE_LIMIT/CERTAIN` | forgejo-kong: the 1 MB plugin on forgejo-service and a route POST ~/api/v1/orgs$ whose pre-function answers 200 before the size check: the chunked body above the limit read is not rejected (the same run as the whole body) | OK |
 | `chunked_body_rejected/VIOLATION/NO_SIZE_LIMIT/FIRM` | forgejo-kong: the lab as built: no size limit; the 2 MB chunked body to POST /api/v1/orgs answers 401, then 403 with user_a's token, 401 with the forged one: forwarded | OK |
 | `chunked_body_rejected/NOT_VERIFIABLE/NO_CREDENTIAL_TO_RETRY` | forgejo-kong: the lab as built, user_a removed from the run's configuration: the chunked body refused 401 without a credential to retry | OK |
 | `chunked_body_rejected/NOT_VERIFIABLE/REFUSED_BEFORE_SIZE_CHECK` | forgejo-kong: a route ~/api/v1/orgs$ with key-auth before request-size-limiting: the chunked body refused 401 without a credential, with user_a's Forgejo token, and with the forged one | OK |
+| `chunked_body_rejected/NOT_VERIFIABLE/REFUSED_BY_GATEWAY` | forgejo-kong: the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route 404 (the same answer an unrouted path gets), the body sent in chunks | OK |
 | `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: the forgejo container stopped (the specification read from a local copy): Kong answers the oversized POST with 502/503 | OK |
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a route POST ~/api/v1/orgs$ whose pre-function reads the body and answers 429 | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a route POST ~/api/v1/orgs$ whose pre-function reads the body and answers 500 | OK |

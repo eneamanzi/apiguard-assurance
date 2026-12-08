@@ -142,7 +142,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -154,7 +154,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `cross_user_read/VIOLATION/BOLA_READ/FIRM` | forgejo-kong: a counter route passes the forged and owner reads of the repository to Forgejo and answers user_b's read 200 with a JSON envelope of another shape | OK |
 | `cross_user_read/VIOLATION/BOLA_READ_SUBRESOURCE/FIRM` | forgejo-kong: a route answers GET /api/v1/repos/user-a/<repo>/branches 200 to everyone, after the repository's own read refused user_b (404) | OK |
 | `cross_user_read/NOT_VERIFIABLE/OWNER_NOT_SERVED` | forgejo-kong: a route answers the repository's read 404 to everyone, the owner included | OK |
-| `cross_user_read/NOT_APPLICABLE/OWNER_NOT_SERVED_HERE` | forgejo-kong: the lab as built: of the repository's sub-resource reads, 14 are not served to the owner either | OK |
+| `cross_user_read/NOT_APPLICABLE/OWNER_NOT_SERVED_HERE` | forgejo-kong: the lab as built: of the repository's sub-resource reads, 9 are not served to the owner either | OK |
 | `cross_user_read/NOT_APPLICABLE/NO_READ_OPERATION` | forgejo-kong: the specification's local copy without GET/HEAD on every path whose parameters are only {owner} and {repo} | OK |
 | `cross_user_modify/ENFORCED/REFUSED` | forgejo-kong: the lab as built: user_b's empty PATCH on user_a's repository answers 404 while the forged credential gets 401 | OK |
 | `cross_user_modify/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED` | forgejo-kong: the repository's read answers 404 to everyone, so the forged credential's control is 404 and user_b's PATCH, refused 404 by Forgejo, is in the same category | OK |

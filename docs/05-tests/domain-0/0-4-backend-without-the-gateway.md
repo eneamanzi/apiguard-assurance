@@ -128,14 +128,18 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 15 of 15 produced cases gave the declared outcome; 1 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 16 of 16 produced cases gave the declared outcome; 4 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
 | `backend_addresses/VIOLATION/BACKEND_ANSWERS_DIRECTLY/CERTAIN` | forgejo-kong: the lab as built: Kong declares forgejo:3000, states it resolved it to an IP of the lab network, and that IP answers the probe path GET /api/v1/orgs 200 with the shape Kong gives | OK |
+| `backend_addresses/VIOLATION/BACKEND_ANSWERS_DIRECTLY/FIRM` | not producible (environment): at the derived address (the gateway host, the backend's port) to answer as the gateway does, that port would have to be another listener of the gateway itself, and no lab backend shares a port with its gateway | - |
 | `backend_addresses/VIOLATION/ADDRESS_ANSWERS_DIRECTLY/FIRM` | crapi-kong: the lab as built: at the addresses Kong resolved crapi-identity:8080 and crapi-community:8087 to, the services answer the workshop probe path with their own 401/404, unlike the gateway | OK |
 | `backend_addresses/ENFORCED/BACKEND_UNREACHABLE` | forgejo-kong: a temporary Kong upstream whose only target is 192.0.2.1:3999 (TEST-NET-1, nothing answers): the declared address refuses or times out, then the derived localhost:3999 refuses after it | OK |
 | `backend_addresses/NOT_VERIFIABLE/DERIVED_REFUSAL_ONLY` | forgejo-kong: the lab as built: the derived localhost:3000 refuses, while the declared forgejo:3000 does not resolve and its resolved IP answers | OK |
+| `backend_addresses/NOT_VERIFIABLE/PROBE_NOT_ROUTED` | forgejo-kong: forgejo-service keeps only its specification route, so the probe path GET /api/v1/orgs is unrouted: through the gateway it gets Kong's own no-route 404 | OK |
+| `backend_addresses/NOT_VERIFIABLE/ANSWER_UNREAD` | not producible (environment): no lab backend fails the TLS handshake of the run (a backend that requires a client certificate, or one with a certificate the run cannot verify) | - |
+| `backend_addresses/NOT_VERIFIABLE/BACKEND_REFUSES_DIRECT` | not producible (environment): a declared backend that answers 401 or 403 to a direct caller where the gateway serves the path exists on no lab (crAPI's services refuse the gateway's own probe path alike through the gateway) | - |
 | `backend_addresses/NOT_APPLICABLE/ANOTHER_SERVICE` | crapi-kong: the lab as built, with forgejo-kong running too: the derived localhost:8000 (the workshop's port) answers with forgejo-kong's HTTP proxy, not like crAPI's gateway | OK |
 | `backend_addresses/NOT_VERIFIABLE/GATEWAY_REFUSED_PROBE` | crapi-kong: key-auth (no consumer) on crAPI's workshop-service, so the gateway answers the probe path /workshop/api/mechanic/receive_report 401, while the derived localhost:8000 (forgejo-kong's HTTP proxy, running) answers | OK |
 | `backend_addresses/NOT_VERIFIABLE/GATEWAY_LOCAL_ADDRESS` | forgejo-kong: a temporary Kong upstream whose only target is 127.0.0.1:3999: a loopback declared address | OK |

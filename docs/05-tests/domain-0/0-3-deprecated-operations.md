@@ -114,7 +114,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.3", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `57668e8`. 18 of 18 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 18 of 18 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -125,6 +125,7 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `deprecated_operations/VIOLATION/PAST_SUNSET_STILL_SERVED/FIRM` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: Wed, 01 Jan 2020 00:00:00 GMT' to Forgejo's answer | OK |
 | `deprecated_operations/ENFORCED/SUNSET_DECLARED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: Sat, 31 Dec 2099 23:59:59 GMT' to Forgejo's answer | OK |
 | `deprecated_operations/NOT_VERIFIABLE/SUNSET_NOT_A_DATE` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) adds 'Sunset: soon' to Forgejo's answer | OK |
+| `deprecated_operations/ENFORCED/NOT_SERVED` | forgejo-kong: the run reads a local copy of Forgejo's specification with one added operation without path parameters, GET /api/v1/apiguard-deprecated-probe marked deprecated, that Forgejo does not serve: it answers 404 like its random sibling | OK |
 | `deprecated_operations/NOT_VERIFIABLE/OBJECT_OR_OPERATION_ABSENT` | forgejo-kong: a temporary Kong route on times/<any> (the deprecated read and its random siblings) answers the same fixed 404 itself | OK |
 | `deprecated_operations/NOT_VERIFIABLE/REFUSED_BEFORE_ANSWER` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 401 itself, with or without user_a's credential | OK |
 | `deprecated_operations/NOT_VERIFIABLE/ANSWER_NOT_INTERPRETED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 302 to https://localhost:8443/ itself | OK |
@@ -135,7 +136,6 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `*/NOT_VERIFIABLE/RATE_LIMITED` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 429 itself | OK |
 | `*/NOT_VERIFIABLE/SERVER_ERROR` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) answers 500 itself | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: a temporary Kong route on the deprecated read (times/user-a) sleeps 7 s before proxying, and the run's read timeout is 5 s | OK |
-| `deprecated_operations/NOT_APPLICABLE/NOT_SERVED` | forgejo-kong: the run reads a local copy of Forgejo's specification with one added operation without path parameters, GET /api/v1/apiguard-deprecated-probe marked deprecated, that Forgejo does not serve: it answers 404 like its random sibling | OK |
 
 <!-- [[[end]]] -->
 
