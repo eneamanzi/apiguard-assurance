@@ -207,6 +207,19 @@ def _apply_kong(data: dict[str, Any], change: Change) -> None:
     raise ValueError(f"no plugin {fields['plugin']!r} on {fields}")
 
 
+def fresh_gateway(lab: str) -> None:
+    """
+    Start a group on a Kong that carries no state of the group before.
+
+    Kong's health checks outlive a group: a backend marked unhealthy by one group's
+    probes answers 503 to the next group's first requests until the active check
+    enables it again. A Kong lab's gateway is created again (same configuration,
+    as committed); other gateways are left as they are.
+    """
+    if _is_kong(lab):
+        compose(lab, "up", "-d", "--force-recreate", "--wait", _KONG_SERVICE)
+
+
 @contextmanager
 def applied(lab: str, variant: str) -> Iterator[None]:
     """Apply a lab's variant for the duration of the block, undo it, check the state is back."""
@@ -566,6 +579,7 @@ def main() -> int:
         )
         spec = group.spec if group.spec is not None else (SpecEdit() if stops else None)
         spec_path = edited_spec(group.lab, spec, out_dir) if spec is not None else None
+        fresh_gateway(group.lab)
         with applied(group.lab, group.variant):
             report = run_group(group, out_dir, spec_path, f"[{index}/{len(groups)}]")
         for test, entry in group.cases:

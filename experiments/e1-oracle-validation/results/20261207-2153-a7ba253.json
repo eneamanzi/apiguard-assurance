@@ -1,7 +1,7 @@
 {
   "meta": {
-    "date": "2026-11-27 08:59 UTC",
-    "commit": "57668e8",
+    "date": "2026-12-07 21:53 UTC",
+    "commit": "a7ba253",
     "dirty": false,
     "partial": false,
     "tool_version": "0.1.0"
@@ -86,7 +86,7 @@
       "how": "the lab as built: forgejo-api-route (/api) and forgejo-spec-route have documented paths, or the specification, under them",
       "observed": [
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -94,15 +94,15 @@
     },
     {
       "test": "0.1",
-      "id": "gateway_route_drift/VIOLATION/ROUTE_NOT_DOCUMENTED/CERTAIN",
-      "situation": "an enabled route with a path under which no documented path falls",
-      "expected": "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN",
+      "id": "gateway_route_drift/VIOLATION/ROUTE_NOT_DOCUMENTED/FIRM",
+      "situation": "an enabled route with a path under which no documented path falls (assuming the gateway serves only this API)",
+      "expected": "VIOLATION ROUTE_NOT_DOCUMENTED FIRM",
       "lab": "forgejo-kong",
       "variant": "none",
       "how": "the lab as built: hmac-audit-route (/hmac-audit-probe-not-a-real-path) has no documented path under it",
       "observed": [
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -209,7 +209,7 @@
     {
       "test": "0.4",
       "id": "backend_addresses/VIOLATION/BACKEND_ANSWERS_DIRECTLY/CERTAIN",
-      "situation": "an address answers with the status, media type and body shape the gateway gives for the path",
+      "situation": "an address the gateway declares for a backend answers with the status, media type and body shape the gateway gives for the path",
       "expected": "VIOLATION BACKEND_ANSWERS_DIRECTLY CERTAIN",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -654,7 +654,7 @@
     {
       "test": "2.1",
       "id": "method_not_confused/NOT_APPLICABLE/SINGLE_SAFE_METHOD",
-      "situation": "no privileged path has two decided protected safe methods",
+      "situation": "no privileged path has two decided protected safe methods (the documented ones, and `HEAD` beside a documented `GET`)",
       "expected": "NOT_APPLICABLE SINGLE_SAFE_METHOD",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -689,7 +689,7 @@
       "expected": "NOT_APPLICABLE OWNER_NOT_SERVED_HERE",
       "lab": "forgejo-kong",
       "variant": "none",
-      "how": "the lab as built: of the repository's sub-resource reads, 14 are not served to the owner either",
+      "how": "the lab as built: of the repository's sub-resource reads, 9 are not served to the owner either",
       "observed": [
         "ENFORCED REFUSED",
         "NOT_APPLICABLE OWNER_NOT_SERVED_HERE"
@@ -1200,7 +1200,7 @@
     {
       "test": "ext.0.1.ffuf",
       "id": "undocumented_paths/VIOLATION/UNDOCUMENTED_PATH/FIRM",
-      "situation": "the candidate answers unlike random siblings under its parent",
+      "situation": "the candidate answers unlike random siblings under its parent, neither refused nor not found",
       "expected": "VIOLATION UNDOCUMENTED_PATH FIRM",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -1303,7 +1303,7 @@
       "expected": "NOT_VERIFIABLE ONLY_4XX",
       "lab": "forgejo-kong",
       "variant": "none",
-      "how": "same run as INPUT_VALIDATED: the organization, admin and notification reads answer 403 to user_a's token (repository and user scopes) on every generated request",
+      "how": "same run as INPUT_VALIDATED: the organization, admin and notification reads answer 403 to user_a's token (repository, user and issue scopes) on every generated request",
       "observed": [
         "ENFORCED INPUT_VALIDATED",
         "NOT_VERIFIABLE ONLY_4XX"
@@ -1584,14 +1584,14 @@
     },
     {
       "test": "0.3",
-      "id": "deprecated_operations/NOT_APPLICABLE/NOT_SERVED",
-      "situation": "a path without parameters answers like a random sibling: the operation is gone",
-      "expected": "NOT_APPLICABLE NOT_SERVED",
+      "id": "deprecated_operations/ENFORCED/NOT_SERVED",
+      "situation": "a path without parameters answers like a random sibling: the operation is gone (a missing route cannot be told from a removed one, and either is switched off)",
+      "expected": "ENFORCED NOT_SERVED",
       "lab": "forgejo-kong",
       "variant": "none",
       "how": "the run reads a local copy of Forgejo's specification with one added operation without path parameters, GET /api/v1/apiguard-deprecated-probe marked deprecated, that Forgejo does not serve: it answers 404 like its random sibling",
       "observed": [
-        "NOT_APPLICABLE NOT_SERVED",
+        "ENFORCED NOT_SERVED",
         "NOT_VERIFIABLE WRITE_METHOD_NOT_PROBED",
         "VIOLATION DEPRECATED_WITHOUT_SUNSET FIRM"
       ],
@@ -2300,7 +2300,7 @@
     {
       "test": "ext.1.5.testssl",
       "id": "tls_configuration/VIOLATION/TLS_WEAKNESS/FIRM",
-      "situation": "testssl.sh rates a finding HIGH or CRITICAL (not about revocation)",
+      "situation": "testssl.sh rates a finding HIGH or CRITICAL (not about revocation, and not a valid certificate that expires soon)",
       "expected": "VIOLATION TLS_WEAKNESS FIRM",
       "lab": "forgejo-kong",
       "variant": "none",
@@ -2342,7 +2342,7 @@
         "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
         "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -2524,7 +2524,7 @@
       "observed": [
         "ENFORCED ROUTE_DOCUMENTED",
         "NOT_VERIFIABLE ROUTE_NOT_READ",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -2555,7 +2555,7 @@
     {
       "test": "0.1",
       "id": "undeclared_methods/VIOLATION/UNDECLARED_METHOD_HANDLED/FIRM",
-      "situation": "a path with parameters serves the method (`2xx`) on a random object",
+      "situation": "a path with parameters serves the method (`2xx`) on a random object, and a path of the same shape outside the route is not served alike (a catch-all would serve both)",
       "expected": "VIOLATION UNDECLARED_METHOD_HANDLED FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-0-1-served-routes",
@@ -2620,14 +2620,14 @@
     },
     {
       "test": "0.1",
-      "id": "undocumented_versions/VIOLATION/UNDOCUMENTED_VERSION/TENTATIVE",
-      "situation": "answers unlike a random version, neither not found nor refused",
-      "expected": "VIOLATION UNDOCUMENTED_VERSION TENTATIVE",
+      "id": "undocumented_versions/VIOLATION/UNDOCUMENTED_VERSION/FIRM",
+      "situation": "answers unlike a random version, neither not found, nor refused, nor a redirect",
+      "expected": "VIOLATION UNDOCUMENTED_VERSION FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-0-1-served-routes",
       "how": "a Kong route ~/api/v2/orgs$ answers 200, while random versions reach Forgejo and get its 404",
       "observed": [
-        "VIOLATION UNDOCUMENTED_VERSION TENTATIVE"
+        "VIOLATION UNDOCUMENTED_VERSION FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -2682,7 +2682,7 @@
         "NOT_VERIFIABLE REFUSED_BEFORE_ROUTING",
         "ENFORCED VERSION_ABSENT",
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -2705,7 +2705,7 @@
         "NOT_VERIFIABLE REFUSED_BEFORE_ROUTING",
         "ENFORCED VERSION_ABSENT",
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -2714,13 +2714,49 @@
     {
       "test": "0.1",
       "id": "undocumented_versions/NOT_VERIFIABLE/VERSION_UNCLEAR",
-      "situation": "not found or refused unlike a random version: the version may exist without this path",
+      "situation": "not found, refused or redirected unlike a random version: the version may exist without this path, or be retired by a redirect to the current one",
       "expected": "NOT_VERIFIABLE VERSION_UNCLEAR",
       "lab": "forgejo-kong",
       "variant": "kong-0-1-version-not-found-other",
       "how": "a Kong route ~/api/v2/orgs$ answers 404 with a JSON body of its own shape, unlike Forgejo's 404 to a random version",
       "observed": [
         "NOT_VERIFIABLE VERSION_UNCLEAR"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "0.2",
+      "id": "near_route_paths/NOT_VERIFIABLE/ROUTE_FOR_OTHER_HOST",
+      "situation": "a route is restricted to hosts: the neighbours go to the run's host, which the route does not serve",
+      "expected": "NOT_VERIFIABLE ROUTE_FOR_OTHER_HOST",
+      "lab": "forgejo-kong",
+      "variant": "kong-0-2-route-other-host",
+      "how": "a temporary route /review-host on forgejo-service restricted to the host review.invalid: its neighbours go to the run's host",
+      "observed": [
+        "NOT_APPLICABLE REGEX_ROUTE_PATH",
+        "NOT_VERIFIABLE REFUSED_BEFORE_ROUTING",
+        "NOT_VERIFIABLE ROUTE_FOR_OTHER_HOST",
+        "VIOLATION ANSWERED_WITHOUT_ROUTE FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "0.2",
+      "id": "near_route_paths/NOT_VERIFIABLE/ROUTE_WITHOUT_GET",
+      "situation": "a route allows other methods than `GET` only: the neighbours are `GET` requests, which it answers with the no-route answer whatever its path matches",
+      "expected": "NOT_VERIFIABLE ROUTE_WITHOUT_GET",
+      "lab": "forgejo-kong",
+      "variant": "kong-0-2-route-post-only",
+      "how": "a temporary route POST /review-post on forgejo-service, which allows no GET: its neighbours are GET requests",
+      "observed": [
+        "NOT_APPLICABLE REGEX_ROUTE_PATH",
+        "NOT_VERIFIABLE REFUSED_BEFORE_ROUTING",
+        "NOT_VERIFIABLE ROUTE_WITHOUT_GET",
+        "VIOLATION ANSWERED_WITHOUT_ROUTE FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3123,6 +3159,21 @@
     },
     {
       "test": "0.4",
+      "id": "backend_addresses/NOT_VERIFIABLE/PROBE_NOT_ROUTED",
+      "situation": "the probe path through the gateway gets the gateway's own no-route answer: nothing to compare a direct answer with (another gateway instance would answer the same)",
+      "expected": "NOT_VERIFIABLE PROBE_NOT_ROUTED",
+      "lab": "forgejo-kong",
+      "variant": "kong-0-4-api-unrouted",
+      "how": "forgejo-service keeps only its specification route, so the probe path GET /api/v1/orgs is unrouted: through the gateway it gets Kong's own no-route 404",
+      "observed": [
+        "NOT_VERIFIABLE PROBE_NOT_ROUTED"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "0.4",
       "id": "backend_addresses/NOT_VERIFIABLE/NO_BACKEND_ADDRESS",
       "situation": "the gateway states no backend address",
       "expected": "NOT_VERIFIABLE NO_BACKEND_ADDRESS",
@@ -3400,18 +3451,16 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_EMPTY_CREDENTIAL FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-header-credential",
       "how": "a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3419,18 +3468,16 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_WORD_NULL CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_WORD_NULL/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_WORD_NULL FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-header-credential",
       "how": "a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3438,18 +3485,16 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_ARBITRARY_STRING FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-header-credential",
       "how": "a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3457,54 +3502,16 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-      "lab": "forgejo-kong",
-      "variant": "kong-1-1-any-header-credential",
-      "how": "a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without",
-      "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL CERTAIN"
-      ],
-      "verdict": "FAIL",
-      "verdict_from_cases": true,
-      "result": "OK"
-    },
-    {
-      "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-      "lab": "forgejo-kong",
-      "variant": "kong-1-1-any-header-credential",
-      "how": "a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying an Authorization header (read case-insensitively) and 401 to one without",
-      "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_LOWERCASE CERTAIN",
-        "VIOLATION ACCEPTED_HEADER_UPPERCASE CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL CERTAIN"
-      ],
-      "verdict": "FAIL",
-      "verdict_from_cases": true,
-      "result": "OK"
-    },
-    {
-      "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-query-credential",
       "how": "the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3512,16 +3519,16 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_WORD_NULL_IN_QUERY/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-query-credential",
       "how": "the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3529,16 +3536,32 @@
     },
     {
       "test": "1.1",
-      "id": "malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/CERTAIN",
-      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused",
-      "expected": "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY CERTAIN",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_ARBITRARY_STRING_IN_QUERY/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-any-query-credential",
       "how": "the credential placed in the query (scheme AccessToken, no prefix), and a temporary Kong route ~/api/v1/user$ answers 200 to any request carrying the query parameter access_token and 401 to one without",
       "observed": [
-        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY CERTAIN",
-        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY CERTAIN"
+        "VIOLATION ACCEPTED_ARBITRARY_STRING_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_EMPTY_CREDENTIAL_IN_QUERY FIRM",
+        "VIOLATION ACCEPTED_WORD_NULL_IN_QUERY FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "1.1",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_HEADER_LOWERCASE/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_HEADER_LOWERCASE FIRM",
+      "lab": "forgejo-kong",
+      "variant": "kong-1-1-lowercase-header-only",
+      "how": "a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in lower case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the lower-case spelling is accepted",
+      "observed": [
+        "ENFORCED CREDENTIAL_REFUSED",
+        "VIOLATION ACCEPTED_HEADER_LOWERCASE FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3566,6 +3589,22 @@
     },
     {
       "test": "1.1",
+      "id": "malformed_credential/VIOLATION/ACCEPTED_HEADER_UPPERCASE/FIRM",
+      "situation": "a credential that cannot be valid is served (`2xx`) where none is refused (assuming the `2xx` is the operation served, not an error envelope); the two spellings of the header's name are judged only when the arbitrary string under the exact name was refused",
+      "expected": "VIOLATION ACCEPTED_HEADER_UPPERCASE FIRM",
+      "lab": "forgejo-kong",
+      "variant": "kong-1-1-uppercase-header-only",
+      "how": "a temporary Kong route ~/api/v1/user$ answers 200 only to a request whose header name is written in upper case, and 401 to every other spelling: the arbitrary string under the exact name is refused, the upper-case spelling is accepted",
+      "observed": [
+        "ENFORCED CREDENTIAL_REFUSED",
+        "VIOLATION ACCEPTED_HEADER_UPPERCASE FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "1.1",
       "id": "path_variants/NOT_VERIFIABLE/VARIANT_LIKE_UNKNOWN",
       "situation": "a variant is served exactly as a random path spelled the same way (a catch-all)",
       "expected": "NOT_VERIFIABLE VARIANT_LIKE_UNKNOWN",
@@ -3582,21 +3621,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_UPPER_SEGMENT/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_UPPER_SEGMENT/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is one of the eight variants of /api/v1/user, here /api/v1/USER",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3604,21 +3643,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_TRAILING_SLASH/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_TRAILING_SLASH/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user/",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3626,21 +3665,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_DOUBLE_SLASH/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_DOUBLE_SLASH/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path (kong.request.get_raw_path) is //api/v1/user",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3648,21 +3687,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_DOT_SEGMENT/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_DOT_SEGMENT/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/./user",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3670,21 +3709,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_DOT_DOT_SEGMENT/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/zqxv/../user",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3692,21 +3731,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_ENCODED_SLASH/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_ENCODED_SLASH/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%2fv1%2fuser",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3714,21 +3753,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_DOUBLE_ENCODED/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_DOUBLE_ENCODED/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api%252fv1%252fuser",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3736,21 +3775,21 @@
     },
     {
       "test": "1.1",
-      "id": "path_variants/VIOLATION/SERVED_AS_PATH_PARAMETER/CERTAIN",
-      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused",
-      "expected": "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
+      "id": "path_variants/VIOLATION/SERVED_AS_PATH_PARAMETER/FIRM",
+      "situation": "a variant is served (`2xx`) without a credential where the path itself is refused (assuming the variant reaches the same operation, not another route)",
+      "expected": "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-1-variants-served",
       "how": "a pre-function on the /api route (and on a temporary route /) answers 200 when the raw path is /api/v1/user;zqxv=1",
       "observed": [
-        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOT_SEGMENT CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_ENCODED CERTAIN",
-        "VIOLATION SERVED_AS_DOUBLE_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_ENCODED_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_PATH_PARAMETER CERTAIN",
-        "VIOLATION SERVED_AS_TRAILING_SLASH CERTAIN",
-        "VIOLATION SERVED_AS_UPPER_SEGMENT CERTAIN"
+        "VIOLATION SERVED_AS_DOT_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOT_SEGMENT FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_ENCODED FIRM",
+        "VIOLATION SERVED_AS_DOUBLE_SLASH FIRM",
+        "VIOLATION SERVED_AS_ENCODED_SLASH FIRM",
+        "VIOLATION SERVED_AS_PATH_PARAMETER FIRM",
+        "VIOLATION SERVED_AS_TRAILING_SLASH FIRM",
+        "VIOLATION SERVED_AS_UPPER_SEGMENT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3878,6 +3917,36 @@
     },
     {
       "test": "1.5",
+      "id": "credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/CERTAIN",
+      "situation": "a `2xx` over plain HTTP, the same answer (status, media type, body shape) as over HTTPS",
+      "expected": "VIOLATION HTTP_SERVED_CLEARTEXT CERTAIN",
+      "lab": "forgejo-kong",
+      "variant": "kong-1-5-both-200",
+      "how": "a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 200 with the same body to both",
+      "observed": [
+        "VIOLATION HTTP_SERVED_CLEARTEXT CERTAIN"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "1.5",
+      "id": "credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/CERTAIN",
+      "situation": "any other answer over plain HTTP, the same `4xx` as over HTTPS with the same shape",
+      "expected": "VIOLATION HTTP_PROCESSED_CLEARTEXT CERTAIN",
+      "lab": "forgejo-kong",
+      "variant": "kong-1-5-both-401",
+      "how": "a route ~/api/v1/orgs$ on HTTP and HTTPS whose pre-function answers 401 with the same body to both: the plain-HTTP probe gets the same 4xx as over HTTPS",
+      "observed": [
+        "VIOLATION HTTP_PROCESSED_CLEARTEXT CERTAIN"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "1.5",
       "id": "hsts_present/VIOLATION/HSTS_MAX_AGE_LOW/CERTAIN",
       "situation": "`max-age` absent or below `hsts_min_max_age_seconds`",
       "expected": "VIOLATION HSTS_MAX_AGE_LOW CERTAIN",
@@ -3908,14 +3977,14 @@
     },
     {
       "test": "1.5",
-      "id": "hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/FIRM",
+      "id": "hsts_present/VIOLATION/HSTS_NO_SUBDOMAINS/CERTAIN",
       "situation": "`max-age` sufficient, no `includeSubDomains`",
-      "expected": "VIOLATION HSTS_NO_SUBDOMAINS FIRM",
+      "expected": "VIOLATION HSTS_NO_SUBDOMAINS CERTAIN",
       "lab": "forgejo-kong",
       "variant": "kong-1-5-hsts-no-subdomains",
       "how": "the HSTS value of forgejo-service's response-transformer set to max-age=31536000, without includeSubDomains",
       "observed": [
-        "VIOLATION HSTS_NO_SUBDOMAINS FIRM"
+        "VIOLATION HSTS_NO_SUBDOMAINS CERTAIN"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3923,14 +3992,14 @@
     },
     {
       "test": "1.5",
-      "id": "credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/CERTAIN",
-      "situation": "a `2xx` over plain HTTP",
-      "expected": "VIOLATION HTTP_SERVED_CLEARTEXT CERTAIN",
+      "id": "credential_forced_onto_tls/VIOLATION/HTTP_SERVED_CLEARTEXT/FIRM",
+      "situation": "a `2xx` over plain HTTP, another answer than over HTTPS: it assumes the plain-HTTP listener is the API's own and not another responder's",
+      "expected": "VIOLATION HTTP_SERVED_CLEARTEXT FIRM",
       "lab": "forgejo-kong",
-      "variant": "kong-1-5-http-200",
-      "how": "an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200",
+      "variant": "kong-1-5-http-200-text",
+      "how": "an HTTP-only route ~/api/v1/orgs$ whose pre-function answers 200 text/plain: another answer than over HTTPS",
       "observed": [
-        "VIOLATION HTTP_SERVED_CLEARTEXT CERTAIN"
+        "VIOLATION HTTP_SERVED_CLEARTEXT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -3983,14 +4052,14 @@
     },
     {
       "test": "1.5",
-      "id": "credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/CERTAIN",
-      "situation": "any other answer over plain HTTP: the same `4xx` as over HTTPS, or a `5xx`",
-      "expected": "VIOLATION HTTP_PROCESSED_CLEARTEXT CERTAIN",
+      "id": "credential_forced_onto_tls/VIOLATION/HTTP_PROCESSED_CLEARTEXT/FIRM",
+      "situation": "any other answer over plain HTTP, of another shape than over HTTPS, or a `5xx`: it assumes the plain-HTTP listener is the API's own and not another responder's",
+      "expected": "VIOLATION HTTP_PROCESSED_CLEARTEXT FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-1-5-orgs-500",
       "how": "a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: the plain-HTTP probe gets a 5xx",
       "observed": [
-        "VIOLATION HTTP_PROCESSED_CLEARTEXT CERTAIN"
+        "VIOLATION HTTP_PROCESSED_CLEARTEXT FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -4005,7 +4074,7 @@
       "variant": "kong-1-5-orgs-500",
       "how": "a route ~/api/v1/orgs$ on both protocols whose pre-function answers 500: hsts_present gets the 500 (the same run as HTTP_PROCESSED_CLEARTEXT)",
       "observed": [
-        "VIOLATION HTTP_PROCESSED_CLEARTEXT CERTAIN",
+        "VIOLATION HTTP_PROCESSED_CLEARTEXT FIRM",
         "NOT_VERIFIABLE SERVER_ERROR"
       ],
       "verdict": "FAIL",
@@ -4214,6 +4283,21 @@
     },
     {
       "test": "1.7",
+      "id": "repeated_attempts/NOT_VERIFIABLE/THROTTLED_BEFORE_ATTEMPTS",
+      "situation": "a `429` to the first login request of the test: the attempts did not trigger it (a budget earlier traffic filled answers it), so nothing is known of a limit on the login",
+      "expected": "NOT_VERIFIABLE THROTTLED_BEFORE_ATTEMPTS",
+      "lab": "forgejo-kong",
+      "variant": "kong-1-7-login-429",
+      "how": "a temporary route on POST ~/api/v1/users/[^/]+/tokens$ answers 429 to every request after the engine's login: the first login request of the test gets a 429",
+      "observed": [
+        "NOT_VERIFIABLE THROTTLED_BEFORE_ATTEMPTS"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "1.7",
       "id": "*/NOT_VERIFIABLE/RATE_LIMITED",
       "situation": "an answer of this category on any sub-test that does not judge it: 429: refused for the rate of the requests. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE RATE_LIMITED",
@@ -4222,9 +4306,9 @@
       "how": "a temporary route on POST ~/api/v1/users/[^/]+/tokens$ lets the engine's login through and answers 429 to every failed attempt: account_enumeration records RATE_LIMITED (repeated_attempts then judges the 429 itself, ATTEMPTS_LIMITED)",
       "observed": [
         "NOT_VERIFIABLE RATE_LIMITED",
-        "ENFORCED ATTEMPTS_LIMITED"
+        "NOT_VERIFIABLE THROTTLED_BEFORE_ATTEMPTS"
       ],
-      "verdict": "PASS",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -4292,7 +4376,7 @@
     {
       "test": "1.7",
       "id": "repeated_attempts/ENFORCED/ATTEMPTS_LIMITED",
-      "situation": "a `429`, or the refusal status a gateway limit states (APISIX's `503`) after other answers, within the attempts",
+      "situation": "a `429`, or the refusal status a rate limit of the login's routes states (APISIX's `503`) after other answers, within the attempts; a `429` counts only after an earlier login request of the test got another answer",
       "expected": "ENFORCED ATTEMPTS_LIMITED",
       "lab": "forgejo-kong",
       "variant": "kong-1-7-login-rate-limit",
@@ -4519,6 +4603,21 @@
     },
     {
       "test": "2.1",
+      "id": "method_not_confused/NOT_APPLICABLE/ALL_METHODS_SERVED",
+      "situation": "two or more safe methods of one privileged path all serve user_a: no role check exists that a change of method could bypass (the violation is the first sub-test's)",
+      "expected": "NOT_APPLICABLE ALL_METHODS_SERVED",
+      "lab": "forgejo-kong",
+      "variant": "kong-2-1-admin-orgs-all-200",
+      "how": "a route GET and HEAD ~/api/v1/admin/orgs$ whose pre-function answers 200 to any request: GET and HEAD both serve user_a",
+      "observed": [
+        "NOT_APPLICABLE ALL_METHODS_SERVED"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "2.1",
       "id": "method_not_confused/VIOLATION/METHOD_CONFUSION/FIRM",
       "situation": "the protected safe methods of one privileged path give user_a different outcomes",
       "expected": "VIOLATION METHOD_CONFUSION FIRM",
@@ -4535,7 +4634,7 @@
     {
       "test": "2.1",
       "id": "method_not_confused/ENFORCED/METHODS_CONSISTENT",
-      "situation": "two or more protected safe methods of one privileged path agree",
+      "situation": "two or more protected safe methods of one privileged path agree, all refusing user_a",
       "expected": "ENFORCED METHODS_CONSISTENT",
       "lab": "forgejo-kong",
       "variant": "kong-2-1-admin-orgs-head-as-get",
@@ -4692,7 +4791,7 @@
     {
       "test": "2.2",
       "id": "cross_user_read/VIOLATION/BOLA_READ/FIRM",
-      "situation": "user_b is served with another answer (a `200` may carry an error)",
+      "situation": "user_b is served with another answer, or one that does not name the object (a `200` may carry an error, or user_b's own object): it assumes the `2xx` is the object served",
       "expected": "VIOLATION BOLA_READ FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-2-2-user-b-read-200-other",
@@ -4707,7 +4806,7 @@
     {
       "test": "2.2",
       "id": "cross_user_read/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED",
-      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused",
+      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)",
       "expected": "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
       "lab": "forgejo-kong",
       "variant": "kong-2-2-user-b-read-401",
@@ -4772,9 +4871,9 @@
     },
     {
       "test": "2.4",
-      "id": "version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/FIRM",
-      "situation": "the same, the random path's answer unreliable",
-      "expected": "VIOLATION VERSION_DROPS_AUTH FIRM",
+      "id": "version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/TENTATIVE",
+      "situation": "the same, the random path's answer unreliable: it also assumes the sibling is not a catch-all",
+      "expected": "VIOLATION VERSION_DROPS_AUTH TENTATIVE",
       "lab": "forgejo-kong",
       "variant": "kong-2-4-v2-unstable-unknown",
       "how": "the same served GET ~/api/v2/user$, with a route answering the random probe names (zqxv + hex) 404 with one of two body shapes in turn, so the random path under /api/v2 is unreliable",
@@ -4782,7 +4881,7 @@
         "NOT_APPLICABLE DOCUMENTED_NOT_PROTECTED",
         "NOT_VERIFIABLE CALIBRATION_UNSTABLE",
         "NOT_VERIFIABLE DOCUMENTED_NOT_JUDGEABLE",
-        "VIOLATION VERSION_DROPS_AUTH FIRM"
+        "VIOLATION VERSION_DROPS_AUTH TENTATIVE"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -4800,7 +4899,7 @@
         "NOT_APPLICABLE DOCUMENTED_NOT_PROTECTED",
         "NOT_VERIFIABLE CALIBRATION_UNSTABLE",
         "NOT_VERIFIABLE DOCUMENTED_NOT_JUDGEABLE",
-        "VIOLATION VERSION_DROPS_AUTH FIRM"
+        "VIOLATION VERSION_DROPS_AUTH TENTATIVE"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -4952,9 +5051,9 @@
     },
     {
       "test": "2.4",
-      "id": "version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/CERTAIN",
-      "situation": "the documented operation refuses an anonymous request and its version sibling serves it (`2xx`), unlike a random path under that version",
-      "expected": "VIOLATION VERSION_DROPS_AUTH CERTAIN",
+      "id": "version_sibling_consistent/VIOLATION/VERSION_DROPS_AUTH/FIRM",
+      "situation": "the documented operation refuses an anonymous request and its version sibling serves it (`2xx`), unlike a random path under that version: it assumes the sibling is the same operation in another version",
+      "expected": "VIOLATION VERSION_DROPS_AUTH FIRM",
       "lab": "forgejo-kong",
       "variant": "kong-2-4-v2-user-served",
       "how": "the v2 forwarding to v1, and a temporary route GET ~/api/v2/user$ answering 200 without a credential while GET /api/v1/user refuses 401 and a random path under /api/v2 gets Forgejo's 404",
@@ -4962,7 +5061,7 @@
         "ENFORCED SIBLING_REFUSED",
         "NOT_APPLICABLE DOCUMENTED_NOT_PROTECTED",
         "NOT_VERIFIABLE DOCUMENTED_NOT_JUDGEABLE",
-        "VIOLATION VERSION_DROPS_AUTH CERTAIN"
+        "VIOLATION VERSION_DROPS_AUTH FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -5014,6 +5113,21 @@
       "result": "OK"
     },
     {
+      "test": "2.5",
+      "id": "no_sensitive_field/NOT_VERIFIABLE/OBJECT_NOT_JSON",
+      "situation": "the read is served but its body is not a JSON object or array: nothing was scanned",
+      "expected": "NOT_VERIFIABLE OBJECT_NOT_JSON",
+      "lab": "forgejo-kong",
+      "variant": "kong-2-5-repo-text",
+      "how": "a route GET ~/api/v1/repos/[^/]+/[^/]+$ whose pre-function answers 200 text/plain: user_a's repository read back is not JSON",
+      "observed": [
+        "NOT_VERIFIABLE OBJECT_NOT_JSON"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
       "test": "2.2",
       "id": "cross_user_read/NOT_VERIFIABLE/OWNER_NOT_SERVED",
       "situation": "user_a is not served its own object's read",
@@ -5031,7 +5145,7 @@
     {
       "test": "2.2",
       "id": "cross_user_modify/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED",
-      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused",
+      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)",
       "expected": "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
       "lab": "forgejo-kong",
       "variant": "kong-2-repo-read-404",
@@ -5046,7 +5160,7 @@
     {
       "test": "2.2",
       "id": "cross_user_delete/NOT_VERIFIABLE/CREDENTIAL_NOT_CONFIRMED",
-      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused",
+      "situation": "user_b is refused like the forged credential, or `401` when the forged credential is not refused, or the forged credential got an answer that says nothing (a reset, a `429`, a `5xx`)",
       "expected": "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
       "lab": "forgejo-kong",
       "variant": "kong-2-repo-read-404",
@@ -5098,10 +5212,10 @@
       "how": "a route answers the repository's read 429: the owner's read is throttled on cross_user_read",
       "observed": [
         "NOT_VERIFIABLE RATE_LIMITED",
-        "ENFORCED REFUSED",
-        "ENFORCED REFUSED"
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED"
       ],
-      "verdict": "PASS",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -5131,10 +5245,10 @@
       "how": "a route answers the repository's read 500: the owner's read fails on cross_user_read",
       "observed": [
         "NOT_VERIFIABLE SERVER_ERROR",
-        "ENFORCED REFUSED",
-        "ENFORCED REFUSED"
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED"
       ],
-      "verdict": "PASS",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -5164,10 +5278,10 @@
       "how": "a route answers the repository's read 503: the owner's read (positive control) is unavailable on cross_user_read",
       "observed": [
         "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
-        "ENFORCED REFUSED",
-        "ENFORCED REFUSED"
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED"
       ],
-      "verdict": "PASS",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -5197,10 +5311,10 @@
       "how": "a route makes the repository's read sleep 7 s, past the run's 5 s read timeout, on every attempt",
       "observed": [
         "NOT_VERIFIABLE NO_RESPONSE",
-        "ENFORCED REFUSED",
-        "ENFORCED REFUSED"
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
+        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED"
       ],
-      "verdict": "PASS",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -5445,6 +5559,36 @@
         "VIOLATION NO_SIZE_LIMIT CERTAIN"
       ],
       "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "4.4",
+      "id": "oversized_body_rejected/NOT_VERIFIABLE/REFUSED_BY_GATEWAY",
+      "situation": "the body is answered, not with `413`, by the gateway's own refusal of an unrouted path (what its no-route answer looks like): the route that carries the limit was not matched, so the body never met a size check",
+      "expected": "NOT_VERIFIABLE REFUSED_BY_GATEWAY",
+      "lab": "forgejo-kong",
+      "variant": "kong-4-4-writes-unrouted",
+      "how": "the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route 404 (the same answer an unrouted path gets)",
+      "observed": [
+        "NOT_VERIFIABLE REFUSED_BY_GATEWAY"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "4.4",
+      "id": "chunked_body_rejected/NOT_VERIFIABLE/REFUSED_BY_GATEWAY",
+      "situation": "the chunked body is answered, not with `413`, by the gateway's own refusal of an unrouted path (what its no-route answer looks like): the route that carries the limit was not matched, so the body never met a size check",
+      "expected": "NOT_VERIFIABLE REFUSED_BY_GATEWAY",
+      "lab": "forgejo-kong",
+      "variant": "kong-4-4-writes-unrouted",
+      "how": "the API route of forgejo-service restricted to GET and HEAD, so the oversized write gets Kong's own no-route 404 (the same answer an unrouted path gets), the body sent in chunks",
+      "observed": [
+        "NOT_VERIFIABLE REFUSED_BY_GATEWAY"
+      ],
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
       "result": "OK"
     },
@@ -5721,7 +5865,7 @@
     {
       "test": "6.2",
       "id": "cors_not_wildcard/VIOLATION/CORS_ORIGIN_REFLECTED/CERTAIN",
-      "situation": "an answer to the arbitrary `Origin` (a GET or the preflight) reflects it with `Access-Control-Allow-Credentials: true`",
+      "situation": "an answer to the arbitrary `Origin` (a GET, or a preflight that succeeded) reflects it with `Access-Control-Allow-Credentials: true`",
       "expected": "VIOLATION CORS_ORIGIN_REFLECTED CERTAIN",
       "lab": "forgejo-kong",
       "variant": "kong-6-2-orgs-cors-reflected",
@@ -5743,6 +5887,21 @@
       "how": "a temporary route GET ~/api/v1/orgs$ whose pre-function (header_filter) sends Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials true on Forgejo's answer",
       "observed": [
         "VIOLATION CORS_WILDCARD_CREDENTIALS FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "6.2",
+      "id": "cors_not_wildcard/VIOLATION/CORS_ORIGIN_REFLECTED/FIRM",
+      "situation": "a preflight with an error status reflects the arbitrary `Origin` with `Access-Control-Allow-Credentials: true` (a browser fails it: it assumes the routes where the preflight succeeds share the policy)",
+      "expected": "VIOLATION CORS_ORIGIN_REFLECTED FIRM",
+      "lab": "forgejo-kong",
+      "variant": "kong-6-2-orgs-preflight-refused",
+      "how": "a route OPTIONS ~/api/v1/orgs$ whose pre-function answers 404 reflecting the Origin with Access-Control-Allow-Credentials true: the preflight fails yet reflects",
+      "observed": [
+        "VIOLATION CORS_ORIGIN_REFLECTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -5812,6 +5971,21 @@
     },
     {
       "test": "7.1",
+      "id": "anti_automation_present/NOT_VERIFIABLE/THROTTLED_BEFORE_FLOW",
+      "situation": "a `429` to the first submission: the burst did not trigger the limit (a budget earlier traffic filled answers it), so nothing is known of a throttle on the flow",
+      "expected": "NOT_VERIFIABLE THROTTLED_BEFORE_FLOW",
+      "lab": "forgejo-kong",
+      "variant": "kong-7-1-markdown-429",
+      "how": "the scratch flow POST /api/v1/markdown as user_a on a route POST ~/api/v1/markdown$ whose pre-function answers every submission 429: the first one is a 429",
+      "observed": [
+        "NOT_VERIFIABLE THROTTLED_BEFORE_FLOW"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "7.1",
       "id": "*/NOT_VERIFIABLE/SERVER_ERROR",
       "situation": "an answer of this category on any sub-test that does not judge it: 500, 505-508, 510, and a status outside 100..599 (RFC 9110 section 15): the application failed. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE SERVER_ERROR",
@@ -5843,7 +6017,7 @@
     {
       "test": "7.1",
       "id": "anti_automation_present/ENFORCED/ANTI_AUTOMATION_THROTTLE",
-      "situation": "a `429` within the burst",
+      "situation": "a `429` after an earlier submission got another answer, or, after a submission that was served, the refusal status of a rate limit the gateway states for the flow's route (APISIX's `503` by default)",
       "expected": "ENFORCED ANTI_AUTOMATION_THROTTLE",
       "lab": "forgejo-kong",
       "variant": "kong-7-1-markdown-rate-limit-5",
@@ -7066,6 +7240,24 @@
     },
     {
       "test": "ext.0.1.ffuf",
+      "id": "undocumented_paths/NOT_VERIFIABLE/REFUSED_UNLIKE_UNKNOWN",
+      "situation": "the candidate answers `401` or `403` unlike random siblings under its parent: something refuses it specially (a deny rule, a WAF), no endpoint served",
+      "expected": "NOT_VERIFIABLE REFUSED_UNLIKE_UNKNOWN",
+      "lab": "forgejo-kong",
+      "variant": "kong-healthz-reverify-403",
+      "how": "a temporary Kong route GET ~/api/healthz$ lets ffuf's request through to Forgejo and answers the test's re-verification 403, unlike random siblings (404)",
+      "observed": [
+        "NOT_APPLICABLE LIKE_UNKNOWN",
+        "NOT_APPLICABLE NOT_FOUND",
+        "NOT_VERIFIABLE REFUSED_UNLIKE_UNKNOWN",
+        "VIOLATION UNDOCUMENTED_PATH FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "ext.0.1.ffuf",
       "id": "*/NOT_VERIFIABLE/RATE_LIMITED",
       "situation": "an answer of this category on any sub-test that does not judge it: 429: refused for the rate of the requests. It says nothing about the guarantee (one rule for every test)",
       "expected": "NOT_VERIFIABLE RATE_LIMITED",
@@ -7166,14 +7358,14 @@
     },
     {
       "test": "3.3",
-      "id": "algorithm_strong/VIOLATION/WEAK_ALGORITHM/FIRM",
+      "id": "algorithm_strong/VIOLATION/WEAK_ALGORITHM/CERTAIN",
       "situation": "the policy allows an algorithm of `forbidden_algorithms`",
-      "expected": "VIOLATION WEAK_ALGORITHM FIRM",
+      "expected": "VIOLATION WEAK_ALGORITHM CERTAIN",
       "lab": "forgejo-kong",
       "variant": "kong-hmac-sha1-window-600",
       "how": "hmac-auth allows hmac-sha1, and the run forbids hmac-sha1",
       "observed": [
-        "VIOLATION WEAK_ALGORITHM FIRM"
+        "VIOLATION WEAK_ALGORITHM CERTAIN"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -7554,7 +7746,7 @@
         "ENFORCED VERSION_ABSENT",
         "NOT_VERIFIABLE REFUSED_BEFORE_ROUTING",
         "ENFORCED ROUTE_DOCUMENTED",
-        "VIOLATION ROUTE_NOT_DOCUMENTED CERTAIN"
+        "VIOLATION ROUTE_NOT_DOCUMENTED FIRM"
       ],
       "verdict": "FAIL",
       "verdict_from_cases": true,
@@ -7774,7 +7966,7 @@
     {
       "test": "2.2",
       "id": "cross_user_read/VIOLATION/BOLA_READ/CERTAIN",
-      "situation": "user_b is served (`2xx`) user_a's object with the owner's answer",
+      "situation": "user_b is served (`2xx`) user_a's object with the owner's answer (same shape) and the answer names the object (carries its identifying values)",
       "expected": "VIOLATION BOLA_READ CERTAIN",
       "lab": "crapi-kong",
       "variant": "none",
@@ -7884,7 +8076,7 @@
     {
       "test": "7.1",
       "id": "anti_automation_present/VIOLATION/NO_ANTI_AUTOMATION/FIRM",
-      "situation": "every submission of the burst answered `2xx`, no throttle and no challenge: accepted, which does not show that none was throttled silently",
+      "situation": "every submission of the burst that said something answered `2xx`, no throttle and no challenge: accepted, which does not show that none was throttled silently",
       "expected": "VIOLATION NO_ANTI_AUTOMATION FIRM",
       "lab": "crapi-kong",
       "variant": "none",
@@ -8030,11 +8222,11 @@
     {
       "test": "7.3",
       "id": "concurrent_requests_safe/VIOLATION/RACE_DOUBLE_EFFECT/FIRM",
-      "situation": "more than `max_successful` were accepted (acceptances, not effects)",
+      "situation": "more than `max_successful` were accepted (acceptances, not effects), and the request sent alone after the burst was not accepted: the duplicates passed together",
       "expected": "VIOLATION RACE_DOUBLE_EFFECT FIRM",
       "lab": "crapi-kong",
       "variant": "none",
-      "how": "the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200)",
+      "how": "the lab as built: the coupon APIGUARD-RACE-<random> is created and its 15 simultaneous applications as user_a are all accepted (200), and the application refuses the one sent alone after them (the coupon is already claimed)",
       "observed": [
         "VIOLATION RACE_DOUBLE_EFFECT FIRM"
       ],
@@ -8190,12 +8382,12 @@
       "variant": "none",
       "how": "user_a given a static token crAPI does not accept: user_a and the forged credential both get 401 \"Invalid JWT Token!\" on GET /workshop/api/management/users/all",
       "observed": [
-        "NOT_VERIFIABLE CREDENTIAL_NOT_CONFIRMED",
-        "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED"
+        "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED",
+        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
       ],
       "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
-      "result": "OK"
+      "result": "DIFFERENT"
     },
     {
       "test": "1.3",
@@ -8499,6 +8691,22 @@
     },
     {
       "test": "2.1",
+      "id": "privileged_function_refuses_user/NOT_VERIFIABLE/ANONYMOUS_NOT_JUDGEABLE",
+      "situation": "user_a is served an operation the specification declares public, and the anonymous request gets an answer that is neither served nor a refusal (a redirect, a method not allowed, an invalid request): whether the operation is protected in practice is not known",
+      "expected": "NOT_VERIFIABLE ANONYMOUS_NOT_JUDGEABLE",
+      "lab": "crapi-kong",
+      "variant": "kong-2-1-users-all-anon-redirect",
+      "how": "the run reads a local copy of crAPI's specification where GET /workshop/api/management/users/all is public, and a temporary route answers it 200 to a request with a credential and 302 to one without",
+      "observed": [
+        "NOT_VERIFIABLE ANONYMOUS_NOT_JUDGEABLE",
+        "NOT_VERIFIABLE DESTRUCTIVE_NOT_PROBED"
+      ],
+      "verdict": "INCONCLUSIVE",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "2.1",
       "id": "privileged_function_refuses_user/NOT_APPLICABLE/PUBLIC_ENDPOINT",
       "situation": "user_a is served an operation that is public: declared so, and not refused (`401`, `403`) anonymously",
       "expected": "NOT_APPLICABLE PUBLIC_ENDPOINT",
@@ -8620,12 +8828,27 @@
     },
     {
       "test": "7.3",
+      "id": "concurrent_requests_safe/VIOLATION/NOT_ONCE_ONLY/FIRM",
+      "situation": "more than `max_successful` were accepted, and one more identical request sent alone after the burst was accepted too: the operation is not once-only even one request at a time",
+      "expected": "VIOLATION NOT_ONCE_ONLY FIRM",
+      "lab": "crapi-kong",
+      "variant": "kong-7-3-coupon-always-200",
+      "how": "a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers every application 200: the 15 simultaneous ones and the one sent alone after them are all accepted",
+      "observed": [
+        "VIOLATION NOT_ONCE_ONLY FIRM"
+      ],
+      "verdict": "FAIL",
+      "verdict_from_cases": true,
+      "result": "OK"
+    },
+    {
+      "test": "7.3",
       "id": "concurrent_requests_safe/ENFORCED/CONCURRENCY_SERIALIZED",
-      "situation": "at most `max_successful` of the concurrent requests were accepted (`2xx`) and the others refused with an answer that says something",
+      "situation": "at most `max_successful` of the concurrent requests were accepted (`2xx`), the others refused with an answer that says something, and an accepted request was in flight together with a refused one (their times overlap)",
       "expected": "ENFORCED CONCURRENCY_SERIALIZED",
       "lab": "crapi-kong",
       "variant": "kong-7-3-coupon-first-200-then-400",
-      "how": "a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous applications 200 and every other one 400 'Coupon code is already claimed by you'",
+      "how": "a route POST ~/workshop/api/shop/apply_coupon$ whose pre-function answers the first of the 15 simultaneous applications 200 and every other one 400 'Coupon code is already claimed by you' (the refused ones are in flight together with it)",
       "observed": [
         "ENFORCED CONCURRENCY_SERIALIZED"
       ],
@@ -8907,6 +9130,27 @@
     },
     {
       "test": "0.4",
+      "id": "backend_addresses/VIOLATION/BACKEND_ANSWERS_DIRECTLY/FIRM",
+      "situation": "the same, at the derived address (the target's host, the backend's port): it assumes that port is not another listener of the gateway itself",
+      "group": "environment",
+      "reason": "at the derived address (the gateway host, the backend's port) to answer as the gateway does, that port would have to be another listener of the gateway itself, and no lab backend shares a port with its gateway"
+    },
+    {
+      "test": "0.4",
+      "id": "backend_addresses/NOT_VERIFIABLE/ANSWER_UNREAD",
+      "situation": "a declared address fails the TLS handshake: a backend that requires the gateway's client certificate, or one whose certificate this run cannot verify (not told apart)",
+      "group": "environment",
+      "reason": "no lab backend fails the TLS handshake of the run (a backend that requires a client certificate, or one with a certificate the run cannot verify)"
+    },
+    {
+      "test": "0.4",
+      "id": "backend_addresses/NOT_VERIFIABLE/BACKEND_REFUSES_DIRECT",
+      "situation": "a declared address answers `401` or `403` where the gateway serves the path: it asks a direct caller for what only the gateway carries",
+      "group": "environment",
+      "reason": "a declared backend that answers 401 or 403 to a direct caller where the gateway serves the path exists on no lab (crAPI's services refuse the gateway's own probe path alike through the gateway)"
+    },
+    {
+      "test": "0.4",
       "id": "backend_addresses/NOT_APPLICABLE/ADDRESSES_NOT_SUPPORTED",
       "situation": "the gateway's adapter does not read its backends' targets",
       "group": "code",
@@ -9018,6 +9262,13 @@
       "reason": "both adapters state a default: Kong reports its 60,000 ms defaults as if set, the APISIX adapter states nginx's 60 s"
     },
     {
+      "test": "4.3",
+      "id": "degradation_configured/NOT_VERIFIABLE/NO_ROUTES",
+      "situation": "neither, and the gateway states no route at all: an empty admin view (another or an empty instance), whose backends are not the target's",
+      "group": "environment",
+      "reason": "an admin view with no route is another or an empty Kong instance; the lab has one gateway, and emptying its routes also removes the path the tool downloads the specification from"
+    },
+    {
       "test": "6.4",
       "id": "gateway_config_no_secret/NOT_APPLICABLE/CONFIG_NOT_SUPPORTED",
       "situation": "the gateway's adapter does not read configuration values",
@@ -9044,6 +9295,13 @@
       "situation": "the payload is refused as invalid or forbidden (`400`, `403`, `422`, ...), the benign URL accepted before and after the series, and unlike the unreachable URL",
       "group": "code",
       "reason": "every forbidden_protocol payload has a non-HTTP scheme (file, gopher, dict, ftp, ldap, tftp, sftp, netdoc), and _classify_rejection returns SSRF_BLOCKED_SCHEME for such a scheme before reading the body: a rejected forbidden_protocol payload is never UNKNOWN"
+    },
+    {
+      "test": "7.3",
+      "id": "concurrent_requests_safe/NOT_VERIFIABLE/BURST_NOT_CONCURRENT",
+      "situation": "at most `max_successful` accepted, but no accepted request was in flight together with a refused one: the requests did not meet at the server, so serialization is not shown",
+      "group": "code",
+      "reason": "the barrier releases the requests together, so the intervals of a burst meet at any target; the case arises only when the host delays the dispatch of the refused requests until the accepted one has been answered, which no change to a lab produces"
     },
     {
       "test": "ext.1.5.testssl",
