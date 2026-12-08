@@ -92,7 +92,7 @@ removed say nothing.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("1.6", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 9 of 9 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `200ba46`. 9 of 9 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -112,7 +112,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.lab_results("1.6", page=cog.inFile)) ]]] -->
 
-No E2 campaign yet ([experiments](../../../experiments/README.md)).
+Each lab as built, reset, every test run (the first of the runs): E2, [complete run](../../../experiments/README.md), campaign at commit `200ba46`. After each finding, where its fix goes: the service, the gateway, the service or the gateway, or the specification; set aside when it depends on where the tool runs from (not counted).
+
+| Lab | Status | Findings (where each comes from), or why |
+|---|---|---|
+| forgejo-kong | SKIP | The login response of role user_a (resource 'forgejo-token') set no cookie (a cookie being cleared does not count): this target keeps no session in a cookie, so there is nothing to judge. |
+| crapi-kong | SKIP | The login response of role user_a (resource 'crapi-login') set no cookie (a cookie being cleared does not count): this target keeps no session in a cookie, so there is nothing to judge. |
+| forgejo-apisix | SKIP | The login response of role user_a (resource 'forgejo-token') set no cookie (a cookie being cleared does not count): this target keeps no session in a cookie, so there is nothing to judge. |
 
 <!-- [[[end]]] -->
 

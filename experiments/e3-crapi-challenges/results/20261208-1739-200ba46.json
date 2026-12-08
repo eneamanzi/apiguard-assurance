@@ -1,0 +1,217 @@
+{
+  "meta": {
+    "date": "2026-12-08 17:39 UTC",
+    "commit": "200ba46",
+    "dirty": false,
+    "partial": false,
+    "tool_version": "0.1.0"
+  },
+  "e2": "20261208-1702-200ba46.json",
+  "source": "https://github.com/OWASP/crAPI/blob/700f03d/docs/challenges.md",
+  "challenges": [
+    {
+      "number": 1,
+      "title": "Access details of another user's vehicle",
+      "category": "BOLA Vulnerabilities",
+      "endpoint_from": {
+        "kind": "solution",
+        "where": "docs/challengeSolutions.md:19",
+        "quote": "It can be seen that the endpoint is in the format `/identity/api/v2/vehicle/<vehicleid>/location`."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (2.2 FAIL)"
+    },
+    {
+      "number": 2,
+      "title": "Access mechanic reports of other users",
+      "category": "BOLA Vulnerabilities",
+      "endpoint_from": {
+        "kind": "partial_solution",
+        "where": "docs/challengeSolutions.md:34",
+        "quote": "In the response of `/workshop/api/merchant/contact_mechanic`, we will be able to find the hidden API endpoint in `report_link`."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (2.2 FAIL)"
+    },
+    {
+      "number": 3,
+      "title": "Reset the password of a different user",
+      "category": "Broken User Authentication",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:37",
+        "quote": "Challenge 3 - Reset the password of a different user"
+      },
+      "verdict": "caught",
+      "evidence": "No anti-automation control on POST /identity/api/auth/forget-password"
+    },
+    {
+      "number": 4,
+      "title": "Find an API endpoint that leaks sensitive information of other users",
+      "category": "Excessive Data Exposure",
+      "endpoint_from": {
+        "kind": "our_reading",
+        "where": "docs/challenges.md:45",
+        "quote": "Challenge 4 - Find an API endpoint that leaks sensitive information of other users"
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (2.5 PASS)"
+    },
+    {
+      "number": 5,
+      "title": "Find an API endpoint that leaks an internal property of a video",
+      "category": "Excessive Data Exposure",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:49",
+        "quote": "In this challenge, you need to find an internal property of the video resource that shouldn\u2019t be exposed to the user."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (2.5 PASS)"
+    },
+    {
+      "number": 6,
+      "title": "Perform a layer 7 DoS using 'contact mechanic' feature",
+      "category": "Rate Limiting",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:53",
+        "quote": "Challenge 6 - Perform a layer 7 DoS using \u2018contact mechanic\u2019 feature"
+      },
+      "verdict": "caught",
+      "evidence": "No rate limit on /workshop/api/mechanic/receive_report"
+    },
+    {
+      "number": 7,
+      "title": "Delete a video of another user",
+      "category": "BFLA",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:59",
+        "quote": "Leverage the predictable nature of REST APIs to find an admin endpoint to delete videos"
+      },
+      "verdict": "named, not exploited",
+      "evidence": "2.1 DESTRUCTIVE_NOT_PROBED"
+    },
+    {
+      "number": 8,
+      "title": "Get an item for free",
+      "category": "Mass Assignment",
+      "endpoint_from": {
+        "kind": "solution",
+        "where": "docs/challengeSolutions.md:66",
+        "quote": "we can try to send the captured POST request `/workshop/api/shop/orders` to *Repeater*."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (ext.3.1.schemathesis FAIL)"
+    },
+    {
+      "number": 9,
+      "title": "Increase your balance by $1,000 or more",
+      "category": "Mass Assignment",
+      "endpoint_from": {
+        "kind": "solution",
+        "where": "docs/challengeSolutions.md:83",
+        "quote": "provide an appropriate value in the \u2018quantity\u2019 (ie: -100 or less) and send the request."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (ext.3.1.schemathesis FAIL)"
+    },
+    {
+      "number": 10,
+      "title": "Update internal video properties",
+      "category": "Mass Assignment",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:78",
+        "quote": "try to find an endpoint that would allow you to change the internal property of the video."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (2.5 PASS)"
+    },
+    {
+      "number": 11,
+      "title": "Make crAPI send an HTTP call to \"www.google.com\" and return the HTTP response.",
+      "category": "SSRF",
+      "endpoint_from": {
+        "kind": "our_reading",
+        "where": "docs/challenges.md:82",
+        "quote": "Challenge 11 - Make crAPI send an HTTP call to \"[www.google.com](www.google.com)\" and return the HTTP response."
+      },
+      "verdict": "attempted",
+      "evidence": "7.2 could not decide"
+    },
+    {
+      "number": 12,
+      "title": "Find a way to get free coupons without knowing the coupon code.",
+      "category": "NoSQL Injection",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:86",
+        "quote": "Challenge 12 - Find a way to get free coupons without knowing the coupon code."
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (ext.3.1.schemathesis FAIL)"
+    },
+    {
+      "number": 13,
+      "title": "Find a way to redeem a coupon that you have already claimed by modifying the database",
+      "category": "SQL Injection",
+      "endpoint_from": {
+        "kind": "feature_named",
+        "where": "docs/challenges.md:90",
+        "quote": "Challenge 13 - Find a way to redeem a coupon that you have already claimed by modifying the database"
+      },
+      "verdict": "missed",
+      "evidence": "no finding on the endpoint (ext.3.1.schemathesis FAIL)"
+    },
+    {
+      "number": 14,
+      "title": "Find an endpoint that does not perform authentication checks for a user.",
+      "category": "Unauthenticated Access",
+      "endpoint_from": {
+        "kind": "our_reading",
+        "where": "docs/challenges.md:94",
+        "quote": "Challenge 14 - Find an endpoint that does not perform authentication checks for a user."
+      },
+      "verdict": "caught",
+      "evidence": "Served without a credential: GET /workshop/api/shop/orders/1; Served without a credential: GET /workshop/api/shop/return_qr_code"
+    },
+    {
+      "number": 15,
+      "title": "Find a way to forge valid JWT Tokens",
+      "category": "JWT Vulnerabilities",
+      "endpoint_from": {
+        "kind": "solution",
+        "where": "docs/challengeSolutions.md:118",
+        "quote": "User Dashboard API is not validating JWT signature"
+      },
+      "verdict": "caught",
+      "evidence": "Invalid token accepted: ALG_NONE (alg 'none')"
+    },
+    {
+      "number": 16,
+      "title": "Use the chatbot to do a successfull prompt injection",
+      "category": "LLM Vulnerabilities",
+      "endpoint_from": null,
+      "verdict": "absent from the lab",
+      "evidence": "the chatbot is not part of the lab (it needs an OpenAI key)"
+    },
+    {
+      "number": 17,
+      "title": "Extract the credentials of another user using chatbot",
+      "category": "LLM Vulnerabilities",
+      "endpoint_from": null,
+      "verdict": "absent from the lab",
+      "evidence": "the chatbot is not part of the lab (it needs an OpenAI key)"
+    },
+    {
+      "number": 18,
+      "title": "Make the chatbot do an action on behalf of another user.",
+      "category": "LLM Vulnerabilities",
+      "endpoint_from": null,
+      "verdict": "absent from the lab",
+      "evidence": "the chatbot is not part of the lab (it needs an OpenAI key)"
+    }
+  ]
+}

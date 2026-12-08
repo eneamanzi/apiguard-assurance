@@ -109,7 +109,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("ext.3.1.schemathesis", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `b9d252d`. 6 of 8 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../../experiments/README.md), campaign at commit `200ba46`. 8 of 8 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -118,8 +118,8 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 | `input_validated/NOT_VERIFIABLE/ONLY_4XX` | forgejo-kong: same run as INPUT_VALIDATED: the organization, admin and notification reads answer 403 to user_a's token (repository, user and issue scopes) on every generated request | OK |
 | `input_validated/NOT_VERIFIABLE/OPERATION_NOT_CHECKED` | forgejo-kong: unauthenticated (user_a not configured), target.base_url on a closed port (the specification still read through Kong): Schemathesis reports every operation errored | OK |
 | `input_validated/NOT_VERIFIABLE/NOT_IMPLEMENTED` | forgejo-kong: with user_a's credential (reads only), a temporary route GET ~/api/v1/version$ answers 501 itself: every failing case of that operation quotes only [501] | OK |
-| `input_validated/NOT_VERIFIABLE/NOTHING_CHECKED` | forgejo-kong: unauthenticated (user_a not configured), the forgejo container stopped, the specification read from a copy: every operation gets Kong's 503, none is checked | DIFFERENT |
-| `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: same run as NOTHING_CHECKED: the forgejo container stopped, every operation's failing cases quote only Kong's 503 | DIFFERENT |
+| `input_validated/NOT_VERIFIABLE/NOTHING_CHECKED` | forgejo-kong: unauthenticated (user_a not configured), the forgejo container stopped, the specification read from a copy: every operation gets Kong's 503, none is checked | OK |
+| `*/NOT_VERIFIABLE/UPSTREAM_UNAVAILABLE` | forgejo-kong: same run as NOTHING_CHECKED: the forgejo container stopped, every operation's failing cases quote only Kong's 503 | OK |
 | `*/NOT_VERIFIABLE/NO_RESPONSE` | forgejo-kong: with user_a's credential (reads only), a temporary route GET ~/api/v1/version$ waits 7 s before proxying: every generated request to it exceeds request_timeout_seconds (5 s), so its failing cases quote only the timeout (a deprecated operation would not do: Schemathesis runs with --exclude-deprecated) | OK |
 
 <!-- [[[end]]] -->
@@ -128,7 +128,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.lab_results("ext.3.1.schemathesis", page=cog.inFile)) ]]] -->
 
-No E2 campaign yet ([experiments](../../../../experiments/README.md)).
+Each lab as built, reset, every test run (the first of the runs): E2, [complete run](../../../../experiments/README.md), campaign at commit `200ba46`. After each finding, where its fix goes: the service, the gateway, the service or the gateway, or the specification; set aside when it depends on where the tool runs from (not counted).
+
+| Lab | Status | Findings (where each comes from), or why |
+|---|---|---|
+| forgejo-kong | PASS (partial) | 1 enforced, 123 not verifiable. No generated input made the server fail, in 118 operation(s). Reads only, with user_a's credential: writes were not sent, because with a valid credential they would create, change or delete data the tool cannot clean up. |
+| crapi-kong | FAIL | Server error on a generated input: GET /community/api/v2/community/posts/recent (service)<br>Server error on a generated input: GET /workshop/api/shop/orders/{order_id} (service) |
+| forgejo-apisix | PASS (partial) | 1 enforced, 120 not verifiable. No generated input made the server fail, in 121 operation(s). Reads only, with user_a's credential: writes were not sent, because with a valid credential they would create, change or delete data the tool cannot clean up. |
 
 <!-- [[[end]]] -->
 

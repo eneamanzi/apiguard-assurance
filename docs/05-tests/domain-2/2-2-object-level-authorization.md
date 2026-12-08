@@ -142,7 +142,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("2.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `200ba46`. 28 of 28 produced cases gave the declared outcome; 0 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -181,7 +181,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.lab_results("2.2", page=cog.inFile)) ]]] -->
 
-No E2 campaign yet ([experiments](../../../experiments/README.md)).
+Each lab as built, reset, every test run (the first of the runs): E2, [complete run](../../../experiments/README.md), campaign at commit `200ba46`. After each finding, where its fix goes: the service, the gateway, the service or the gateway, or the specification; set aside when it depends on where the tool runs from (not counted).
+
+| Lab | Status | Findings (where each comes from), or why |
+|---|---|---|
+| forgejo-kong | PASS | 43 enforced, 9 not applicable. |
+| crapi-kong | FAIL | User reached another user's object: GET /workshop/api/shop/orders/{order_id} (service) |
+| forgejo-apisix | PASS | 43 enforced, 9 not applicable. |
 
 <!-- [[[end]]] -->
 

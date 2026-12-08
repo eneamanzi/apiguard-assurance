@@ -128,7 +128,7 @@ The answers that say nothing about the guarantee by themselves, one rule for eve
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("0.4", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 16 of 16 produced cases gave the declared outcome; 4 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `200ba46`. 16 of 16 produced cases gave the declared outcome; 4 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -159,7 +159,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.lab_results("0.4", page=cog.inFile)) ]]] -->
 
-No E2 campaign yet ([experiments](../../../experiments/README.md)).
+Each lab as built, reset, every test run (the first of the runs): E2, [complete run](../../../experiments/README.md), campaign at commit `200ba46`. After each finding, where its fix goes: the service, the gateway, the service or the gateway, or the specification; set aside when it depends on where the tool runs from (not counted).
+
+| Lab | Status | Findings (where each comes from), or why |
+|---|---|---|
+| forgejo-kong | FAIL | Backend answers without the gateway: 172.22.0.3:3000 (set aside) |
+| crapi-kong | FAIL | Backend answers without the gateway: 172.19.0.8:8000 (set aside)<br>Backend answers without the gateway: 172.19.0.6:8080 (set aside)<br>Backend answers without the gateway: 172.19.0.7:8087 (set aside) |
+| forgejo-apisix | FAIL | Backend answers without the gateway: 172.24.0.4:3000 (set aside) |
 
 <!-- [[[end]]] -->
 

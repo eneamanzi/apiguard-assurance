@@ -1,7 +1,7 @@
 {
   "meta": {
-    "date": "2026-12-08 06:52 UTC",
-    "commit": "b9d252d",
+    "date": "2026-12-08 13:17 UTC",
+    "commit": "200ba46",
     "dirty": false,
     "partial": false,
     "tool_version": "0.1.0"
@@ -2451,11 +2451,12 @@
       "variant": "forgejo-stopped",
       "how": "unauthenticated (user_a not configured), the forgejo container stopped, the specification read from a copy: every operation gets Kong's 503, none is checked",
       "observed": [
-        "none (test ERROR: )"
+        "NOT_VERIFIABLE NOTHING_CHECKED",
+        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
       ],
-      "verdict": "ERROR",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
-      "result": "DIFFERENT"
+      "result": "OK"
     },
     {
       "test": "ext.3.1.schemathesis",
@@ -2466,11 +2467,12 @@
       "variant": "forgejo-stopped",
       "how": "same run as NOTHING_CHECKED: the forgejo container stopped, every operation's failing cases quote only Kong's 503",
       "observed": [
-        "none (test ERROR: )"
+        "NOT_VERIFIABLE NOTHING_CHECKED",
+        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE"
       ],
-      "verdict": "ERROR",
+      "verdict": "INCONCLUSIVE",
       "verdict_from_cases": true,
-      "result": "DIFFERENT"
+      "result": "OK"
     },
     {
       "test": "0.1",
@@ -8274,7 +8276,6 @@
       "how": "crAPI as built, with user_a's credential (reads only): GET /workshop/api/shop/orders/{order_id} answers 500 to a generated input",
       "observed": [
         "NOT_VERIFIABLE ONLY_4XX",
-        "NOT_VERIFIABLE UPSTREAM_UNAVAILABLE",
         "VIOLATION INPUT_NOT_VALIDATED FIRM"
       ],
       "verdict": "FAIL",

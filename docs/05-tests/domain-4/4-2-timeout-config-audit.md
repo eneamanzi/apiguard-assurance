@@ -115,7 +115,7 @@ judged at its default. Which branches can occur depends on the gateway (section 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.oracle_validation("4.2", page=cog.inFile)) ]]] -->
 
-Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `b9d252d`. 12 of 12 produced cases gave the declared outcome; 6 no lab can produce.
+Every case of the oracle, produced on a lab and judged by the code: E1, [oracle validation](../../../experiments/README.md), campaign at commit `200ba46`. 12 of 12 produced cases gave the declared outcome; 6 no lab can produce.
 
 | Case | Lab, how it is produced | Result |
 |---|---|---|
@@ -144,7 +144,13 @@ Every case of the oracle, produced on a lab and judged by the code: E1, [oracle 
 
 <!-- [[[cog import generate_docs as g; cog.out(g.lab_results("4.2", page=cog.inFile)) ]]] -->
 
-No E2 campaign yet ([experiments](../../../experiments/README.md)).
+Each lab as built, reset, every test run (the first of the runs): E2, [complete run](../../../experiments/README.md), campaign at commit `200ba46`. After each finding, where its fix goes: the service, the gateway, the service or the gateway, or the specification; set aside when it depends on where the tool runs from (not counted).
+
+| Lab | Status | Findings (where each comes from), or why |
+|---|---|---|
+| forgejo-kong | PASS | 6 enforced. 2 backend(s) or route(s) read from the gateway. |
+| crapi-kong | PASS | 12 enforced. 4 backend(s) or route(s) read from the gateway. |
+| forgejo-apisix | PASS | 3 enforced. 1 backend(s) or route(s) read from the gateway. |
 
 <!-- [[[end]]] -->
 

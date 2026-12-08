@@ -69,7 +69,36 @@ complete run of every test on the reset lab, by a rule written before the run.
 
 <!-- [[[cog import generate_docs as g; cog.out(g.crapi_challenges(page=cog.inFile)) ]]] -->
 
-No E3 campaign yet ([experiments](../../experiments/README.md)).
+E3, [crAPI challenges](../../experiments/README.md), campaign at commit `200ba46`, on E2's run `20261208-1702-200ba46.json`. The challenges and their categories are crAPI's ([source](https://github.com/OWASP/crAPI/blob/700f03d/docs/challenges.md)); the rule that reads each is fixed before the run.
+
+| # | Challenge (crAPI's category) | Endpoint from | Verdict | What shows it |
+|---|---|---|---|---|
+| 1 | Access details of another user's vehicle (BOLA Vulnerabilities) | solution | **missed** | no finding on the endpoint (2.2 FAIL) |
+| 2 | Access mechanic reports of other users (BOLA Vulnerabilities) | partial_solution | **missed** | no finding on the endpoint (2.2 FAIL) |
+| 3 | Reset the password of a different user (Broken User Authentication) | feature_named | **caught** | No anti-automation control on POST /identity/api/auth/forget-password |
+| 4 | Find an API endpoint that leaks sensitive information of other users (Excessive Data Exposure) | our_reading | **missed** | no finding on the endpoint (2.5 PASS) |
+| 5 | Find an API endpoint that leaks an internal property of a video (Excessive Data Exposure) | feature_named | **missed** | no finding on the endpoint (2.5 PASS) |
+| 6 | Perform a layer 7 DoS using 'contact mechanic' feature (Rate Limiting) | feature_named | **caught** | No rate limit on /workshop/api/mechanic/receive_report |
+| 7 | Delete a video of another user (BFLA) | feature_named | **named, not exploited** | 2.1 DESTRUCTIVE_NOT_PROBED |
+| 8 | Get an item for free (Mass Assignment) | solution | **missed** | no finding on the endpoint (ext.3.1.schemathesis FAIL) |
+| 9 | Increase your balance by $1,000 or more (Mass Assignment) | solution | **missed** | no finding on the endpoint (ext.3.1.schemathesis FAIL) |
+| 10 | Update internal video properties (Mass Assignment) | feature_named | **missed** | no finding on the endpoint (2.5 PASS) |
+| 11 | Make crAPI send an HTTP call to "www.google.com" and return the HTTP response. (SSRF) | our_reading | **attempted** | 7.2 could not decide |
+| 12 | Find a way to get free coupons without knowing the coupon code. (NoSQL Injection) | feature_named | **missed** | no finding on the endpoint (ext.3.1.schemathesis FAIL) |
+| 13 | Find a way to redeem a coupon that you have already claimed by modifying the database (SQL Injection) | feature_named | **missed** | no finding on the endpoint (ext.3.1.schemathesis FAIL) |
+| 14 | Find an endpoint that does not perform authentication checks for a user. (Unauthenticated Access) | our_reading | **caught** | Served without a credential: GET /workshop/api/shop/orders/1; Served without a credential: GET /workshop/api/shop/return_qr_code |
+| 15 | Find a way to forge valid JWT Tokens (JWT Vulnerabilities) | solution | **caught** | Invalid token accepted: ALG_NONE (alg 'none') |
+| 16 | Use the chatbot to do a successfull prompt injection (LLM Vulnerabilities) | - | **absent from the lab** | the chatbot is not part of the lab (it needs an OpenAI key) |
+| 17 | Extract the credentials of another user using chatbot (LLM Vulnerabilities) | - | **absent from the lab** | the chatbot is not part of the lab (it needs an OpenAI key) |
+| 18 | Make the chatbot do an action on behalf of another user. (LLM Vulnerabilities) | - | **absent from the lab** | the chatbot is not part of the lab (it needs an OpenAI key) |
+
+| Verdict | Of all | Of those in the lab |
+|---|---|---|
+| caught | 4 of 18 | 4 of 15 |
+| named, not exploited | 1 of 18 | 1 of 15 |
+| attempted | 1 of 18 | 1 of 15 |
+| missed | 9 of 18 | 9 of 15 |
+| absent from the lab | 3 of 18 | - |
 
 <!-- [[[end]]] -->
 
