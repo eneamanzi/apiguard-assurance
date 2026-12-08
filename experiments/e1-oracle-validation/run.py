@@ -85,6 +85,9 @@ _APISIX_COLLECTIONS: tuple[str, ...] = (
 # Fields that change on every load and say nothing about the configuration.
 _VOLATILE: frozenset[str] = frozenset({"created_at", "updated_at", "create_time", "update_time"})
 _HTTP_TIMEOUT: float = 10.0
+_NOTICE_SLOW_TIMEOUT: float = 60.0
+_NOTICE_FAST_SECONDS: float = 1.0
+_NOTICE_MAX_REQUESTS: int = 10
 _OK: str = "OK"
 _TABLE_HEADER: str = "| Case | Expected | Observed | How | Result (OK / DIFFERENT) |"
 _DIFFERENT: str = "DIFFERENT"
@@ -220,6 +223,26 @@ def fresh_gateway(lab: str) -> None:
         compose(lab, "up", "-d", "--force-recreate", "--wait", _KONG_SERVICE)
 
 
+def let_gateway_notice(lab: str, path: str) -> None:
+    """
+    Send requests through Kong to a stopped backend until it answers at once.
+
+    A Kong created just now waits for the backend on each of its first requests (about
+    18 s each) and only then marks the target unhealthy, after which it answers `503` at
+    once. The requests are sent here, before the tests, so the tests meet the gateway as it
+    is after those failures, and the wait does not fall inside the tool's time limit.
+    """
+    url = f"{lab_config(lab)['target']['base_url']}{path}"
+    for _ in range(_NOTICE_MAX_REQUESTS):
+        reply = httpx.get(url, verify=False, timeout=_NOTICE_SLOW_TIMEOUT)  # noqa: S501 -- the lab's own gateway, no credential sent
+        if reply.elapsed.total_seconds() < _NOTICE_FAST_SECONDS:
+            return
+    raise SystemExit(
+        f"STOP: Kong of {lab} still waits for the stopped backend "
+        f"after {_NOTICE_MAX_REQUESTS} requests"
+    )
+
+
 @contextmanager
 def applied(lab: str, variant: str) -> Iterator[None]:
     """Apply a lab's variant for the duration of the block, undo it, check the state is back."""
@@ -270,6 +293,7 @@ def applied(lab: str, variant: str) -> Iterator[None]:
             elif change.kind == "stop_container":
                 subprocess.run(["docker", "stop", fields["container"]], check=True)  # noqa: S603, S607
                 stopped.append(str(fields["container"]))
+                let_gateway_notice(lab, str(fields["warm_up_path"]))
         yield
     finally:
         for server in servers:

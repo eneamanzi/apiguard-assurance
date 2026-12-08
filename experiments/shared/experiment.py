@@ -4,7 +4,8 @@ experiments/shared/experiment.py
 What every experiment shares: the labs and their reset, a run of the tool with
 one live line, and the naming of a result (a campaign or a trial).
 
-A campaign (every case or lab, on a clean commit) starts from freshly reset labs
+A campaign (every case or lab, on a clean commit: the results folders of the
+experiments do not count) starts from freshly reset labs
 and its result is committed, replacing the previous one; a trial (only some
 tests or labs: -partial; a working tree with changes: -dirty) stays local, the
 latest only. The raw reports of each run (<stamp>-runs/) stay local.
@@ -45,6 +46,10 @@ _RESET: dict[str, tuple[str, tuple[str, ...]]] = {
     "crapi-kong": ("kong", ("crapi-setup",)),
     "forgejo-apisix": ("apisix", ("forgejo-setup", "apisix-setup")),
 }
+# The results of the experiments are not the tool: the results of an earlier experiment, not yet
+# committed, do not make the tree dirty, so the three campaigns follow one another and one
+# commit holds them.
+_RESULTS_PATHSPEC: str = ":(exclude)experiments/*/results/*"
 _DIRTY: str = "-dirty"
 _PARTIAL: str = "-partial"
 RUNS_SUFFIX: str = "-runs"
@@ -73,7 +78,7 @@ def start(*, partial: bool) -> Stamp:
     """
     load_dotenv(ENV_FILE, override=False)
     commit = git("rev-parse", "--short", "HEAD")
-    dirty = bool(git("status", "--porcelain"))
+    dirty = bool(git("status", "--porcelain", "--", ".", _RESULTS_PATHSPEC))
     now = datetime.now(UTC)
     name = f"{now:%Y%m%d-%H%M}-{commit}{_DIRTY if dirty else ''}{_PARTIAL if partial else ''}"
     meta = {

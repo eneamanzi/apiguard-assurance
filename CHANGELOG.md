@@ -46,11 +46,17 @@ generated catalogue [`docs/05-tests/README.md`](docs/05-tests/README.md); `apigu
   - *Default:* 3.3 `forbidden_algorithms` forbids `hmac-sha1` (ASVS 5.0 Appendix C: legacy) besides `hmac-md5`.
   - *Gateway concepts:* `ActiveCheck` carries the active thresholds, `GatewayRoute` its hosts; `SecurityClient.origin`.
   Each changed case has its E1 validation case.
-- **E1 recreates Kong before each group (2026-12-08, owner).** On the Kong labs `run.py` recreates the gateway (same
+- **E1 recreates Kong before each group, and lets it notice a stopped backend (2026-12-08, owner).** On the Kong labs `run.py` recreates the gateway (same
   configuration, as committed) before each group, so that the health state of its targets does not pass from one group
   to the next: the group of 2.1 on crAPI began on a workshop that Kong's passive check still held unhealthy after the
   schemathesis group, and its first request got a `503` from the ring-balancer, which made one case diverge in the
-  2026-12-07 campaign (566 of 567 as expected). APISIX is left as it is.
+  2026-12-07 campaign (566 of 567 as expected). APISIX is left as it is. In the group that stops the backend
+  (`forgejo-stopped`), a Kong created just now waits about 18 s on each of its first five requests before it marks the
+  target unhealthy and answers `503` at once, and schemathesis timed out (600 s) in the 2026-12-08 campaign: the
+  variant now carries a `warm_up_path`, and the runner sends requests to it until Kong answers at once.
+  A run counts as a campaign when the tree is clean outside the experiments' `results/` folders (it was: clean
+  everywhere), so E1, E2, E3 and `dev:gen` follow one another and one commit holds the results and the pages; before,
+  E2 and E3 after E1 were named `-dirty` because E1's result was not committed.
 - **dev:check loads E2's predictions and origins (2026-12-06, owner).** `complete_run.py --check` loads
   `predictions.yaml` and `finding_origins.yaml` as a campaign does, without a lab, and fails on a file that does not
   load or a test with no prediction: a YAML error stopped the 2026-12-06 campaign at its start.

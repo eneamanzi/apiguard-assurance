@@ -271,6 +271,7 @@ forgejo-stopped:
   changes:
   - kind: stop_container
     container: forgejo
+    warm_up_path: /api/v1/version
 
 kong-route-zqxv-served:
   what: a prefix route /zqxv on forgejo-service whose pre-function answers 200, matching the random root probes

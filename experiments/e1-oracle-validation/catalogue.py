@@ -253,7 +253,8 @@ class CaseFile(BaseModel):
 #   kong_entity_set     set fields of an entity of a top-level list, by name
 #   apisix_admin        one call to APISIX's Admin API (undone: setup.sh again, and
 #                       every object the variant created deleted)
-#   stop_container      stop a container of the lab (undone: started again)
+#   stop_container      stop a container of the lab (undone: started again); warm_up_path: a path
+#                       through the gateway to it, sent until the gateway answers at once
 #   stand_in_admin_api  a local process answering every request with one fixed
 #                       answer, for the run's gateway.admin.url (stopped after)
 #   compose_env         recreate a service of the lab with environment variables
